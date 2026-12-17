@@ -78,3 +78,19 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   (`#loginAuthFallback` en la pantalla de login) es la salida de emergencia si Auth queda mal configurado.
 - Para activarlo de verdad: crear usuarios en Authentication con correo `DNI@<dominio>` (Add user + Auto Confirm User,
   porque el alta publica manda correo de confirmacion) y ejecutar el SQL del panel.
+
+## App instalable (PWA)
+
+- Archivos fuera de `index.html`: `manifest.webmanifest`, `sw.js`, `favicon.svg` e `icons/`
+  (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png`, `favicon-32.png`).
+  Los PNG se generan desde el mismo SVG del logo (`LOGO_7POLLITOS_SVG`) sobre fondo blanco.
+- `index.html` enlaza el manifiesto, los íconos, `theme-color` y las metas de iOS
+  (`apple-mobile-web-app-*`). Sin `apple-touch-icon` el iPhone crea el acceso directo con la letra genérica.
+- `sw.js` cachea el shell (`index.html`, manifiesto, íconos) y los CDN con estrategia
+  caché-primero; la navegación es red-primero para no servir versiones viejas. **Nunca** cachea
+  `*.supabase.co`: los datos siempre vienen de la nube. Sube el nombre de `CACHE` al cambiar el shell.
+- Instalación en la UI: `instalarApp()` usa el `beforeinstallprompt` diferido; si no existe (iOS)
+  abre `abrirGuiaInstalacion()` con los pasos por plataforma. `pwaMostrarBoton()` controla el
+  botón flotante `#btnInstalarApp` (z-`[65]`, encima del login) y lo oculta en modo standalone.
+- Requisitos para que Chrome/Edge ofrezcan instalar: HTTPS, manifiesto con `name`, `start_url`,
+  `display: standalone` e íconos 192/512, más un service worker con handler `fetch`.

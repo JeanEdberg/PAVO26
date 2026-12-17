@@ -4,6 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>7POLLITOS - PAVO</title>
+  <meta name="description" content="Proyección, pesaje y despacho de pavo vivo y faenado: pedidos, matadas, guías internas y liquidación por cliente." />
+  <!-- App instalable (PWA): manifiesto, íconos y color de barra -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="application-name" content="7POLLITOS - PAVO" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="PAVO" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="format-detection" content="telephone=no" />
   <!-- Google Fonts: Bree Serif & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -358,6 +371,13 @@
       <div>Base de datos sincronizada: <span class="text-emerald-400 font-mono">7Pollitos_Pavo_20_24_12</span></div>
     </div>
   </footer>
+
+  <!-- BOTÓN FLOTANTE PARA INSTALAR LA APP (PWA) -->
+  <button id="btnInstalarApp" onclick="instalarApp()" style="display:none"
+    class="fixed bottom-4 right-4 z-[65] items-center gap-2 rounded-full bg-slate-900 text-amber-300 border-2 border-amber-400 px-4 py-2.5 shadow-2xl text-xs font-bold hover:bg-slate-800 transition no-print">
+    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <span>Instalar app</span>
+  </button>
 
 <script>
 // ============================================================================
@@ -6335,6 +6355,93 @@ function renderApp() {
   renderModuleOnly();
   nubeAutoGuardar();
 }
+
+// ============================================================================
+// 17. APP INSTALABLE (PWA): SERVICE WORKER, BOTÓN DE INSTALACIÓN Y GUÍA
+// ============================================================================
+let pwaPromptDiferido = null;
+
+function pwaEsStandalone() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+}
+
+function pwaEsIOS() {
+  return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+}
+
+function pwaMostrarBoton(mostrar) {
+  const btn = document.getElementById('btnInstalarApp');
+  if (!btn) return;
+  const visible = Boolean(mostrar) && !pwaEsStandalone();
+  btn.style.display = visible ? 'flex' : 'none';
+  // Deja libre la esquina para que los toasts no queden debajo del botón.
+  const toasts = document.getElementById('toastContainer');
+  if (toasts) toasts.style.bottom = visible ? '5rem' : '';
+}
+
+function instalarApp() {
+  if (pwaPromptDiferido) {
+    pwaPromptDiferido.prompt();
+    pwaPromptDiferido.userChoice.then(eleccion => {
+      if (eleccion.outcome === 'accepted') showToast('Instalando la aplicación...', 'success');
+      pwaPromptDiferido = null;
+      pwaMostrarBoton(false);
+    });
+    return;
+  }
+  abrirGuiaInstalacion();
+}
+
+function abrirGuiaInstalacion() {
+  const bloque = (titulo, pasos) => `
+    <div class="rounded-xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-100 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-600">${titulo}</div>
+      <ol class="list-decimal pl-8 pr-3 py-3 space-y-1.5 text-xs text-slate-700">${pasos.map(p => `<li>${p}</li>`).join('')}</ol>
+    </div>`;
+  const html = `
+    <p class="text-xs text-slate-600">Instala la app para abrirla desde el escritorio o la pantalla de inicio, con el ícono de 7POLLITOS y sin la barra del navegador.</p>
+    ${bloque('Android (Chrome)', [
+      'Toca el menú ⋮ arriba a la derecha.',
+      'Elige <strong>Instalar aplicación</strong> o <strong>Agregar a la pantalla principal</strong>.',
+      'Confirma: el ícono de la app queda en la pantalla de inicio.'
+    ])}
+    ${bloque('iPhone / iPad (Safari)', [
+      'Abre esta página en <strong>Safari</strong> (en Chrome o Facebook el ícono sale sin logo).',
+      'Toca el botón <strong>Compartir</strong> (cuadrado con flecha hacia arriba).',
+      'Elige <strong>Agregar a pantalla de inicio</strong> y confirma.'
+    ])}
+    ${bloque('PC (Chrome o Edge)', [
+      'Entra a la app con Chrome o Edge.',
+      'Haz clic en el ícono de instalar de la barra de direcciones, o en el menú ⋮ → <strong>Instalar 7POLLITOS - PAVO</strong>.',
+      'La app se abre en su propia ventana y queda en el escritorio.'
+    ])}
+    <p class="text-[11px] text-slate-500">El ícono sólo aparece si la app se abre por <strong>https</strong> (Vercel) y ya cargó al menos una vez. Si acabas de publicar los cambios, recarga con Ctrl + F5.</p>`;
+  openModal('Instalar la aplicación', html);
+}
+
+function pwaRegistrarServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const seguro = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!seguro) return;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+window.addEventListener('beforeinstallprompt', evento => {
+  evento.preventDefault();
+  pwaPromptDiferido = evento;
+  pwaMostrarBoton(true);
+});
+
+window.addEventListener('appinstalled', () => {
+  pwaPromptDiferido = null;
+  pwaMostrarBoton(false);
+  showToast('Aplicación instalada. Ábrela desde tu pantalla de inicio.', 'success');
+});
+
+if (pwaEsIOS() && !pwaEsStandalone()) {
+  window.addEventListener('load', () => pwaMostrarBoton(true));
+}
+pwaRegistrarServiceWorker();
 
 cargarModoSeguridad();
 
