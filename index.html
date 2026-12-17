@@ -631,19 +631,19 @@ let appState = {
 
   // REGISTRO DE ABONOS / ADELANTOS POR DÍA (alimenta el consolidado del Módulo 5)
   abonos: [
-    { id: 'AB-104-1', fecha: '20/12/2025', codigo: '104', monto: 2000.00 },
-    { id: 'AB-104-2', fecha: '22/12/2025', codigo: '104', monto: 1500.00 },
-    { id: 'AB-104-3', fecha: '24/12/2025', codigo: '104', monto: 1000.00 },
-    { id: 'AB-018-1', fecha: '21/12/2025', codigo: '018', monto: 1000.00 },
-    { id: 'AB-018-2', fecha: '23/12/2025', codigo: '018', monto: 1200.00 },
-    { id: 'AB-018-3', fecha: '24/12/2025', codigo: '018', monto: 800.00 },
-    { id: 'AB-072-1', fecha: '22/12/2025', codigo: '072', monto: 600.00 },
-    { id: 'AB-072-2', fecha: '24/12/2025', codigo: '072', monto: 400.00 },
-    { id: 'AB-015-1', fecha: '20/12/2025', codigo: '015', monto: 500.00 },
-    { id: 'AB-015-2', fecha: '23/12/2025', codigo: '015', monto: 600.00 },
-    { id: 'AB-015-3', fecha: '24/12/2025', codigo: '015', monto: 400.00 },
-    { id: 'AB-233-1', fecha: '22/12/2025', codigo: '233', monto: 300.00 },
-    { id: 'AB-233-2', fecha: '24/12/2025', codigo: '233', monto: 500.00 }
+    { id: 'AB-104-1', fecha: '20/12/2025', codigo: '104', monto: 2000.00, formaPago: 'TRANSFERENCIA', operacion: 'OP-10421', nota: 'Adelanto inicial de campaña' },
+    { id: 'AB-104-2', fecha: '22/12/2025', codigo: '104', monto: 1500.00, formaPago: 'TRANSFERENCIA', operacion: 'OP-10488', nota: 'Abono intermedio' },
+    { id: 'AB-104-3', fecha: '24/12/2025', codigo: '104', monto: 1000.00, formaPago: 'YAPE', operacion: 'YP-77210', nota: 'Abono día central' },
+    { id: 'AB-018-1', fecha: '21/12/2025', codigo: '018', monto: 1000.00, formaPago: 'YAPE', operacion: 'YP-88104', nota: 'Adelanto' },
+    { id: 'AB-018-2', fecha: '23/12/2025', codigo: '018', monto: 1200.00, formaPago: 'PLIN', operacion: 'PL-55321', nota: 'Abono programado' },
+    { id: 'AB-018-3', fecha: '24/12/2025', codigo: '018', monto: 800.00, formaPago: 'YAPE', operacion: 'YP-88390', nota: 'Abono día central' },
+    { id: 'AB-072-1', fecha: '22/12/2025', codigo: '072', monto: 600.00, formaPago: 'EFECTIVO', operacion: 'REC-0121', nota: 'Pago en caja' },
+    { id: 'AB-072-2', fecha: '24/12/2025', codigo: '072', monto: 400.00, formaPago: 'PLIN', operacion: 'PL-55402', nota: 'Abono día central' },
+    { id: 'AB-015-1', fecha: '20/12/2025', codigo: '015', monto: 500.00, formaPago: 'EFECTIVO', operacion: 'REC-0102', nota: 'Adelanto' },
+    { id: 'AB-015-2', fecha: '23/12/2025', codigo: '015', monto: 600.00, formaPago: 'YAPE', operacion: 'YP-88512', nota: 'Abono programado' },
+    { id: 'AB-015-3', fecha: '24/12/2025', codigo: '015', monto: 400.00, formaPago: 'EFECTIVO', operacion: 'REC-0155', nota: 'Abono día central' },
+    { id: 'AB-233-1', fecha: '22/12/2025', codigo: '233', monto: 300.00, formaPago: 'TRANSFERENCIA', operacion: 'OP-23377', nota: 'Adelanto' },
+    { id: 'AB-233-2', fecha: '24/12/2025', codigo: '233', monto: 500.00, formaPago: 'YAPE', operacion: 'YP-88901', nota: 'Abono día central' }
   ],
 
   // MÓDULO 6: PARÁMETROS ECONÓMICOS POR CLIENTE
@@ -684,6 +684,8 @@ let appState = {
     m5CanalFilter: 'TODOS',
     m5Search: '',
     m6CodigoCliente: '018',
+    m6Vista: 'CONSOLIDADO',
+    m6DiaFiltro: 'TODOS',
     m7Tab: 'CLIENTES',
     m7Search: '',
     m7ImportRows: null,
@@ -3118,82 +3120,417 @@ function renderModule5() {
 }
 
 // ============================================================================
-// 10. MÓDULO 6: CÁLCULO DE CUENTA ACUMULADA POR CLIENTE (20/12 AL 24/12)
+// 10. MÓDULO 6: CÁLCULO DE CUENTA
+//     Vista 1: Consolidado general por día (todos los clientes)
+//     Vista 2: Extracto individual por cliente (tipo extracto bancario)
 // ============================================================================
 
-function renderModule6() {
-  const cod = appState.ui.m6CodigoCliente;
-  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === cod) || CLIENTES_CATALOGO[0];
-  const cfg = appState.cuentasConfig[cod] || { precioKg: clienteObj.precioKg || 17.50, taraPorBolsa: 0.15, abonos: 0 };
+const M6_FORMAS_PAGO = ['TRANSFERENCIA', 'YAPE', 'PLIN', 'EFECTIVO'];
 
-  const guiasCliente = appState.despachos.filter(d => d.codigoCliente === cod);
+function fechaKey(f) {
+  const partes = String(f || '').split('/');
+  if (partes.length === 3) {
+    return `${partes[2]}${partes[1].padStart(2, '0')}${partes[0].padStart(2, '0')}`;
+  }
+  return String(f || '');
+}
 
-  let totPavos = 0, totBolsas = 0, totBruto = 0, totTara = 0, totNeto = 0, totMonto = 0;
+function m6SetVista(vista) {
+  appState.ui.m6Vista = vista;
+  renderModuleOnly();
+}
 
-  const rowsHtml = guiasCliente.map(d => {
+function m6SetDia(dia) {
+  appState.ui.m6DiaFiltro = dia;
+  renderModuleOnly();
+}
+
+function m6DiaLabel(dia) {
+  if (dia === 'TODOS') return 'Todos los Días (General 20-24/12)';
+  const d = CAMPAIGN_DAYS.find(x => x.date === dia);
+  return d ? `${d.date} — ${d.label}` : dia;
+}
+
+function syncAbonosConfig(cod) {
+  if (!appState.cuentasConfig[cod]) {
+    appState.cuentasConfig[cod] = { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0 };
+  }
+  appState.cuentasConfig[cod].abonos = getAbonosCliente(cod);
+}
+
+function getConsolidadoM6() {
+  const dia = appState.ui.m6DiaFiltro || 'TODOS';
+  const guias = appState.despachos
+    .filter(d => dia === 'TODOS' || d.fecha === dia)
+    .slice()
+    .sort((a, b) => fechaKey(a.fecha).localeCompare(fechaKey(b.fecha)) || String(a.guiaInterna).localeCompare(String(b.guiaInterna)));
+
+  const total = { guias: guias.length, bolsas: 0, pavos: 0, pavosVivo: 0, pavosFaenado: 0, bruto: 0, tara: 0, neto: 0, monto: 0 };
+
+  const filas = guias.map(d => {
     const m = getDespachoMetrics(d);
-    const tara = m.totalBolsas * cfg.taraPorBolsa;
+    const cfg = getCuentaCfg(d.codigoCliente);
+    const cliente = CLIENTES_CATALOGO.find(c => c.codigo === d.codigoCliente);
+    const tipo = getDespachoTipoProducto(d);
+    const tara = tipo === 'VIVO' ? 0 : m.totalBolsas * cfg.taraPorBolsa;
     const neto = Math.max(0, m.pesoBruto - tara);
     const monto = neto * cfg.precioKg;
 
-    totPavos += m.totalPavos;
-    totBolsas += m.totalBolsas;
-    totBruto += m.pesoBruto;
-    totTara += tara;
-    totNeto += neto;
-    totMonto += monto;
+    total.bolsas += m.totalBolsas;
+    total.pavos += m.totalPavos;
+    if (tipo === 'VIVO') total.pavosVivo += m.totalPavos;
+    else total.pavosFaenado += m.totalPavos;
+    total.bruto += m.pesoBruto;
+    total.tara += tara;
+    total.neto += neto;
+    total.monto += monto;
 
-    return `
-      <tr class="hover:bg-slate-50">
-        <td class="px-3 py-2.5 font-mono text-slate-600">${d.fecha}</td>
-        <td class="px-3 py-2.5">${getCanalBadge(d.canal)}</td>
-        <td class="px-3 py-2.5 font-mono font-bold text-slate-900">#${d.guiaInterna}</td>
-        <td class="px-3 py-2.5 text-center font-bold">${m.totalBolsas}</td>
-        <td class="px-3 py-2.5 text-center font-extrabold text-emerald-800">${m.totalPavos}</td>
-        <td class="px-3 py-2.5 text-right font-mono">${m.pesoBruto.toFixed(2)} kg</td>
-        <td class="px-3 py-2.5 text-right font-mono text-red-600">-${tara.toFixed(2)} kg</td>
-        <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/50">${neto.toFixed(2)} kg</td>
-        <td class="px-3 py-2.5 text-right font-mono">S/ ${cfg.precioKg.toFixed(2)}</td>
-        <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/60">S/ ${monto.toFixed(2)}</td>
-      </tr>
-    `;
-  }).join('');
+    return {
+      d,
+      m,
+      cfg,
+      tipo,
+      nombre: (cliente && cliente.nombre) || d.cliente || '—',
+      tara,
+      neto,
+      monto
+    };
+  });
 
-  const saldoFinal = totMonto - cfg.abonos;
+  return { dia, filas, total };
+}
+
+function getExtractoM6(cod) {
+  const cfg = getCuentaCfg(cod);
+  const movs = [];
+
+  appState.despachos.filter(d => d.codigoCliente === cod).forEach(d => {
+    const m = getDespachoMetrics(d);
+    const tipo = getDespachoTipoProducto(d);
+    const tara = tipo === 'VIVO' ? 0 : m.totalBolsas * cfg.taraPorBolsa;
+    const neto = Math.max(0, m.pesoBruto - tara);
+    movs.push({
+      tipo: 'CARGO',
+      fecha: d.fecha,
+      orden: 0,
+      canal: d.canal,
+      guia: d.guiaInterna,
+      guiaPluma: d.guiaPluma || '',
+      bolsas: m.totalBolsas,
+      pavos: m.totalPavos,
+      bruto: m.pesoBruto,
+      tara,
+      neto,
+      precio: cfg.precioKg,
+      monto: neto * cfg.precioKg,
+      tipoProducto: tipo
+    });
+  });
+
+  appState.abonos.filter(a => a.codigo === cod).forEach(a => {
+    movs.push({
+      tipo: 'ABONO',
+      fecha: a.fecha,
+      orden: 1,
+      formaPago: a.formaPago || 'EFECTIVO',
+      operacion: a.operacion || '',
+      nota: a.nota || '',
+      monto: a.monto,
+      abonoId: a.id
+    });
+  });
+
+  movs.sort((a, b) => fechaKey(a.fecha).localeCompare(fechaKey(b.fecha)) || a.orden - b.orden || String(a.guia || '').localeCompare(String(b.guia || '')));
+
+  let saldo = 0;
+  movs.forEach(mv => {
+    saldo += mv.tipo === 'CARGO' ? mv.monto : -mv.monto;
+    mv.saldo = saldo;
+  });
+
+  const kpis = movs.reduce((acc, mv) => {
+    if (mv.tipo === 'CARGO') {
+      acc.pavos += mv.pavos;
+      acc.neto += mv.neto;
+      acc.guias += 1;
+      acc.consumo += mv.monto;
+    } else {
+      acc.abonos += mv.monto;
+    }
+    return acc;
+  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0 });
+
+  kpis.saldo = kpis.consumo - kpis.abonos;
+
+  return { cfg, movs, kpis };
+}
+
+function m6Kpi(label, value, sub, cls) {
+  return `
+    <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm">
+      <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">${label}</span>
+      <div class="text-lg font-mono font-extrabold mt-1 ${cls || 'text-slate-900'}">${value}</div>
+      ${sub ? `<div class="text-[10px] text-slate-400 mt-0.5">${sub}</div>` : ''}
+    </div>
+  `;
+}
+
+function renderModule6() {
+  const vista = appState.ui.m6Vista || 'CONSOLIDADO';
+  const dia = appState.ui.m6DiaFiltro || 'TODOS';
 
   return `
-    <div class="space-y-6">
-      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-        <div class="md:col-span-5">
-          <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Seleccionar Cliente (Acumulado 20/12 al 24/12)</label>
-          <select onchange="appState.ui.m6CodigoCliente=this.value; renderModuleOnly()" class="w-full px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50/30 text-xs font-extrabold text-slate-900">
-            ${CLIENTES_CATALOGO.map(c => `<option value="${c.codigo}" ${c.codigo===cod?'selected':''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
+    <div class="space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+          <button onclick="m6SetVista('CONSOLIDADO')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition ${vista === 'CONSOLIDADO' ? 'bg-blue-900 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            <span>Consolidado General por Día</span>
+          </button>
+          <button onclick="m6SetVista('EXTRACTO')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition ${vista === 'EXTRACTO' ? 'bg-blue-900 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            <span>Extracto Individual por Cliente</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-600">
+            <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-blue-700"></i>
+            Filtrar Día
+          </label>
+          <select onchange="m6SetDia(this.value)" class="px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50/30 text-xs font-extrabold text-slate-900">
+            <option value="TODOS" ${dia === 'TODOS' ? 'selected' : ''}>Todos los Días (General 20-24/12)</option>
+            ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${dia === d.date ? 'selected' : ''}>${d.date}</option>`).join('')}
           </select>
         </div>
-        <div class="md:col-span-2">
-          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio x Kg (S/)</label>
-          <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+      </div>
+
+      ${vista === 'EXTRACTO' ? renderM6Extracto() : renderM6Consolidado()}
+    </div>
+  `;
+}
+
+// -------------------------------------------------- VISTA 1: CONSOLIDADO
+function renderM6Consolidado() {
+  const { dia, filas, total } = getConsolidadoM6();
+
+  const rowsHtml = filas.map(f => `
+    <tr class="hover:bg-slate-50">
+      <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${f.d.fecha}</td>
+      <td class="px-3 py-2.5">
+        <div class="font-bold text-slate-900 leading-tight">${f.nombre}</div>
+        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+          <span class="font-mono text-[10px] font-extrabold text-blue-800">[${f.d.codigoCliente}]</span>
+          ${getTipoProductoBadge(f.tipo)}
         </div>
-        <div class="md:col-span-2">
-          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara x Bolsa (kg)</label>
-          <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'taraPorBolsa', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
-        </div>
-        <div class="md:col-span-3">
-          <label class="block text-[10px] font-bold text-emerald-800 uppercase mb-1">Adelantos / Abonos (S/)</label>
-          <input type="number" step="10" value="${cfg.abonos.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'abonos', this.value)" class="w-full px-3 py-2 rounded-xl border border-emerald-400 bg-emerald-50/40 font-mono text-xs font-extrabold text-right text-emerald-950" />
+      </td>
+      <td class="px-3 py-2.5">${getCanalBadge(f.d.canal)}</td>
+      <td class="px-3 py-2.5">
+        <div class="font-mono font-bold text-slate-900">#${f.d.guiaInterna}</div>
+        ${f.d.guiaPluma ? `<div class="text-[10px] text-slate-500">GP: ${f.d.guiaPluma}</div>` : ''}
+      </td>
+      <td class="px-3 py-2.5 text-center font-bold">${f.m.totalBolsas}</td>
+      <td class="px-3 py-2.5 text-right font-mono">${f.m.pesoBruto.toFixed(2)} kg</td>
+      <td class="px-3 py-2.5 text-right font-mono ${f.tara > 0 ? 'text-red-600' : 'text-slate-400'}">${f.tara > 0 ? `-${f.tara.toFixed(2)} kg` : '0.00 kg'}</td>
+      <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/50">${f.neto.toFixed(2)} kg</td>
+      <td class="px-3 py-2.5 text-right font-mono">S/ ${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/60">S/ ${fmtMoney(f.monto)}</td>
+    </tr>
+  `).join('');
+
+  return `
+    <div class="space-y-4">
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        ${m6Kpi('Total Guías / Bultos', `${total.guias}`, `${total.bolsas} bolsas / jabas`)}
+        ${m6Kpi('Total Pavos', `${total.pavos} und`, `${total.pavosFaenado} faenado &bull; ${total.pavosVivo} vivo`, 'text-emerald-800')}
+        ${m6Kpi('Peso Bruto / Tara', `${total.bruto.toFixed(2)} kg`, `Tara descontada: ${total.tara.toFixed(2)} kg`)}
+        ${m6Kpi('Peso Neto Total', `${total.neto.toFixed(2)} kg`, 'Base de liquidación', 'text-blue-950')}
+        <div class="bg-slate-900 text-white rounded-2xl border border-slate-800 p-3.5 shadow-md">
+          <span class="block text-[10px] font-bold uppercase tracking-wide text-emerald-400">Venta Total</span>
+          <div class="text-lg font-mono font-extrabold mt-1">S/ ${fmtMoney(total.monto)}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">Peso neto &times; precio x kg</div>
         </div>
       </div>
 
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span class="text-[11px] font-mono text-emerald-400">ESTADO DE CUENTA CAMPAÑA (20/12 AL 24/12) &bull; CÓD. ${cod}</span>
-            <h2 class="text-lg font-bree">${clienteObj.nombre}</h2>
+            <span class="text-[11px] font-mono text-emerald-400">CONSOLIDADO GENERAL &bull; ${m6DiaLabel(dia).toUpperCase()}</span>
+            <h2 class="text-lg font-bree">Cuentas por Cobrar — Todos los Clientes</h2>
+            <p class="text-xs text-slate-300">${total.guias} guías registradas &bull; el pavo vivo no descuenta tara</p>
           </div>
-          <div class="flex items-center gap-2">
+          <button onclick="m6ImprimirConsolidado()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5 shrink-0">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span>Imprimir Consolidado</span>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-800 text-slate-200 uppercase text-[10px]">
+              <tr>
+                <th class="px-3 py-2.5">Fecha</th>
+                <th class="px-3 py-2.5">Cliente</th>
+                <th class="px-3 py-2.5">Carro</th>
+                <th class="px-3 py-2.5">Guía</th>
+                <th class="px-3 py-2.5 text-center">Bolsas / Jaba</th>
+                <th class="px-3 py-2.5 text-right">Peso Bruto</th>
+                <th class="px-3 py-2.5 text-right">Tara</th>
+                <th class="px-3 py-2.5 text-right bg-blue-950 text-blue-200">Peso Neto</th>
+                <th class="px-3 py-2.5 text-right">Precio</th>
+                <th class="px-3 py-2.5 text-right bg-emerald-950 text-emerald-300">Monto</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${rowsHtml || `<tr><td colspan="10" class="p-6 text-center text-slate-500">No hay guías registradas para el día seleccionado.</td></tr>`}
+            </tbody>
+            <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+              <tr>
+                <td colspan="4" class="px-3 py-3 text-right uppercase">Totales Generales (${total.guias} guías):</td>
+                <td class="px-3 py-3 text-center">${total.bolsas}</td>
+                <td class="px-3 py-3 text-right font-mono">${total.bruto.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-red-600">-${total.tara.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${total.neto.toFixed(2)} kg</td>
+                <td class="px-3 py-3"></td>
+                <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${fmtMoney(total.monto)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500">
+          Cada guía liquida su peso neto (peso bruto − tara por bolsa) con el precio por kg configurado en el maestro de clientes.
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ---------------------------------------------------- VISTA 2: EXTRACTO
+function renderM6Extracto() {
+  const cod = appState.ui.m6CodigoCliente;
+  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === cod) || CLIENTES_CATALOGO[0];
+  const { cfg, movs, kpis } = getExtractoM6(cod);
+  const dia = appState.ui.m6DiaFiltro || 'TODOS';
+  const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
+
+  const formaPagoBadge = (fp) => {
+    const estilos = {
+      TRANSFERENCIA: 'bg-blue-100 text-blue-900 border-blue-300',
+      YAPE: 'bg-violet-100 text-violet-900 border-violet-300',
+      PLIN: 'bg-amber-100 text-amber-900 border-amber-300',
+      EFECTIVO: 'bg-emerald-100 text-emerald-900 border-emerald-300'
+    };
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${estilos[fp] || 'bg-slate-100 text-slate-700 border-slate-300'}">${fp}</span>`;
+  };
+
+  const rowsHtml = visibles.map(mv => {
+    if (mv.tipo === 'CARGO') {
+      return `
+        <tr class="hover:bg-blue-50/40">
+          <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
+          <td class="px-3 py-2.5">${getCanalBadge(mv.canal)}</td>
+          <td class="px-3 py-2.5">
+            <div class="font-mono font-bold text-slate-900">#${mv.guia}</div>
+            <div class="text-[10px] text-slate-500">${mv.pavos} pavos ${mv.tipoProducto === 'VIVO' ? '(vivo)' : '(faenado)'}</div>
+          </td>
+          <td class="px-3 py-2.5 text-center font-bold">${mv.bolsas}</td>
+          <td class="px-3 py-2.5 text-right font-mono">${mv.bruto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono ${mv.tara > 0 ? 'text-red-600' : 'text-slate-400'}">${mv.tara > 0 ? `-${mv.tara.toFixed(2)} kg` : '0.00 kg'}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/60">${mv.neto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono">S/ ${mv.precio.toFixed(2)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-blue-800 bg-blue-50/60">+ S/ ${fmtMoney(mv.monto)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-slate-100">S/ ${fmtMoney(mv.saldo)}</td>
+        </tr>
+      `;
+    }
+    return `
+      <tr class="bg-emerald-50/50 hover:bg-emerald-50">
+        <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
+        <td class="px-3 py-2.5">${formaPagoBadge(mv.formaPago)}</td>
+        <td class="px-3 py-2.5">
+          <div class="font-bold text-emerald-900">Abono / Adelanto</div>
+          <div class="text-[10px] text-slate-500">${mv.operacion ? `Op. N° ${mv.operacion}` : (mv.nota || 'Sin N° de operación')}</div>
+        </td>
+        <td class="px-3 py-2.5 text-center text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50">- S/ ${fmtMoney(mv.monto)}</td>
+        <td class="px-3 py-2.5 text-right">
+          <div class="flex items-center justify-end gap-1.5">
+            <span class="font-mono font-extrabold text-emerald-900 bg-emerald-100/70 px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
+            <button onclick="m6EliminarAbono('${mv.abonoId}')" title="Eliminar abono" class="text-red-500 hover:text-red-700">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  const fechaDefault = dia !== 'TODOS' ? dia : (appState.activeDay || '24/12/2025');
+  const totalesVista = visibles.reduce((acc, mv) => {
+    if (mv.tipo === 'CARGO') {
+      acc.bolsas += mv.bolsas;
+      acc.bruto += mv.bruto;
+      acc.tara += mv.tara;
+      acc.neto += mv.neto;
+      acc.consumo += mv.monto;
+    } else {
+      acc.abonos += mv.monto;
+    }
+    return acc;
+  }, { bolsas: 0, bruto: 0, tara: 0, neto: 0, consumo: 0, abonos: 0 });
+  const saldoVista = visibles.length ? visibles[visibles.length - 1].saldo : 0;
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-6">
+          <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente</label>
+          <select onchange="appState.ui.m6CodigoCliente=this.value; renderModuleOnly()" class="w-full px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50/30 text-xs font-extrabold text-slate-900">
+            ${CLIENTES_CATALOGO.map(c => `<option value="${c.codigo}" ${c.codigo === cod ? 'selected' : ''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
+          </select>
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio Venta x Kg (S/)</label>
+          <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara por Bolsa (kg)</label>
+          <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'taraPorBolsa', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        ${m6Kpi('Total Pavos', `${kpis.pavos} und`, 'Campaña 20/12 al 24/12', 'text-emerald-800')}
+        ${m6Kpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Peso bruto − tara', 'text-blue-950')}
+        ${m6Kpi('Total Consumo (Guías)', `S/ ${fmtMoney(kpis.consumo)}`, `${kpis.guias} guías entregadas`)}
+        ${m6Kpi('(-) Total Abonos', `S/ ${fmtMoney(kpis.abonos)}`, 'Adelantos registrados', 'text-emerald-700')}
+        <div class="bg-slate-900 text-white rounded-2xl border border-slate-800 p-3.5 shadow-md">
+          <span class="block text-[10px] font-bold uppercase tracking-wide text-emerald-400">Saldo Final del Extracto</span>
+          <div class="text-lg font-mono font-extrabold mt-1">S/ ${fmtMoney(kpis.saldo)}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">Consumo − abonos</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-mono text-emerald-400">EXTRACTO DE CUENTA &bull; CÓD. ${cod} &bull; ${m6DiaLabel(dia).toUpperCase()}</span>
+            <h2 class="text-lg font-bree">${clienteObj.nombre}</h2>
+            <p class="text-xs text-slate-300">Movimientos cronológicos: cargos por guía y abonos recibidos</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="m6ImprimirExtracto()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/30 text-white text-xs font-bold shadow flex items-center gap-1.5">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+              <span>PDF Estado Cuenta</span>
+            </button>
             <button onclick="exportCuentaWhatsApp('${cod}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
               <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
-              <span>Copiar Liquidación WhatsApp</span>
+              <span>Copiar WhatsApp</span>
             </button>
           </div>
         </div>
@@ -3203,48 +3540,70 @@ function renderModule6() {
             <thead class="bg-slate-800 text-slate-200 uppercase text-[10px]">
               <tr>
                 <th class="px-3 py-2.5">Fecha</th>
-                <th class="px-3 py-2.5">Canal</th>
-                <th class="px-3 py-2.5">Guía</th>
-                <th class="px-3 py-2.5 text-center">Bolsas</th>
-                <th class="px-3 py-2.5 text-center">Pavos</th>
-                <th class="px-3 py-2.5 text-right">P. Bruto</th>
-                <th class="px-3 py-2.5 text-right">Dscto Tara</th>
-                <th class="px-3 py-2.5 text-right bg-blue-950 text-blue-200">P. Neto</th>
+                <th class="px-3 py-2.5">Carro / Medio de Pago</th>
+                <th class="px-3 py-2.5">Guía / Detalle</th>
+                <th class="px-3 py-2.5 text-center">Bolsas / Jaba</th>
+                <th class="px-3 py-2.5 text-right">Peso Bruto</th>
+                <th class="px-3 py-2.5 text-right">Tara</th>
+                <th class="px-3 py-2.5 text-right bg-blue-950 text-blue-200">Peso Neto</th>
                 <th class="px-3 py-2.5 text-right">Precio</th>
-                <th class="px-3 py-2.5 text-right bg-emerald-950 text-emerald-300">Monto</th>
+                <th class="px-3 py-2.5 text-right bg-emerald-950 text-emerald-300">Monto / Abono</th>
+                <th class="px-3 py-2.5 text-right bg-slate-950 text-amber-300">Saldo Acumulado</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
-              ${rowsHtml || `<tr><td colspan="10" class="p-6 text-center text-slate-500">Este cliente aún no registra guías despachadas.</td></tr>`}
+              ${rowsHtml || `<tr><td colspan="10" class="p-6 text-center text-slate-500">Este cliente no registra movimientos para el filtro seleccionado.</td></tr>`}
             </tbody>
             <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
               <tr>
-                <td colspan="3" class="px-3 py-3 text-right uppercase">Totales Acumulados:</td>
-                <td class="px-3 py-3 text-center">${totBolsas}</td>
-                <td class="px-3 py-3 text-center text-emerald-800 font-extrabold">${totPavos} und</td>
-                <td class="px-3 py-3 text-right font-mono">${totBruto.toFixed(2)} kg</td>
-                <td class="px-3 py-3 text-right font-mono text-red-600">-${totTara.toFixed(2)} kg</td>
-                <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${totNeto.toFixed(2)} kg</td>
+                <td colspan="3" class="px-3 py-3 text-right uppercase">${dia === 'TODOS' ? 'Totales de la campaña:' : `Totales del ${dia}:`}</td>
+                <td class="px-3 py-3 text-center">${totalesVista.bolsas}</td>
+                <td class="px-3 py-3 text-right font-mono">${totalesVista.bruto.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-red-600">-${totalesVista.tara.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${totalesVista.neto.toFixed(2)} kg</td>
                 <td class="px-3 py-3"></td>
-                <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${totMonto.toFixed(2)}</td>
+                <td class="px-3 py-3 text-right font-mono font-extrabold">S/ ${fmtMoney(totalesVista.consumo)}</td>
+                <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${fmtMoney(saldoVista)}</td>
               </tr>
             </tfoot>
           </table>
         </div>
 
-        <div class="p-5 bg-slate-50 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div class="bg-white p-4 rounded-xl border border-slate-200">
-            <span class="text-[11px] font-bold text-slate-500 uppercase">Importe Total Neto</span>
-            <div class="text-2xl font-mono font-extrabold text-slate-900 mt-1">S/ ${totMonto.toFixed(2)}</div>
+        <div class="p-5 bg-slate-50 border-t border-slate-200">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div class="lg:col-span-5 flex items-center gap-2">
+              <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-700"></i>
+              <span class="text-sm font-bree text-slate-900">Registrar Nuevo Abono</span>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Fecha Pago</label>
+              <select id="m6AbFecha" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${d.date === fechaDefault ? 'selected' : ''}>${d.date}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Monto (S/)</label>
+              <input id="m6AbMonto" type="number" step="0.10" min="0.01" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-extrabold text-right" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Forma de Pago</label>
+              <select id="m6AbForma" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                ${M6_FORMAS_PAGO.map(fp => `<option value="${fp}">${fp}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Operación / Recibo</label>
+              <input id="m6AbOperacion" placeholder="Ej. OP-88231" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs" />
+            </div>
+            <button type="button" onclick="m6RegistrarAbono(event)" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center justify-center gap-1.5">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              <span>Registrar Abono</span>
+            </button>
           </div>
-          <div class="bg-white p-4 rounded-xl border border-slate-200">
-            <span class="text-[11px] font-bold text-emerald-700 uppercase">(-) Adelantos / Abonos</span>
-            <div class="text-2xl font-mono font-extrabold text-emerald-700 mt-1">S/ ${cfg.abonos.toFixed(2)}</div>
-          </div>
-          <div class="bg-slate-900 text-white p-4 rounded-xl shadow-md">
-            <span class="text-[11px] font-bold text-emerald-400 uppercase">Saldo Neto a Cobrar</span>
-            <div class="text-2xl font-mono font-extrabold mt-1">S/ ${saldoFinal.toFixed(2)}</div>
-          </div>
+        </div>
+
+        <div class="px-5 py-3 bg-white border-t border-slate-200 text-[11px] text-slate-500">
+          El saldo acumulado suma cada guía entregada y resta cada abono en orden cronológico. Los cargos del mismo día se muestran antes que los abonos de esa fecha.
         </div>
       </div>
     </div>
@@ -3267,33 +3626,237 @@ function updateCuentaParam(cod, field, val) {
         fecha: appState.activeDay,
         codigo: cod,
         monto: delta,
+        formaPago: 'EFECTIVO',
+        operacion: '',
         nota: 'Ajuste registrado desde Módulo 6'
       });
     }
   }
 
   appState.cuentasConfig[cod][field] = nuevo;
+  if (field === 'abonos') syncAbonosConfig(cod);
   renderModuleOnly();
+}
+
+function m6RegistrarAbono(e) {
+  e.preventDefault();
+  const cod = appState.ui.m6CodigoCliente;
+  const fecha = document.getElementById('m6AbFecha').value;
+  const monto = parseFloat(document.getElementById('m6AbMonto').value);
+  const formaPago = document.getElementById('m6AbForma').value;
+  const operacion = (document.getElementById('m6AbOperacion').value || '').trim();
+
+  if (isNaN(monto) || monto <= 0) {
+    showToast('Ingresa un monto válido mayor a 0.', 'error');
+    return;
+  }
+
+  appState.abonos.push({
+    id: 'AB-' + Date.now(),
+    fecha,
+    codigo: cod,
+    monto: +monto.toFixed(2),
+    formaPago,
+    operacion,
+    nota: 'Registrado en Módulo 6'
+  });
+  syncAbonosConfig(cod);
+  showToast(`Abono de S/ ${fmtMoney(monto)} registrado para [${cod}] (${formaPago}).`, 'success');
+  renderModuleOnly();
+}
+
+function m6EliminarAbono(id) {
+  const idx = appState.abonos.findIndex(a => a.id === id);
+  if (idx < 0) return;
+  const ab = appState.abonos[idx];
+  if (!confirm(`¿Eliminar el abono de S/ ${fmtMoney(ab.monto)} del ${ab.fecha}?`)) return;
+  appState.abonos.splice(idx, 1);
+  syncAbonosConfig(ab.codigo);
+  showToast('Abono eliminado.', 'success');
+  renderModuleOnly();
+}
+
+// ------------------------------------------------------------- IMPRESIÓN
+function m6AbrirImpresion(titulo, contenidoHtml) {
+  const win = window.open('', '_blank');
+  if (!win) {
+    showToast('Habilita las ventanas emergentes para imprimir.', 'error');
+    return;
+  }
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${titulo}</title>
+    <style>
+      *{box-sizing:border-box}
+      body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#0f172a;margin:18px}
+      h1{font-size:17px;margin:0}
+      .sub{font-size:10px;color:#475569;margin-top:2px}
+      .brand{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0f172a;padding-bottom:8px;margin-bottom:12px}
+      .tag{font-size:9px;font-weight:700;background:#0f172a;color:#fff;padding:3px 8px;border-radius:6px}
+      table{width:100%;border-collapse:collapse;font-size:9.5px}
+      th{background:#0f172a;color:#fff;text-align:left;padding:5px 6px;text-transform:uppercase;font-size:8.5px}
+      td{padding:4px 6px;border-bottom:1px solid #e2e8f0}
+      tr:nth-child(even) td{background:#f8fafc}
+      tfoot td{font-weight:800;background:#e2e8f0;border-top:2px solid #94a3b8}
+      .r{text-align:right}.c{text-align:center}
+      .kpis{display:flex;gap:6px;margin:10px 0}
+      .kpi{flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:7px}
+      .kpi span{display:block;font-size:7.5px;text-transform:uppercase;color:#64748b;font-weight:700}
+      .kpi strong{font-size:12px}
+      .foot{margin-top:12px;font-size:8.5px;color:#64748b}
+      @page{size:portrait;margin:10mm}
+    </style></head><body>${contenidoHtml}</body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { win.print(); }, 350);
+}
+
+function m6EncabezadoImpresion(titulo, subtitulo) {
+  return `
+    <div class="brand">
+      <div>
+        <h1>7POLLITOS - PAVO</h1>
+        <div class="sub">${titulo}</div>
+        <div class="sub">${subtitulo}</div>
+      </div>
+      <div class="tag">CAMPAÑA 20 - 24/12</div>
+    </div>
+  `;
+}
+
+function m6ImprimirConsolidado() {
+  const { dia, filas, total } = getConsolidadoM6();
+
+  const cuerpo = filas.map(f => `
+    <tr>
+      <td>${f.d.fecha}</td>
+      <td>${f.nombre} [${f.d.codigoCliente}] ${f.tipo === 'VIVO' ? 'VIVO' : 'FAENADO'}</td>
+      <td>${getCanalLabel(f.d.canal)}</td>
+      <td>#${f.d.guiaInterna}</td>
+      <td class="c">${f.m.totalBolsas}</td>
+      <td class="r">${f.m.pesoBruto.toFixed(2)}</td>
+      <td class="r">${f.tara.toFixed(2)}</td>
+      <td class="r">${f.neto.toFixed(2)}</td>
+      <td class="r">${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="r">${fmtMoney(f.monto)}</td>
+    </tr>
+  `).join('');
+
+  m6AbrirImpresion('Consolidado General por Día', `
+    ${m6EncabezadoImpresion('CONSOLIDADO GENERAL POR DÍA', m6DiaLabel(dia))}
+    <div class="kpis">
+      <div class="kpi"><span>Guías / Bultos</span><strong>${total.guias} / ${total.bolsas}</strong></div>
+      <div class="kpi"><span>Pavos</span><strong>${total.pavos} und</strong></div>
+      <div class="kpi"><span>Peso Bruto</span><strong>${total.bruto.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Tara</span><strong>${total.tara.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Peso Neto</span><strong>${total.neto.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Venta Total</span><strong>S/ ${fmtMoney(total.monto)}</strong></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha</th><th>Cliente</th><th>Carro</th><th>Guía</th>
+          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara</th>
+          <th class="r">P. Neto</th><th class="r">Precio</th><th class="r">Monto</th>
+        </tr>
+      </thead>
+      <tbody>${cuerpo || '<tr><td colspan="10" class="c">Sin guías para el día seleccionado.</td></tr>'}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="4">TOTALES GENERALES (${total.guias} guías)</td>
+          <td class="c">${total.bolsas}</td>
+          <td class="r">${total.bruto.toFixed(2)}</td>
+          <td class="r">${total.tara.toFixed(2)}</td>
+          <td class="r">${total.neto.toFixed(2)}</td>
+          <td></td>
+          <td class="r">S/ ${fmtMoney(total.monto)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="foot">Peso neto = peso bruto − tara por bolsa. El pavo vivo no descuenta tara. Precios tomados del maestro de clientes (Módulo 7).</div>
+  `);
+}
+
+function m6ImprimirExtracto() {
+  const cod = appState.ui.m6CodigoCliente;
+  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === cod) || CLIENTES_CATALOGO[0];
+  const { cfg, movs, kpis } = getExtractoM6(cod);
+  const dia = appState.ui.m6DiaFiltro || 'TODOS';
+  const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
+
+  const cuerpo = visibles.map(mv => {
+    if (mv.tipo === 'CARGO') {
+      return `
+        <tr>
+          <td>${mv.fecha}</td>
+          <td>${getCanalLabel(mv.canal)}</td>
+          <td>#${mv.guia} (${mv.pavos} pavos)</td>
+          <td class="c">${mv.bolsas}</td>
+          <td class="r">${mv.bruto.toFixed(2)}</td>
+          <td class="r">${mv.tara.toFixed(2)}</td>
+          <td class="r">${mv.neto.toFixed(2)}</td>
+          <td class="r">${mv.precio.toFixed(2)}</td>
+          <td class="r">+ ${fmtMoney(mv.monto)}</td>
+          <td class="r">${fmtMoney(mv.saldo)}</td>
+        </tr>
+      `;
+    }
+    return `
+      <tr>
+        <td>${mv.fecha}</td>
+        <td>${mv.formaPago}</td>
+        <td>Abono ${mv.operacion ? `Op. ${mv.operacion}` : ''}</td>
+        <td class="c">—</td>
+        <td class="r">—</td>
+        <td class="r">—</td>
+        <td class="r">—</td>
+        <td class="r">—</td>
+        <td class="r">- ${fmtMoney(mv.monto)}</td>
+        <td class="r">${fmtMoney(mv.saldo)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  m6AbrirImpresion('Estado de Cuenta', `
+    ${m6EncabezadoImpresion('ESTADO DE CUENTA — EXTRACTO POR CLIENTE', `Cliente: [${cod}] ${clienteObj.nombre} &bull; ${m6DiaLabel(dia)}`)}
+    <div class="kpis">
+      <div class="kpi"><span>Total Pavos</span><strong>${kpis.pavos} und</strong></div>
+      <div class="kpi"><span>Peso Neto</span><strong>${kpis.neto.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Total Consumo</span><strong>S/ ${fmtMoney(kpis.consumo)}</strong></div>
+      <div class="kpi"><span>Abonos</span><strong>S/ ${fmtMoney(kpis.abonos)}</strong></div>
+      <div class="kpi"><span>Saldo Final</span><strong>S/ ${fmtMoney(kpis.saldo)}</strong></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha</th><th>Carro / Medio</th><th>Guía / Detalle</th>
+          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara</th>
+          <th class="r">P. Neto</th><th class="r">Precio</th><th class="r">Monto / Abono</th><th class="r">Saldo</th>
+        </tr>
+      </thead>
+      <tbody>${cuerpo || '<tr><td colspan="10" class="c">Sin movimientos.</td></tr>'}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="8">SALDO FINAL DEL EXTRACTO</td>
+          <td class="r">S/ ${fmtMoney(kpis.saldo)}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="foot">Precio por kg: S/ ${cfg.precioKg.toFixed(2)} &bull; Tara por bolsa: ${cfg.taraPorBolsa.toFixed(2)} kg. Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+  `);
 }
 
 function exportCuentaWhatsApp(cod) {
   const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === cod) || CLIENTES_CATALOGO[0];
-  const cfg = appState.cuentasConfig[cod] || { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0 };
-  const guiasCliente = appState.despachos.filter(d => d.codigoCliente === cod);
+  const { cfg, movs, kpis } = getExtractoM6(cod);
 
-  let totPavos = 0, totNeto = 0, totMonto = 0;
-  const lineasGuias = guiasCliente.map(d => {
-    const m = getDespachoMetrics(d);
-    const neto = Math.max(0, m.pesoBruto - m.totalBolsas * cfg.taraPorBolsa);
-    const monto = neto * cfg.precioKg;
-    totPavos += m.totalPavos;
-    totNeto += neto;
-    totMonto += monto;
-    return `• ${d.fecha.slice(0,5)} Guía #${d.guiaInterna} (${d.canal}): ${m.totalPavos} pavos | ${neto.toFixed(2)} kg = S/ ${monto.toFixed(2)}`;
+  const lineas = movs.map(mv => {
+    if (mv.tipo === 'CARGO') {
+      return `• ${mv.fecha.slice(0, 5)} Guía #${mv.guia} (${mv.canal}): ${mv.pavos} pavos | ${mv.neto.toFixed(2)} kg = S/ ${fmtMoney(mv.monto)}`;
+    }
+    return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''}: -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const saldo = totMonto - cfg.abonos;
-  const msg = `*7POLLITOS - PAVO — LIQUIDACIÓN DE CUENTA (20/12 AL 24/12)*\nCliente: [${cod}] ${clienteObj.nombre}\n----------------------------------\n${lineasGuias}\n----------------------------------\nTotal Pavos: ${totPavos} und\nPeso Neto Total: ${totNeto.toFixed(2)} kg (S/ ${cfg.precioKg.toFixed(2)}/kg)\nImporte Total: S/ ${totMonto.toFixed(2)}\nAdelantos: S/ ${cfg.abonos.toFixed(2)}\n*SALDO A PAGAR: S/ ${saldo.toFixed(2)}*`;
+  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${cod}] ${clienteObj.nombre}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg (S/ ${cfg.precioKg.toFixed(2)}/kg)\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }
