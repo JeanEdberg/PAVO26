@@ -461,6 +461,34 @@ let appState = {
       pesosX2: Array.from({ length: 17 }, (_, i) => +(18.2 + (i % 10) * 0.1).toFixed(1)),
       pesosX1: [9.3, 9.5, 9.1, 9.4, 9.6, 9.2, 9.5, 9.4],
       observacion: '1er viaje carro Plomo.'
+    },
+    {
+      id: 'VJ-24-AZL-1',
+      fecha: '24/12/2025',
+      canal: 'AZUL',
+      viajeNum: 1,
+      correlativo: 'AZL-V01',
+      horaSalida: '07:10',
+      chofer: 'Luis Alberto Condori',
+      colaborador: 'Ronal Mamani Ccahuana',
+      placa: 'A9Z-771',
+      pesosX2: Array.from({ length: 10 }, (_, i) => +(18.4 + (i % 8) * 0.1).toFixed(1)),
+      pesosX1: [9.5, 9.2, 9.7, 9.4, 9.3, 9.6, 9.2, 9.5],
+      observacion: '1er viaje carro Azul.'
+    },
+    {
+      id: 'VJ-24-CML-1',
+      fecha: '24/12/2025',
+      canal: 'CAMAL',
+      viajeNum: 1,
+      correlativo: 'CML-V01',
+      horaSalida: '06:50',
+      chofer: 'Percy Ccama Huanca',
+      colaborador: 'Edwin Flores Quispe',
+      placa: 'PLANTA-01',
+      pesosX2: Array.from({ length: 22 }, (_, i) => +(18.3 + (i % 9) * 0.1).toFixed(1)),
+      pesosX1: [9.4, 9.7, 9.2, 9.5, 9.8, 9.1, 9.6, 9.3, 9.5, 9.2],
+      observacion: 'Despacho directo en planta de faenamiento.'
     }
   ],
 
@@ -625,6 +653,45 @@ function getDespachoMetrics(d) {
   const totalPavos = (d.bolsasX2 || 0) * 2 + (d.bolsasX1 || 0) * 1;
   const pesoBruto = (d.pesos || []).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   return { totalBolsas, totalPavos, pesoBruto };
+}
+
+function getDespachoTipoProducto(d) {
+  if (d.tipoProducto) return d.tipoProducto;
+  const ped = appState.pedidos.find(p => p.codigo === d.codigoCliente);
+  return ped ? ped.tipoProducto : null;
+}
+
+function getViajesDeCanal(canal) {
+  return appState.cargasViajes
+    .filter(v => v.canal === canal)
+    .sort((a, b) => {
+      if (a.fecha !== b.fecha) return a.fecha < b.fecha ? 1 : -1;
+      return (b.viajeNum || 0) - (a.viajeNum || 0);
+    });
+}
+
+function getViajeDeDespacho(d) {
+  if (d.viajeId) {
+    const directo = appState.cargasViajes.find(v => v.id === d.viajeId);
+    if (directo) return directo;
+  }
+  const delDia = appState.cargasViajes.filter(v => v.canal === d.canal && v.fecha === d.fecha);
+  if (delDia.length === 0) return null;
+  return delDia.reduce((a, b) => ((b.viajeNum || 0) > (a.viajeNum || 0) ? b : a));
+}
+
+function getDespachoViajeInfo(d) {
+  const v = getViajeDeDespacho(d);
+  if (v) {
+    return {
+      chofer: v.chofer || 'Sin asignar',
+      colaborador: v.colaborador || '',
+      viajeNum: v.viajeNum,
+      correlativo: v.correlativo || ''
+    };
+  }
+  const cfg = CARROS_CONFIG[d.canal] || {};
+  return { chofer: cfg.chofer || 'Sin asignar', colaborador: '', viajeNum: null, correlativo: '' };
 }
 
 function getCanalBadge(canal) {
@@ -2212,10 +2279,13 @@ function renderModule4() {
           ${appState.pedidos.map(p => {
             const dayFieldMap = { '20/12/2025': 'd20', '21/12/2025': 'd21', '22/12/2025': 'd22', '23/12/2025': 'd23', '24/12/2025': 'd24' };
             const dKey = dayFieldMap[appState.activeDay] || 'd24';
-            const despCliente = appState.despachos.filter(d => d.codigoCliente === p.codigo && d.fecha === appState.activeDay);
+            const despCliente = appState.despachos.filter(d => d.codigoCliente === p.codigo
+              && d.fecha === appState.activeDay
+              && d.estadoEntrega === 'ENTREGADO_OK'
+              && getDespachoTipoProducto(d) === p.tipoProducto);
             const cantDesp = despCliente.reduce((acc, d) => acc + getDespachoMetrics(d).totalPavos, 0);
             const metaDia = p[dKey] || 0;
-            const cumplido = cantDesp >= metaDia && cantDesp > 0;
+            const cumplido = metaDia > 0 && cantDesp >= metaDia;
             return `
               <div class="min-w-[215px] p-3 rounded-xl border ${cumplido ? 'bg-emerald-50/70 border-emerald-300' : 'bg-slate-50 border-slate-200'} shrink-0 flex flex-col justify-between gap-2">
                 <div>
@@ -2242,6 +2312,7 @@ function renderModule4() {
         ${rutaList.map(d => {
           const m = getDespachoMetrics(d);
           const isOk = d.estadoEntrega === 'ENTREGADO_OK';
+          const info = getDespachoViajeInfo(d);
           return `
             <div class="bg-white rounded-2xl shadow-sm border ${isOk ? 'border-emerald-300' : 'border-amber-300'} overflow-hidden flex flex-col justify-between">
               <div class="p-4 space-y-3">
@@ -2275,6 +2346,15 @@ function renderModule4() {
                   <span class="font-mono">${(d.pesos || []).map(w => Number(w).toFixed(1)).join(' | ')}</span>
                 </div>
 
+                <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <i data-lucide="user-round" class="w-3 h-3 text-slate-400"></i>
+                  <span>${info.chofer}</span>
+                  <span class="text-slate-300">•</span>
+                  <span>Ayudante: ${info.colaborador || '—'}</span>
+                  <span class="text-slate-300">•</span>
+                  <span class="font-mono font-bold text-slate-600">${info.viajeNum ? `Viaje #${info.viajeNum}` : 'Viaje —'}</span>
+                </div>
+
                 ${isOk ? `
                   <div class="text-[11px] text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 flex items-center justify-between">
                     <span>📸 Foto guía registrada (${d.horaEntrega})</span>
@@ -2305,6 +2385,8 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
   const nextGuia = String(cfg.nextNum).padStart(6, '0');
   const defaultB2 = 4;
   const defaultB1 = 2;
+  const viajesCarro = getViajesDeCanal(carroKey);
+  const viajeDefault = viajesCarro.find(v => v.fecha === appState.activeDay) || viajesCarro[0] || null;
 
   openModal(
     `Nueva Guía Entrega — Carro ${carroKey}`,
@@ -2321,6 +2403,21 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
           <div>
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">N° Guía Interna</label>
             <input type="text" id="ngNumGuia" value="${nextGuia}" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold bg-slate-100" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">N° Viaje (Módulo 3)</label>
+            <select id="ngViajeId" onchange="updateNgViajeInfo('${carroKey}')" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+              ${viajesCarro.length > 0
+                ? viajesCarro.map(v => `<option value="${v.id}" data-chofer="${v.chofer || ''}" data-colaborador="${v.colaborador || ''}" ${viajeDefault && v.id === viajeDefault.id ? 'selected' : ''}>Viaje #${v.viajeNum} — ${v.correlativo}${v.fecha !== appState.activeDay ? ` (${v.fecha})` : ''}</option>`).join('')
+                : '<option value="">Sin viajes registrados</option>'}
+            </select>
+          </div>
+          <div class="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[11px] text-slate-700 space-y-0.5">
+            <div>Chofer: <strong id="ngChoferTxt">—</strong></div>
+            <div>Colaborador / Ayudante: <strong id="ngColabTxt">—</strong></div>
           </div>
         </div>
 
@@ -2368,6 +2465,19 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
   );
 
   rebuildChoferPesosGrid('ng');
+  updateNgViajeInfo(carroKey);
+}
+
+function updateNgViajeInfo(carroKey) {
+  const sel = document.getElementById('ngViajeId');
+  const elChofer = document.getElementById('ngChoferTxt');
+  const elColab = document.getElementById('ngColabTxt');
+  if (!sel || !elChofer || !elColab) return;
+  const opt = sel.options[sel.selectedIndex];
+  const chofer = (opt && opt.getAttribute('data-chofer')) || (CARROS_CONFIG[carroKey] && CARROS_CONFIG[carroKey].chofer) || '';
+  const colaborador = (opt && opt.getAttribute('data-colaborador')) || '';
+  elChofer.textContent = chofer || 'Sin asignar';
+  elColab.textContent = colaborador || '—';
 }
 
 function openChoferCaptureModal(despId) {
@@ -2473,6 +2583,9 @@ function saveNuevaGuiaChofer(e, carroKey) {
     .map(inp => parseFloat(inp.value))
     .filter(v => !isNaN(v) && v > 0);
   const obs = document.getElementById('ngObs').value.trim();
+  const viajeSel = document.getElementById('ngViajeId');
+  const viajeId = viajeSel ? viajeSel.value : '';
+  const pedidoCliente = appState.pedidos.find(p => p.codigo === codigoCliente);
 
   if (pesos.length === 0) {
     showToast('Ingresa al menos el peso de una bolsa.', 'error');
@@ -2491,6 +2604,8 @@ function saveNuevaGuiaChofer(e, carroKey) {
     guiaInterna,
     codigoCliente,
     cliente: clienteObj.nombre,
+    tipoProducto: pedidoCliente ? pedidoCliente.tipoProducto : null,
+    viajeId: viajeId || null,
     bolsasX2,
     bolsasX1,
     pesos,
@@ -2544,6 +2659,7 @@ function openGuiaInternaModal(despId) {
   const d = appState.despachos.find(x => x.id === despId);
   if (!d) return;
   const m = getDespachoMetrics(d);
+  const info = getDespachoViajeInfo(d);
 
   openModal(
     `GUÍA INTERNA PAVO — #${d.guiaInterna}`,
@@ -2567,6 +2683,7 @@ function openGuiaInternaModal(despId) {
           <div><strong>CLIENTE:</strong> [${d.codigoCliente}] ${d.cliente}</div>
           <div><strong>BOLSAS:</strong> ${d.bolsasX2} bolsas x2 + ${d.bolsasX1} bolsas x1 (Total: ${m.totalBolsas} bolsas)</div>
           <div><strong>ESTADO:</strong> ${d.estadoEntrega === 'ENTREGADO_OK' ? `ENTREGADO CONFORME (${d.horaEntrega})` : 'PENDIENTE DE CONFIRMACIÓN'}</div>
+          <div class="text-slate-600"><strong>CHOFER:</strong> ${info.chofer} &bull; <strong>AYUDANTE:</strong> ${info.colaborador || '—'} &bull; <strong>VIAJE:</strong> ${info.viajeNum ? `#${info.viajeNum}` : '—'}</div>
         </div>
 
         <div>
