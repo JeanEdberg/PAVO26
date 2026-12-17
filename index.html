@@ -422,6 +422,12 @@ const CLIENTES_CATALOGO = [
   { codigo: '233', nombre: 'EDUARDO APAZA', zona: 'Terminal', telefono: '951234233', precioKg: 17.50 }
 ];
 
+// Orden ascendente por código (respeta códigos con ceros a la izquierda: 001, 002, 010...).
+function clientesPorCodigo() {
+  return [...CLIENTES_CATALOGO].sort((a, b) =>
+    String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true }));
+}
+
 const CARROS_CONFIG = {
   CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, nextNumPluma: 9001, chofer: '', colaborador: '', placa: 'PLANTA-01', color: '#0f766e', badgeClass: 'badge-CAMAL', esPlanta: true },
   BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, nextNumPluma: 2001, chofer: 'Marco Antonio Quispe', colaborador: 'Juan Carlos Apaza', placa: 'V4B-812', color: '#f8fafc', badgeClass: 'badge-BLANCO' },
@@ -1105,7 +1111,7 @@ function renderModule1() {
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Código / Cliente *</label>
           <select id="m1ClienteCod" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900">
             <option value="">-- Seleccionar Cliente --</option>
-            ${CLIENTES_CATALOGO.map(c => `<option value="${c.codigo}">[${c.codigo}] ${c.nombre}</option>`).join('')}
+            ${clientesPorCodigo().map(c => `<option value="${c.codigo}">[${c.codigo}] ${c.nombre}</option>`).join('')}
           </select>
         </div>
 
@@ -2607,7 +2613,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente *</label>
             <select id="ngClienteCod" required onchange="updateNgTaraFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold">
               <option value="">-- Seleccionar Cliente --</option>
-              ${CLIENTES_CATALOGO.map(c => `<option value="${c.codigo}" ${c.codigo===preselectCod?'selected':''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
+              ${clientesPorCodigo().map(c => `<option value="${c.codigo}" ${c.codigo===preselectCod?'selected':''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
             </select>
           </div>
           <div>
@@ -3789,7 +3795,7 @@ function renderM6Extracto() {
         <div class="md:col-span-6">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente</label>
           <select onchange="appState.ui.m6CodigoCliente=this.value; renderModuleOnly()" class="w-full px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50/30 text-xs font-extrabold text-slate-900">
-            ${CLIENTES_CATALOGO.map(c => `<option value="${c.codigo}" ${c.codigo === cod ? 'selected' : ''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
+            ${clientesPorCodigo().map(c => `<option value="${c.codigo}" ${c.codigo === cod ? 'selected' : ''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
           </select>
         </div>
         <div class="md:col-span-3">
@@ -4277,7 +4283,7 @@ function renderModule7() {
 // ---------------------------------------------------------------- CLIENTES
 function renderM7Clientes() {
   const q = (appState.ui.m7Search || '').toLowerCase();
-  const lista = CLIENTES_CATALOGO.filter(c => !q
+  const lista = clientesPorCodigo().filter(c => !q
     || c.codigo.toLowerCase().includes(q)
     || c.nombre.toLowerCase().includes(q)
     || (c.zona || '').toLowerCase().includes(q));

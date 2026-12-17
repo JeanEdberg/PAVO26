@@ -35,6 +35,8 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - The app ships with no business data: `pedidos, faenadoLotes, matadasLog, cargasViajes,
   despachos, abonos, usuarios` start as `[]`. Real records are entered from the UI, and
   M7 → "Empezar de cero" (`borrarMovimientos`) wipes movements while keeping catalogs.
+- Clientes always listed in ascending code order: use `clientesPorCodigo()` (returns a sorted
+  copy, numeric-aware `localeCompare`) for lists and `<select>` options; never mutate `CLIENTES_CATALOGO`.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
 ## Base de datos en la nube (Supabase)
