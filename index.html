@@ -587,6 +587,23 @@ let appState = {
     }
   ],
 
+  // REGISTRO DE ABONOS / ADELANTOS POR DÍA (alimenta el consolidado del Módulo 5)
+  abonos: [
+    { id: 'AB-104-1', fecha: '20/12/2025', codigo: '104', monto: 2000.00 },
+    { id: 'AB-104-2', fecha: '22/12/2025', codigo: '104', monto: 1500.00 },
+    { id: 'AB-104-3', fecha: '24/12/2025', codigo: '104', monto: 1000.00 },
+    { id: 'AB-018-1', fecha: '21/12/2025', codigo: '018', monto: 1000.00 },
+    { id: 'AB-018-2', fecha: '23/12/2025', codigo: '018', monto: 1200.00 },
+    { id: 'AB-018-3', fecha: '24/12/2025', codigo: '018', monto: 800.00 },
+    { id: 'AB-072-1', fecha: '22/12/2025', codigo: '072', monto: 600.00 },
+    { id: 'AB-072-2', fecha: '24/12/2025', codigo: '072', monto: 400.00 },
+    { id: 'AB-015-1', fecha: '20/12/2025', codigo: '015', monto: 500.00 },
+    { id: 'AB-015-2', fecha: '23/12/2025', codigo: '015', monto: 600.00 },
+    { id: 'AB-015-3', fecha: '24/12/2025', codigo: '015', monto: 400.00 },
+    { id: 'AB-233-1', fecha: '22/12/2025', codigo: '233', monto: 300.00 },
+    { id: 'AB-233-2', fecha: '24/12/2025', codigo: '233', monto: 500.00 }
+  ],
+
   // MÓDULO 6: PARÁMETROS ECONÓMICOS POR CLIENTE
   cuentasConfig: {
     '104': { precioKg: 17.20, taraPorBolsa: 0.15, abonos: 4500.00 },
@@ -701,6 +718,95 @@ function getCanalBadge(canal) {
 
 function getCanalLabel(canal) {
   return (CARROS_CONFIG[canal] && CARROS_CONFIG[canal].label) || canal;
+}
+
+function getCuentaCfg(codigo) {
+  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigo);
+  return appState.cuentasConfig[codigo]
+    || { precioKg: (clienteObj && clienteObj.precioKg) || 17.50, taraPorBolsa: 0.15, abonos: 0 };
+}
+
+function getGuiaLiquidacion(d) {
+  const m = getDespachoMetrics(d);
+  const cfg = getCuentaCfg(d.codigoCliente);
+  const tara = m.totalBolsas * cfg.taraPorBolsa;
+  const neto = Math.max(0, m.pesoBruto - tara);
+  return {
+    totalBolsas: m.totalBolsas,
+    totalPavos: m.totalPavos,
+    pesoBruto: m.pesoBruto,
+    tara,
+    neto,
+    precioKg: cfg.precioKg,
+    monto: neto * cfg.precioKg
+  };
+}
+
+function getAbonosCliente(codigo) {
+  return appState.abonos
+    .filter(a => a.codigo === codigo)
+    .reduce((s, a) => s + a.monto, 0);
+}
+
+function fmtMoney(n) {
+  return (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function getConsolidadoCampania() {
+  const dias = CAMPAIGN_DAYS.map(({ date, label }) => {
+    const guias = appState.despachos.filter(d => d.fecha === date);
+    let pavosFaenado = 0, pavosVivo = 0, bruto = 0, tara = 0, neto = 0, venta = 0, bolsas = 0;
+    guias.forEach(d => {
+      const l = getGuiaLiquidacion(d);
+      bolsas += l.totalBolsas;
+      if (getDespachoTipoProducto(d) === 'VIVO') pavosVivo += l.totalPavos;
+      else pavosFaenado += l.totalPavos;
+      bruto += l.pesoBruto;
+      tara += l.tara;
+      neto += l.neto;
+      venta += l.monto;
+    });
+    const abonado = appState.abonos
+      .filter(a => a.fecha === date)
+      .reduce((s, a) => s + a.monto, 0);
+    return {
+      date,
+      label,
+      guias: guias.length,
+      bolsas,
+      pavosFaenado,
+      pavosVivo,
+      pavos: pavosFaenado + pavosVivo,
+      bruto,
+      tara,
+      neto,
+      venta,
+      abonado
+    };
+  });
+
+  let acumVenta = 0, acumAbonado = 0;
+  dias.forEach(d => {
+    acumVenta += d.venta;
+    acumAbonado += d.abonado;
+    d.saldo = acumVenta - acumAbonado;
+  });
+
+  const total = dias.reduce((acc, d) => ({
+    guias: acc.guias + d.guias,
+    bolsas: acc.bolsas + d.bolsas,
+    pavosFaenado: acc.pavosFaenado + d.pavosFaenado,
+    pavosVivo: acc.pavosVivo + d.pavosVivo,
+    pavos: acc.pavos + d.pavos,
+    bruto: acc.bruto + d.bruto,
+    tara: acc.tara + d.tara,
+    neto: acc.neto + d.neto,
+    venta: acc.venta + d.venta,
+    abonado: acc.abonado + d.abonado
+  }), { guias: 0, bolsas: 0, pavosFaenado: 0, pavosVivo: 0, pavos: 0, bruto: 0, tara: 0, neto: 0, venta: 0, abonado: 0 });
+  total.saldo = total.venta - total.abonado;
+
+  return { dias, total };
 }
 
 function showToast(message, type = 'info') {
@@ -2711,6 +2817,114 @@ function openGuiaInternaModal(despId) {
 // 9. MÓDULO 5: RESUMEN GENERAL CONSOLIDADO (PLANTA DE FAENAMIENTO + BLANCO + PLOMO + AZUL)
 // ============================================================================
 
+function renderConsolidadoCampania() {
+  const { dias, total } = getConsolidadoCampania();
+  const entregadas = appState.despachos.filter(d => d.estadoEntrega === 'ENTREGADO_OK').length;
+
+  const card = (label, value, extra = '', valueCls = 'text-2xl') => `
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+      <span class="text-[10px] font-bold uppercase text-slate-500 block">${label}</span>
+      <div class="${valueCls} font-extrabold text-slate-900 mt-1">${value}</div>
+      ${extra ? `<div class="text-[11px] text-slate-500 mt-1">${extra}</div>` : ''}
+    </div>
+  `;
+
+  return `
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-mono text-emerald-400">CONSOLIDADO GENERAL DE CAMPAÑA &bull; 20/12 AL 24/12</span>
+          <h2 class="text-lg font-bree">Todos los Días Juntos (Acumulado Global)</h2>
+        </div>
+        <span class="px-3 py-1.5 rounded-xl bg-blue-950 border border-blue-700 text-[11px] font-bold text-blue-200">${dias.length} días &bull; 4 canales</span>
+      </div>
+
+      <div class="p-4 sm:p-5 space-y-5">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          ${card('Guías emitidas', total.guias, `${entregadas} con foto de conformidad`)}
+          ${card('Guías entregadas', entregadas, `${total.guias - entregadas} pendientes`)}
+          ${card('Bolsas / Jabas', total.bolsas, 'Bolsas x2 + x1')}
+          ${card('Pavos faenado', total.pavosFaenado, '❄️ Producto faenado')}
+          ${card('Pavos vivo', total.pavosVivo, '🦃 Producto vivo')}
+          <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-md border border-blue-800">
+            <span class="text-[10px] font-bold uppercase text-emerald-400 block">Pavos vendidos total</span>
+            <div class="text-2xl font-extrabold mt-1">${total.pavos}</div>
+            <div class="text-[11px] text-slate-400 mt-1">${total.pavosFaenado} faenado + ${total.pavosVivo} vivo</div>
+          </div>
+
+          ${card('Peso bruto', `${total.bruto.toFixed(2)} <span class="text-xs font-normal text-slate-500">kg</span>`)}
+          ${card('Tara descontada', `<span class="text-red-600">-${total.tara.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`)}
+          ${card('Peso neto', `<span class="text-blue-950">${total.neto.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`, 'Base de liquidación')}
+          ${card('Venta total', `<span class="text-emerald-700">S/ ${fmtMoney(total.venta)}</span>`, 'Peso neto × precio x kg', 'text-xl')}
+          ${card('Abonado / cobrado', `<span class="text-emerald-700">S/ ${fmtMoney(total.abonado)}</span>`, 'Registro de abonos Mód. 6', 'text-xl')}
+          <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-md border border-blue-800">
+            <span class="text-[10px] font-bold uppercase text-emerald-400 block">Saldo pendiente</span>
+            <div class="text-xl font-extrabold mt-1 ${total.saldo > 0 ? 'text-amber-300' : 'text-emerald-300'}">S/ ${fmtMoney(total.saldo)}</div>
+            <div class="text-[11px] text-slate-400 mt-1">Venta − abonos</div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-900 text-slate-200 uppercase text-[10px]">
+              <tr>
+                <th class="px-3 py-3">Día</th>
+                <th class="px-2 py-3 text-center">Guías</th>
+                <th class="px-2 py-3 text-center">Pavos Faenado</th>
+                <th class="px-2 py-3 text-center">Pavos Vivo</th>
+                <th class="px-2 py-3 text-center bg-emerald-950 text-emerald-300">Pavos Total</th>
+                <th class="px-3 py-3 text-right">P. Bruto</th>
+                <th class="px-3 py-3 text-right">Tara</th>
+                <th class="px-3 py-3 text-right bg-blue-950 text-blue-200">P. Neto</th>
+                <th class="px-3 py-3 text-right">Venta S/</th>
+                <th class="px-3 py-3 text-right">Abonado S/</th>
+                <th class="px-3 py-3 text-right">Saldo Pend. S/</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${dias.map(d => `
+                <tr class="${d.date === appState.activeDay ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}">
+                  <td class="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">${d.label}</td>
+                  <td class="px-2 py-2.5 text-center font-bold">${d.guias}</td>
+                  <td class="px-2 py-2.5 text-center">${d.pavosFaenado}</td>
+                  <td class="px-2 py-2.5 text-center">${d.pavosVivo}</td>
+                  <td class="px-2 py-2.5 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${d.pavos}</td>
+                  <td class="px-3 py-2.5 text-right font-mono">${d.bruto.toFixed(2)} kg</td>
+                  <td class="px-3 py-2.5 text-right font-mono text-red-600">-${d.tara.toFixed(2)} kg</td>
+                  <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/50">${d.neto.toFixed(2)} kg</td>
+                  <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900">S/ ${fmtMoney(d.venta)}</td>
+                  <td class="px-3 py-2.5 text-right font-mono font-bold text-emerald-700">S/ ${fmtMoney(d.abonado)}</td>
+                  <td class="px-3 py-2.5 text-right font-mono font-bold ${d.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(d.saldo)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+              <tr>
+                <td class="px-3 py-3 uppercase">Gran Total</td>
+                <td class="px-2 py-3 text-center">${total.guias}</td>
+                <td class="px-2 py-3 text-center">${total.pavosFaenado}</td>
+                <td class="px-2 py-3 text-center">${total.pavosVivo}</td>
+                <td class="px-2 py-3 text-center text-emerald-800 font-extrabold">${total.pavos}</td>
+                <td class="px-3 py-3 text-right font-mono">${total.bruto.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-red-600">-${total.tara.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${total.neto.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${fmtMoney(total.venta)}</td>
+                <td class="px-3 py-3 text-right font-mono text-emerald-700">S/ ${fmtMoney(total.abonado)}</td>
+                <td class="px-3 py-3 text-right font-mono text-base ${total.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(total.saldo)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <p class="text-[11px] text-slate-500">
+          Cada guía liquida su peso neto (peso bruto − tara por bolsa) con el precio por kg del cliente configurado en el Módulo 6.
+          El saldo pendiente es acumulado (venta acumulada − abonos acumulados) e incluye las guías registradas aunque estén pendientes de conformidad.
+        </p>
+      </div>
+    </div>
+  `;
+}
+
 function renderModule5() {
   const cFilter = appState.ui.m5CanalFilter;
   const q = appState.ui.m5Search.toLowerCase();
@@ -2834,6 +3048,8 @@ function renderModule5() {
           </table>
         </div>
       </div>
+
+      ${renderConsolidadoCampania()}
     </div>
   `;
 }
@@ -2976,7 +3192,24 @@ function updateCuentaParam(cod, field, val) {
   if (!appState.cuentasConfig[cod]) {
     appState.cuentasConfig[cod] = { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0 };
   }
-  appState.cuentasConfig[cod][field] = Math.max(0, parseFloat(val) || 0);
+  const parsed = parseFloat(val);
+  if (isNaN(parsed)) return;
+  const nuevo = Math.max(0, parsed);
+
+  if (field === 'abonos') {
+    const delta = +(nuevo - getAbonosCliente(cod)).toFixed(2);
+    if (Math.abs(delta) > 0.001) {
+      appState.abonos.push({
+        id: 'AB-' + Date.now(),
+        fecha: appState.activeDay,
+        codigo: cod,
+        monto: delta,
+        nota: 'Ajuste registrado desde Módulo 6'
+      });
+    }
+  }
+
+  appState.cuentasConfig[cod][field] = nuevo;
   renderModuleOnly();
 }
 
