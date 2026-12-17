@@ -61,6 +61,15 @@ create policy "bitacora_alta" on public.bitacora
   for insert to anon, authenticated with check (true);
 
 -- ---------------------------------------------------------------------------
+-- 3b. Permisos de tabla para el rol anon (RLS no basta: hacen falta los GRANT)
+--     Sin esto Supabase responde: permission denied for table app_estado
+-- ---------------------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.app_estado to anon, authenticated;
+grant select, insert on public.bitacora to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
 -- 4. Tiempo real (opcional): permite que otra pestaña/equipo vea los cambios
 --    sin recargar. Descomenta si lo quieres.
 -- ---------------------------------------------------------------------------

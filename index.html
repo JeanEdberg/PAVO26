@@ -12,6 +12,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Supabase JS (cliente de base de datos) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -289,6 +291,10 @@
         </div>
         <select id="roleSelector" onchange="changeActiveUser(this.value)" class="hidden bg-slate-900 text-white text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg border border-blue-600 focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"></select>
         <span id="roleBadge" class="text-[11px] px-2.5 py-1 rounded-md font-bold bg-emerald-600 text-white">6/6 Módulos</span>
+        <button id="nubeChip" onclick="abrirPanelNube()" title="Estado de la conexión con Supabase" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-300">
+          <i data-lucide="database" class="w-3.5 h-3.5"></i>
+          <span id="nubeChipText">Nube…</span>
+        </button>
         <button id="devLogsBtn" onclick="openDevLogsModal()" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-[11px] font-extrabold">
           <i data-lucide="scroll-text" class="w-3.5 h-3.5"></i>
           <span>Logs</span>
@@ -4473,6 +4479,8 @@ function renderModule7() {
       </div>
 
       ${body}
+
+      ${renderNubePanel()}
     </div>
   `;
 }
@@ -5633,6 +5641,7 @@ function registrarLog(tipo, mensaje) {
     usuario: appState.sesion.activa ? appState.sesion.nombre : 'sin sesión'
   });
   if (appState.logs.length > 200) appState.logs.pop();
+  nubeRegistrarBitacora(tipo, mensaje);
 }
 
 function showLoginScreen() {
@@ -5791,6 +5800,250 @@ function openDevLogsModal() {
   );
 }
 
+// ============================================================================
+// 13. SUPABASE: PERSISTENCIA EN LA NUBE (documento único en app_estado)
+// ============================================================================
+
+const SUPABASE_CONFIG = {
+  url: 'https://qjrsichilftorxpdjqrc.supabase.co',
+  key: 'sb_publishable_x5H3sJdgTnnSzzi2qeqw-A_JQUpZh-n'
+};
+
+const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig'];
+
+let supabaseClient = null;
+let nubeListo = false;
+let nubeEstado = 'inicial';
+let nubeUltimaSync = null;
+let nubeUltimoHash = '';
+let nubeTimer = null;
+let nubeMsgError = '';
+
+function nubeConfigurada() {
+  return !!(SUPABASE_CONFIG.url && SUPABASE_CONFIG.key);
+}
+
+function nubeSnapshot() {
+  const o = {};
+  NUBE_CLAVES.forEach(k => { o[k] = appState[k]; });
+  return o;
+}
+
+function nubeHash(texto) {
+  let h = 5381;
+  for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) | 0;
+  return String(h);
+}
+
+async function nubeInit() {
+  if (!nubeConfigurada()) {
+    nubeEstado = 'sin-config';
+    actualizarChipNube();
+    return;
+  }
+  if (!window.supabase) {
+    nubeEstado = 'error';
+    nubeMsgError = 'No se pudo cargar el cliente de Supabase (CDN bloqueado).';
+    actualizarChipNube();
+    return;
+  }
+  try {
+    supabaseClient = window.supabase.createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.key, {
+      auth: { persistSession: false }
+    });
+    await nubeCargar(true);
+  } catch (e) {
+    nubeEstado = 'error';
+    nubeMsgError = (e && e.message) || 'Error de conexión';
+    actualizarChipNube();
+  }
+}
+
+async function nubeCargar(silencioso) {
+  if (!supabaseClient) return false;
+  nubeEstado = 'cargando';
+  actualizarChipNube();
+
+  const { data, error } = await supabaseClient
+    .from('app_estado')
+    .select('data, actualizado_en')
+    .eq('id', 'principal')
+    .maybeSingle();
+
+  if (error) {
+    nubeEstado = 'error';
+    nubeMsgError = error.message;
+    actualizarChipNube();
+    if (!silencioso) showToast('No se pudo leer la nube: ' + error.message, 'error');
+    return false;
+  }
+
+  const doc = data && data.data ? data.data : null;
+  const tieneDatos = !!doc && Object.keys(doc).length > 0;
+  if (tieneDatos) {
+    NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
+    nubeUltimaSync = data.actualizado_en;
+  }
+
+  nubeListo = true;
+  nubeUltimoHash = nubeHash(JSON.stringify(nubeSnapshot()));
+  nubeEstado = 'ok';
+  nubeMsgError = '';
+  actualizarChipNube();
+  renderApp();
+  if (!silencioso) {
+    showToast(tieneDatos ? 'Datos recargados desde Supabase.' : 'La nube está vacía: se subirá el estado actual.', tieneDatos ? 'success' : 'info');
+  }
+  return true;
+}
+
+async function nubeGuardar(serializado) {
+  if (!supabaseClient || !nubeListo) return;
+  const data = serializado || JSON.stringify(nubeSnapshot());
+  nubeEstado = 'guardando';
+  actualizarChipNube();
+
+  const { error } = await supabaseClient.from('app_estado').upsert({
+    id: 'principal',
+    data: JSON.parse(data),
+    actualizado_en: new Date().toISOString(),
+    actualizado_por: (appState.sesion && appState.sesion.nombre) || null
+  }, { onConflict: 'id' });
+
+  if (error) {
+    nubeEstado = 'error';
+    nubeMsgError = error.message;
+  } else {
+    nubeEstado = 'ok';
+    nubeMsgError = '';
+    nubeUltimaSync = new Date().toISOString();
+    nubeUltimoHash = nubeHash(data);
+  }
+  actualizarChipNube();
+  if (appState.activeModule === 7) renderModuleOnly();
+}
+
+function nubeAutoGuardar() {
+  if (!supabaseClient || !nubeListo) return;
+  const s = JSON.stringify(nubeSnapshot());
+  const h = nubeHash(s);
+  if (h === nubeUltimoHash) return;
+  clearTimeout(nubeTimer);
+  nubeTimer = setTimeout(() => nubeGuardar(s), 1200);
+}
+
+function nubeForzarGuardado() {
+  if (!supabaseClient) {
+    showToast('Supabase no está configurado.', 'error');
+    return;
+  }
+  clearTimeout(nubeTimer);
+  nubeGuardar();
+  showToast('Sincronizando con Supabase…', 'info');
+}
+
+function nubeRegistrarBitacora(tipo, mensaje) {
+  if (!supabaseClient) return;
+  supabaseClient
+    .from('bitacora')
+    .insert({ tipo: tipo, mensaje: mensaje, usuario: (appState.sesion && appState.sesion.nombre) || null })
+    .then(() => {}, () => {});
+}
+
+function nubeEtiqueta() {
+  if (nubeEstado === 'ok') return 'Nube: conectada';
+  if (nubeEstado === 'guardando') return 'Nube: guardando…';
+  if (nubeEstado === 'cargando') return 'Nube: leyendo…';
+  if (nubeEstado === 'error') return 'Nube: sin conexión';
+  if (nubeEstado === 'sin-config') return 'Nube: sin configurar';
+  return 'Nube…';
+}
+
+function actualizarChipNube() {
+  const chip = document.getElementById('nubeChip');
+  const txt = document.getElementById('nubeChipText');
+  if (!chip || !txt) return;
+  txt.textContent = nubeEtiqueta();
+  const color =
+    nubeEstado === 'ok' ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300' :
+    nubeEstado === 'guardando' || nubeEstado === 'cargando' ? 'bg-amber-500/20 border-amber-500 text-amber-300' :
+    nubeEstado === 'error' ? 'bg-red-600/20 border-red-500 text-red-300' :
+    'bg-slate-900 border-slate-700 text-slate-300';
+  chip.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ' + color;
+}
+
+function abrirPanelNube() {
+  appState.activeModule = 7;
+  renderApp();
+  setTimeout(() => {
+    const el = document.getElementById('nubePanel');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 150);
+}
+
+async function nubeProbarConexion() {
+  if (!supabaseClient) {
+    showToast('Supabase no está configurado.', 'error');
+    return;
+  }
+  const { error } = await supabaseClient.from('app_estado').select('id').eq('id', 'principal').maybeSingle();
+  if (error) {
+    nubeEstado = 'error';
+    nubeMsgError = error.message;
+    showToast('Error de conexión: ' + error.message, 'error');
+  } else {
+    nubeEstado = 'ok';
+    nubeMsgError = '';
+    showToast('Conexión con Supabase correcta.', 'success');
+  }
+  actualizarChipNube();
+  if (appState.activeModule === 7) renderModuleOnly();
+}
+
+function renderNubePanel() {
+  const ok = nubeEstado === 'ok' || nubeEstado === 'guardando';
+  const cuando = nubeUltimaSync ? new Date(nubeUltimaSync).toLocaleString('es-PE') : '—';
+  const badge = ok ? 'bg-emerald-600' : nubeEstado === 'error' ? 'bg-red-600' : 'bg-slate-600';
+  return `
+    <div id="nubePanel" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+        <h3 class="text-sm font-bree flex items-center gap-2">
+          <i data-lucide="database" class="w-4 h-4 text-emerald-400"></i>
+          Conexión Supabase (base de datos en la nube)
+        </h3>
+        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold text-white ${badge}">${nubeEtiqueta()}</span>
+      </div>
+      <div class="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <span class="text-[10px] font-bold text-slate-500 uppercase block">Proyecto</span>
+          <span class="font-mono text-[11px] text-slate-800 break-all">${nubeConfigurada() ? SUPABASE_CONFIG.url.replace('https://', '') : 'sin configurar'}</span>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <span class="text-[10px] font-bold text-slate-500 uppercase block">Última sincronización</span>
+          <span class="font-semibold text-slate-800">${cuando}</span>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <span class="text-[10px] font-bold text-slate-500 uppercase block">Guardado automático</span>
+          <span class="font-semibold ${ok ? 'text-emerald-700' : 'text-slate-600'}">${ok ? 'Activo (1,2 s tras cada cambio)' : 'Inactivo'}</span>
+        </div>
+      </div>
+      ${nubeEstado === 'error' && nubeMsgError ? `<div class="mx-4 mb-3 bg-red-50 border border-red-200 rounded-xl px-3 py-2 text-[11px] text-red-800 font-semibold">${nubeMsgError}</div>` : ''}
+      <div class="px-4 pb-3 flex flex-wrap gap-2">
+        <button onclick="nubeForzarGuardado()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i> Sincronizar ahora
+        </button>
+        <button onclick="nubeCargar(false)" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="cloud-download" class="w-3.5 h-3.5"></i> Recargar desde la nube
+        </button>
+        <button onclick="nubeProbarConexion()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="plug-zap" class="w-3.5 h-3.5"></i> Probar conexión
+        </button>
+      </div>
+      <p class="px-4 pb-4 text-[11px] text-slate-500">Los datos se guardan como documento JSON en la tabla <code class="font-mono">app_estado</code> y cada evento relevante queda en <code class="font-mono">bitacora</code>. La clave usada es la <em>publishable</em> (pública por diseño); el acceso lo controlan las políticas RLS.</p>
+    </div>
+  `;
+}
+
 function renderApp() {
   if (!appState.sesion || !appState.sesion.activa) {
     showLoginScreen();
@@ -5799,6 +6052,7 @@ function renderApp() {
   hideLoginScreen();
   renderNavigation();
   renderModuleOnly();
+  nubeAutoGuardar();
 }
 
 if (document.readyState === 'loading') {
@@ -5806,6 +6060,9 @@ if (document.readyState === 'loading') {
 } else {
   renderApp();
 }
+
+// Conexión con Supabase (no bloquea el arranque de la app)
+setTimeout(() => { nubeInit(); }, 0);
 </script>
 </body>
 </html>
