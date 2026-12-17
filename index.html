@@ -256,11 +256,29 @@ const CLIENTES_CATALOGO = [
 ];
 
 const CARROS_CONFIG = {
-  CAMAL:  { key: 'CAMAL',  label: 'CAMAL (CML)',          prefijo: 'CML', nextNum: 162, chofer: 'Entrega Directa Planta', placa: 'PLANTA-01', badgeClass: 'badge-CAMAL' },
-  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     prefijo: 'BCO', nextNum: 106, chofer: 'Marco Antonio Quispe',   placa: 'V4B-812',   badgeClass: 'badge-BLANCO' },
-  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      prefijo: 'PLM', nextNum: 55,  chofer: 'Carlos Mamani',          placa: 'Z2P-409',   badgeClass: 'badge-PLOMO' },
-  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       prefijo: 'AZL', nextNum: 5,   chofer: 'Luis Alberto Condori',   placa: 'A9Z-771',   badgeClass: 'badge-AZUL' }
+  CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, chofer: '',                        placa: 'PLANTA-01', badgeClass: 'badge-CAMAL' },
+  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, chofer: 'Marco Antonio Quispe',   placa: 'V4B-812',   badgeClass: 'badge-BLANCO' },
+  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      badgeLabel: 'PLOMO',        prefijo: 'PLM', nextNum: 55,  chofer: 'Carlos Mamani',          placa: 'Z2P-409',   badgeClass: 'badge-PLOMO' },
+  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       badgeLabel: 'AZUL',         prefijo: 'AZL', nextNum: 5,   chofer: 'Luis Alberto Condori',   placa: 'A9Z-771',   badgeClass: 'badge-AZUL' }
 };
+
+// Choferes y colaboradores habilitados: cualquier chofer puede llevar cualquier carro.
+const CHOFERES_CATALOGO = [
+  'Marco Antonio Quispe',
+  'Carlos Mamani',
+  'Luis Alberto Condori',
+  'José Luis Chura Apaza',
+  'Percy Ccama Huanca',
+  'Wilder Huanca Mamani'
+];
+
+const COLABORADORES_CATALOGO = [
+  'Juan Carlos Apaza',
+  'Samuel Quispe Chura',
+  'Brayan Condori Flores',
+  'Edwin Flores Quispe',
+  'Ronal Mamani Ccahuana'
+];
 
 const ROLES_PERMISSIONS = {
   ADMIN: {
@@ -410,6 +428,7 @@ let appState = {
       correlativo: 'BCO-V01',
       horaSalida: '06:30',
       chofer: 'Marco Antonio Quispe',
+      colaborador: 'Juan Carlos Apaza',
       placa: 'V4B-812',
       pesosX2: [18.4, 18.9, 19.2, 18.1, 18.7, 19.0, 18.5],
       pesosX1: [9.5],
@@ -419,10 +438,11 @@ let appState = {
       id: 'VJ-24-BCO-1',
       fecha: '24/12/2025',
       canal: 'BLANCO',
-      viajeNum: 1,
-      correlativo: 'BCO-V01',
+      viajeNum: 2,
+      correlativo: 'BCO-V02',
       horaSalida: '06:15',
       chofer: 'Marco Antonio Quispe',
+      colaborador: 'Samuel Quispe Chura',
       placa: 'V4B-812',
       pesosX2: Array.from({ length: 28 }, (_, i) => +(18.1 + (i % 12) * 0.1).toFixed(1)),
       pesosX1: [9.4, 9.6, 9.2, 9.5, 9.3, 9.7],
@@ -436,6 +456,7 @@ let appState = {
       correlativo: 'PLM-V01',
       horaSalida: '06:45',
       chofer: 'Carlos Mamani',
+      colaborador: 'Brayan Condori Flores',
       placa: 'Z2P-409',
       pesosX2: Array.from({ length: 17 }, (_, i) => +(18.2 + (i % 10) * 0.1).toFixed(1)),
       pesosX1: [9.3, 9.5, 9.1, 9.4, 9.6, 9.2, 9.5, 9.4],
@@ -565,7 +586,9 @@ let appState = {
     m2ScanPesos: [],
     m2ScanMsg: '',
     m3CanalSelected: 'BLANCO',
-    m3ViajeNum: 2,
+    m3HoraSalida: '',
+    m3Chofer: '',
+    m3Colaborador: '',
     m3CantX2: 50,
     m3CantX1: 6,
     m3PesosX2Grid: Array(50).fill(''),
@@ -605,8 +628,12 @@ function getDespachoMetrics(d) {
 }
 
 function getCanalBadge(canal) {
-  const cfg = CARROS_CONFIG[canal] || { badgeClass: 'bg-slate-200 text-slate-800' };
-  return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-extrabold tracking-wide ${cfg.badgeClass}">${canal}</span>`;
+  const cfg = CARROS_CONFIG[canal] || { badgeClass: 'bg-slate-200 text-slate-800', badgeLabel: canal };
+  return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-extrabold tracking-wide ${cfg.badgeClass}">${cfg.badgeLabel || canal}</span>`;
+}
+
+function getCanalLabel(canal) {
+  return (CARROS_CONFIG[canal] && CARROS_CONFIG[canal].label) || canal;
 }
 
 function showToast(message, type = 'info') {
@@ -1729,11 +1756,31 @@ function viewSimulatedGuiaPhoto(loteId) {
 // 7. MÓDULO 3: SALIDA DE FAENADO POR CARRO Y VIAJE + CONSTANCIA PDF CHOFER
 // ============================================================================
 
+function ahoraHHMM() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function nextM3ViajeNum(canal) {
+  const nums = appState.cargasViajes
+    .filter(v => v.canal === canal)
+    .map(v => parseInt(v.viajeNum) || 0);
+  return (nums.length ? Math.max(...nums) : 0) + 1;
+}
+
+function m3Correlativo(canal, viajeNum) {
+  return `${CARROS_CONFIG[canal].prefijo}-V${String(viajeNum).padStart(2, '0')}`;
+}
+
 function renderModule3() {
   const canalAct = appState.ui.m3CanalSelected;
   const cfg = CARROS_CONFIG[canalAct];
-  const viajesCanal = appState.cargasViajes.filter(v => v.canal === canalAct && v.fecha === appState.activeDay);
-  const nextViajeNum = viajesCanal.length + 1;
+  const nextViajeNum = nextM3ViajeNum(canalAct);
+  const correlativo = m3Correlativo(canalAct, nextViajeNum);
+
+  const horaSalida = appState.ui.m3HoraSalida || ahoraHHMM();
+  const choferSel = appState.ui.m3Chofer || cfg.chofer;
+  const colaboradorSel = appState.ui.m3Colaborador || '';
 
   const cantX2 = appState.ui.m3CantX2;
   const cantX1 = appState.ui.m3CantX1;
@@ -1760,29 +1807,50 @@ function renderModule3() {
           </div>
           <div class="text-right">
             <span class="text-[10px] uppercase text-slate-400 block">Guía de Carga</span>
-            <span class="font-mono text-sm font-extrabold text-emerald-400">${cfg.prefijo}-V0${nextViajeNum}</span>
+            <span class="font-mono text-sm font-extrabold text-emerald-400">${correlativo}</span>
           </div>
         </div>
 
         <form onsubmit="handleSaveViajeCarro(event)" class="p-5 space-y-5">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             <div>
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Carro / Canal *</label>
-              <select id="m3Canal" onchange="appState.ui.m3CanalSelected=this.value; renderModuleOnly()" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-extrabold">
+              <select id="m3Canal" onchange="handleM3CanalChange(this.value)" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-extrabold">
                 ${Object.keys(CARROS_CONFIG).map(k => `<option value="${k}" ${canalAct===k?'selected':''}>${CARROS_CONFIG[k].label}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Viaje *</label>
-              <input type="number" id="m3ViajeNum" min="1" value="${nextViajeNum}" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-extrabold text-center" />
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Viaje (correlativo)</label>
+              <div class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-slate-100 text-xs font-extrabold text-center text-slate-700 flex items-center justify-center gap-1.5" title="Correlativo automático por carro, no editable">
+                <i data-lucide="lock" class="w-3 h-3 text-slate-500"></i>
+                <span>Viaje #${nextViajeNum}</span>
+              </div>
             </div>
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora Salida</label>
-              <input type="time" id="m3HoraSalida" value="08:30" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora Salida <span class="text-emerald-700 normal-case">(automática)</span></label>
+              <div class="flex gap-1.5">
+                <input type="time" id="m3HoraSalida" value="${horaSalida}" onchange="appState.ui.m3HoraSalida = this.value" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+                <button type="button" onclick="detectarHoraSalida()" title="Detectar hora actual" class="px-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700">
+                  <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer *</label>
+              <select id="m3Chofer" required onchange="appState.ui.m3Chofer = this.value" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+                <option value="" ${choferSel === '' ? 'selected' : ''}>-- Seleccionar Chofer --</option>
+                ${CHOFERES_CATALOGO.map(c => `<option value="${c}" ${choferSel === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
             </div>
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer Asignado</label>
-              <input type="text" id="m3Chofer" value="${cfg.chofer}" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold" />
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Colaborador del Chofer</label>
+              <select id="m3Colaborador" onchange="appState.ui.m3Colaborador = this.value" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+                <option value="" ${colaboradorSel === '' ? 'selected' : ''}>-- Sin colaborador --</option>
+                ${COLABORADORES_CATALOGO.map(c => `<option value="${c}" ${colaboradorSel === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
             </div>
           </div>
 
@@ -1880,6 +1948,7 @@ function renderModule3() {
                     <span class="text-[11px] font-mono text-slate-500">${v.horaSalida}</span>
                   </div>
                   <div class="text-xs text-slate-700 font-semibold">${v.chofer} <span class="text-slate-400">(${v.placa})</span></div>
+                  ${v.colaborador ? `<div class="text-[11px] text-slate-500 font-semibold">Colaborador: ${v.colaborador}</div>` : ''}
                   <div class="bg-slate-100 rounded-xl p-2.5 grid grid-cols-3 text-center text-xs">
                     <div>
                       <span class="text-[10px] text-slate-500 block">Bolsas</span>
@@ -1906,6 +1975,18 @@ function renderModule3() {
       </div>
     </div>
   `;
+}
+
+function handleM3CanalChange(canal) {
+  appState.ui.m3CanalSelected = canal;
+  appState.ui.m3Chofer = CARROS_CONFIG[canal].chofer || '';
+  renderModuleOnly();
+}
+
+function detectarHoraSalida() {
+  appState.ui.m3HoraSalida = ahoraHHMM();
+  showToast(`Hora de salida detectada: ${appState.ui.m3HoraSalida}`, 'info');
+  renderModuleOnly();
 }
 
 function updateM3BolsaCount(tipo, val) {
@@ -1950,9 +2031,15 @@ function handleSaveViajeCarro(e) {
   e.preventDefault();
   const canal = appState.ui.m3CanalSelected;
   const cfg = CARROS_CONFIG[canal];
-  const viajeNum = parseInt(document.getElementById('m3ViajeNum').value) || 1;
+  const viajeNum = nextM3ViajeNum(canal);
   const horaSalida = document.getElementById('m3HoraSalida').value;
-  const chofer = document.getElementById('m3Chofer').value.trim();
+  const chofer = document.getElementById('m3Chofer').value;
+  const colaborador = document.getElementById('m3Colaborador').value;
+
+  if (!chofer) {
+    showToast('Selecciona el chofer que llevará la carga.', 'error');
+    return;
+  }
 
   const pesosX2 = appState.ui.m3PesosX2Grid
     .slice(0, appState.ui.m3CantX2)
@@ -1973,9 +2060,10 @@ function handleSaveViajeCarro(e) {
     fecha: appState.activeDay,
     canal,
     viajeNum,
-    correlativo: `${cfg.prefijo}-V0${viajeNum}`,
+    correlativo: m3Correlativo(canal, viajeNum),
     horaSalida,
     chofer,
+    colaborador,
     placa: cfg.placa,
     pesosX2,
     pesosX1,
@@ -1983,6 +2071,9 @@ function handleSaveViajeCarro(e) {
   };
 
   appState.cargasViajes.unshift(newViaje);
+  appState.ui.m3HoraSalida = '';
+  appState.ui.m3Chofer = '';
+  appState.ui.m3Colaborador = '';
   renderApp();
   openConstanciaViajePDF(newViaje.id);
 }
@@ -2011,10 +2102,12 @@ function openConstanciaViajePDF(viajeId) {
         </div>
 
         <div class="grid grid-cols-2 gap-2 bg-slate-100 p-3 rounded-lg border border-slate-300">
-          <div><strong>UNIDAD / CARRO:</strong> ${v.canal} (${v.placa})</div>
+          <div><strong>UNIDAD / CARRO:</strong> ${getCanalLabel(v.canal)} (${v.placa})</div>
           <div><strong>CHOFER RESPONSABLE:</strong> ${v.chofer}</div>
+          <div><strong>COLABORADOR DEL CHOFER:</strong> ${v.colaborador || '—'}</div>
           <div><strong>BOLSAS X2 PAVOS:</strong> ${m.cantX2} bolsas (${m.kgX2.toFixed(2)} kg)</div>
           <div><strong>BOLSAS X1 PAVO:</strong> ${m.cantX1} bolsas (${m.kgX1.toFixed(2)} kg)</div>
+          <div><strong>HORA DE SALIDA:</strong> ${v.horaSalida}</div>
         </div>
 
         ${m.cantX2 > 0 ? `
@@ -2084,7 +2177,7 @@ function renderModule4() {
             <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">App Móvil Chofer &bull; ${appState.activeDay}</span>
             ${getCanalBadge(carroKey)}
           </div>
-          <h2 class="text-xl font-bree mt-1">Ruta de Entrega: ${carroCfg.chofer}</h2>
+          <h2 class="text-xl font-bree mt-1">Ruta de Entrega: ${carroCfg.chofer || "Despacho directo de planta"}</h2>
           <p class="text-xs text-slate-300">Placa: <strong class="font-mono">${carroCfg.placa}</strong> &bull; Avance del día: <strong>${entregados} de ${rutaList.length} guías con foto</strong></p>
         </div>
 
@@ -2094,7 +2187,7 @@ function renderModule4() {
               <option value="BLANCO" ${carroKey==='BLANCO'?'selected':''}>🚚 Carro BLANCO (Marco)</option>
               <option value="PLOMO" ${carroKey==='PLOMO'?'selected':''}>🚚 Carro PLOMO (Carlos)</option>
               <option value="AZUL" ${carroKey==='AZUL'?'selected':''}>🚚 Carro AZUL (Luis)</option>
-              <option value="CAMAL" ${carroKey==='CAMAL'?'selected':''}>🏭 Planta CAMAL</option>
+              <option value="CAMAL" ${carroKey==='CAMAL'?'selected':''}>🏭 Planta de Faenamiento</option>
             </select>
           ` : `
             <span class="px-3 py-2 rounded-xl bg-blue-950 border border-blue-700 text-xs font-bold text-blue-200">🔒 Unidad Bloqueada: ${carroKey}</span>
@@ -2498,7 +2591,7 @@ function openGuiaInternaModal(despId) {
 }
 
 // ============================================================================
-// 9. MÓDULO 5: RESUMEN GENERAL CONSOLIDADO (CAMAL + BLANCO + PLOMO + AZUL)
+// 9. MÓDULO 5: RESUMEN GENERAL CONSOLIDADO (PLANTA DE FAENAMIENTO + BLANCO + PLOMO + AZUL)
 // ============================================================================
 
 function renderModule5() {
@@ -2562,13 +2655,13 @@ function renderModule5() {
         <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-bree text-slate-900">Base de Datos Consolidada — Día ${day}</h2>
-            <p class="text-xs text-slate-500">Unificación automática de CAMAL, BLANCO, PLOMO y AZUL del día seleccionado</p>
+            <p class="text-xs text-slate-500">Unificación automática de PLANTA DE FAENAMIENTO, BLANCO, PLOMO y AZUL del día seleccionado</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <input type="text" value="${appState.ui.m5Search}" oninput="appState.ui.m5Search=this.value; renderModuleOnly()" placeholder="Buscar guía, código o cliente..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white" />
             <select onchange="appState.ui.m5CanalFilter=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
               <option value="TODOS" ${cFilter==='TODOS'?'selected':''}>Todos los Canales</option>
-              <option value="CAMAL" ${cFilter==='CAMAL'?'selected':''}>CAMAL</option>
+              <option value="CAMAL" ${cFilter==='CAMAL'?'selected':''}>PLANTA DE FAENAMIENTO</option>
               <option value="BLANCO" ${cFilter==='BLANCO'?'selected':''}>BLANCO</option>
               <option value="PLOMO" ${cFilter==='PLOMO'?'selected':''}>PLOMO</option>
               <option value="AZUL" ${cFilter==='AZUL'?'selected':''}>AZUL</option>
