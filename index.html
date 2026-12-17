@@ -5532,13 +5532,32 @@ async function loginColaborador(e) {
   iniciarSesion(user, 'COLABORADOR');
 }
 
-const SEGURIDAD_DOMINIO = '7pollitos.local';
 const SEGURIDAD_STORAGE = 'pavo26_seguridad';
+const SEGURIDAD_DOMINIO_KEY = 'pavo26_dominio_auth';
+const SEGURIDAD_DOMINIO_DEFECTO = '7pollitos.pe';
 let seguridadModo = 'PIN';
+let seguridadDominio = SEGURIDAD_DOMINIO_DEFECTO;
 
 function cargarModoSeguridad() {
-  try { seguridadModo = localStorage.getItem(SEGURIDAD_STORAGE) === 'AUTH' ? 'AUTH' : 'PIN'; }
-  catch (e) { seguridadModo = 'PIN'; }
+  try {
+    seguridadModo = localStorage.getItem(SEGURIDAD_STORAGE) === 'AUTH' ? 'AUTH' : 'PIN';
+    const d = localStorage.getItem(SEGURIDAD_DOMINIO_KEY);
+    if (d) seguridadDominio = d;
+  } catch (e) {
+    seguridadModo = 'PIN';
+  }
+}
+
+function guardarDominioAuth(valor) {
+  const limpio = String(valor || '').trim().toLowerCase().replace(/^@/, '');
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(limpio)) {
+    showToast('Dominio inválido. Ejemplo válido: 7pollitos.pe', 'error');
+    return;
+  }
+  seguridadDominio = limpio;
+  try { localStorage.setItem(SEGURIDAD_DOMINIO_KEY, limpio); } catch (e) {}
+  renderApp();
+  showToast(`Dominio guardado. El correo de acceso será ${emailAuth('47720216')}`, 'success');
 }
 
 function activarModoSeguridad(modo) {
@@ -5552,7 +5571,7 @@ function activarModoSeguridad(modo) {
 }
 
 function emailAuth(dni) {
-  return `${String(dni).trim()}@${SEGURIDAD_DOMINIO}`;
+  return `${String(dni).trim()}@${seguridadDominio}`;
 }
 
 async function loginConAuth(dni, pin) {
@@ -6176,6 +6195,15 @@ function renderPanelSeguridad() {
             <i data-lucide="book-open" class="w-3.5 h-3.5"></i> Guía de activación
           </button>
         </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <label class="block text-[10px] font-bold text-slate-600 uppercase">Dominio de los correos de acceso</label>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="segDominio" value="${seguridadDominio}" placeholder="7pollitos.pe" class="px-2.5 py-1.5 rounded-lg border-2 border-slate-300 focus:border-blue-600 focus:outline-none text-xs font-mono w-56" />
+            <button onclick="guardarDominioAuth(document.getElementById('segDominio').value)" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold">Guardar dominio</button>
+            <span class="text-[11px] text-slate-500 font-mono">${emailAuth('47720216')}</span>
+          </div>
+          <p class="text-[10px] text-slate-500">Debe ser un dominio real (con DNS): Supabase rechaza dominios inventados como <code>.local</code>. Cada persona entra con su DNI y el correo <code>DNI@dominio</code>.</p>
+        </div>
         <p class="text-[10px] text-slate-500">El modo se guarda solo en este navegador: si algo falla, los demás equipos siguen entrando con DNI + PIN.</p>
       </div>
     </div>
@@ -6184,7 +6212,7 @@ function renderPanelSeguridad() {
 
 const SQL_SEGURIDAD_AUTH = [
   '-- 1) Los usuarios deben existir en Authentication > Users',
-  '--    correo = DNI@7pollitos.local (ej. 47720216@7pollitos.local)',
+  `--    correo = DNI@${seguridadDominio} (ej. ${emailAuth('47720216')})`,
   '--    marca "Auto Confirm User" y usa la misma contraseña del PIN.',
   '',
   '-- 2) Cerrar el acceso anonimo a los datos',
@@ -6204,7 +6232,7 @@ function abrirGuiaAuth() {
   openModal('Activar Supabase Auth (seguridad real)', `
     <div class="space-y-3 text-[12px] text-slate-700 leading-relaxed">
       <ol class="list-decimal pl-4 space-y-1.5">
-        <li>En Supabase abre <b>Authentication → Users → Add user</b> y crea una cuenta por persona con correo <code>DNI@7pollitos.local</code> (ej. <code>47720216@7pollitos.local</code>).</li>
+        <li>En Supabase abre <b>Authentication → Users → Add user</b> y crea una cuenta por persona con correo <code>DNI@${seguridadDominio}</code> (ej. <code>${emailAuth('47720216')}</code>).</li>
         <li>Usa como contraseña el PIN actual de esa persona y marca <b>Auto Confirm User</b>.</li>
         <li>Ejecuta este SQL en <b>SQL Editor</b> para que solo los usuarios autenticados puedan leer y escribir:</li>
       </ol>

@@ -66,7 +66,9 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   (`credencialesDev`, `loginColaborador`). Sirve para ordenar el trabajo del equipo, no como seguridad real:
   la publishable key permite leer el documento y con el los PIN.
 - Modo opcional Supabase Auth, por dispositivo (`localStorage['pavo26_seguridad']`):
-  - `activarModoSeguridad('AUTH'|'PIN')`, `cargarModoSeguridad()`, `emailAuth(dni)` → `DNI@7pollitos.local`.
+  - `activarModoSeguridad('AUTH'|'PIN')`, `cargarModoSeguridad()`, `emailAuth(dni)` → `DNI@<dominio>`.
+  El dominio es configurable (`guardarDominioAuth`, `localStorage['pavo26_dominio_auth']`, por defecto `7pollitos.pe`);
+  Supabase rechaza dominios sin DNS como `.local` (`email_address_invalid`).
   - `loginConAuth(dni, pin)` valida con `auth.signInWithPassword` y luego mapea el DNI a la cuenta del sistema.
   - `actualizarClaveAuth(nueva)` usa `auth.updateUser` en los flujos de cambio de contraseña.
   - `restaurarSesionAuth()` corre al final de `nubeInit` y reabre la sesión sin pedir credenciales.
@@ -74,4 +76,5 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - M7 → panel "Seguridad del acceso" (`renderPanelSeguridad`, solo ADMIN) con la guía `abrirGuiaAuth()` y
   `SQL_SEGURIDAD_AUTH` (revoke a anon + políticas `to authenticated`). El botón "Volver a DNI + PIN"
   (`#loginAuthFallback` en la pantalla de login) es la salida de emergencia si Auth queda mal configurado.
-- Para activarlo de verdad: crear usuarios en Authentication con correo `DNI@7pollitos.local` y ejecutar el SQL.
+- Para activarlo de verdad: crear usuarios en Authentication con correo `DNI@<dominio>` (Add user + Auto Confirm User,
+  porque el alta publica manda correo de confirmacion) y ejecutar el SQL del panel.
