@@ -35,6 +35,16 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - The app ships with no business data: `pedidos, faenadoLotes, matadasLog, cargasViajes,
   despachos, abonos, usuarios` start as `[]`. Real records are entered from the UI, and
   M7 → "Empezar de cero" (`borrarMovimientos`) wipes movements while keeping catalogs.
+- Catálogos maestros (`clientes`, `choferes`, `colaboradores`, `carros`) viven en `appState`
+  y se sincronizan con la nube: `CLIENTES_CATALOGO`, `CHOFERES_CATALOGO`, `COLABORADORES_CATALOGO`
+  y `CARROS_CONFIG` son referencias re-apuntadas por `sincronizarCatalogos()` (llamarla después
+  de aplicar un documento remoto: `nubeCargar`, `nubeAplicarCambioRemoto`, `importarRespaldo`).
+  `renderModuleOnly()` termina con `nubeAutoGuardar()`, así que cualquier alta/edición de M7
+  se guarda sin llamar a `renderApp()`.
+  - Semilla: 239 clientes reales (códigos `012`–`250`, sin zona/teléfono, precio 17.50);
+    `choferes` y `colaboradores` vacíos; los 4 carros de `CARROS_SEED` sin chofer asignado;
+    `cuentasConfig` vacío (cae al `precioKg` del cliente vía `getCuentaCfg`).
+  - `sincronizarCatalogos()` restaura `CARROS_SEED` si la nube trae `carros` vacío.
 - Clientes always listed in ascending code order: use `clientesPorCodigo()` (returns a sorted
   copy, numeric-aware `localeCompare`) for lists and `<select>` options; never mutate `CLIENTES_CATALOGO`.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
@@ -43,19 +53,23 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 
 - Proyecto: `https://qjrsichilftorxpdjqrc.supabase.co` (clave `sb_publishable_...`, pública, protegida por RLS).
 - Tabla `app_estado`: un único registro `id = 'principal'` con la columna `data` (jsonb) que guarda
-  `pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, usuarios, abonos, cuentasConfig, activeDay, desarrollador`.
+  `pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, usuarios, abonos, cuentasConfig, activeDay, desarrollador, clientes, choferes, colaboradores, carros`.
 - Tabla `bitacora`: cada `registrarLog()` inserta una fila (tipo, mensaje, usuario).
-- La app carga al iniciar y guarda con debounce de 1,2 s cuando cambia el snapshot (`nubeAutoGuardar` en `renderApp`).
+- La app carga al iniciar y guarda con debounce de 1,2 s cuando cambia el snapshot (`nubeAutoGuardar` en `renderApp` y al final de `renderModuleOnly`).
 - Esquema y permisos: `supabase/schema.sql` (crear tablas + políticas RLS + `GRANT` a `anon`).
   Sin los `GRANT` Supabase responde `permission denied for table app_estado`.
-- Si la nube está vacía, la app sube el estado semilla en la primera carga.
+- Si la nube está vacía, la app sube el estado semilla en la primera carga. Si el documento existe
+  pero le faltan `clientes/choferes/colaboradores/carros` (`NUBE_CLAVES_CATALOGO`), también sube
+  el estado local para migrar el documento viejo.
 
 ## Respaldo y tiempo real
 
 - M7 → "Respaldo y restauración" (`renderPanelRespaldo`, solo ADMIN): descarga el estado
   completo en JSON (`descargarRespaldoJSON`) y cada colección en CSV para Excel
-  (`descargarCSV`, con BOM y escape de comas/comillas). `importarRespaldo` reemplaza las
-  secciones presentes en el archivo y se sincroniza a la nube.
+  (`descargarCSV`, con BOM y escape de comas/comillas; acepta arrays y objetos como `carros`).
+  `RESPALDO_TABLAS` incluye clientes, choferes, colaboradores y carros.
+  `importarRespaldo` reemplaza las secciones presentes en el archivo, re-apunta los catálogos
+  (`sincronizarCatalogos`) y se sincroniza a la nube.
 - `descargarArchivo(nombre, contenido, mime)` es el helper común de descargas (Blob + anchor).
 - `nubeSuscribirRealtime()` abre el canal `app_estado_principal` (postgres_changes UPDATE) y
   `nubeAplicarCambioRemoto()` aplica el documento remoto; el hash `nubeUltimoHash` evita

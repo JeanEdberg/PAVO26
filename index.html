@@ -403,23 +403,248 @@ const LOGO_7POLLITOS_SVG = `
   </svg>
 `;
 
-const CLIENTES_CATALOGO = [
-  { codigo: '015', nombre: 'TANIA FLORES ANDRADE', zona: 'Mercado Central', telefono: '951234015', precioKg: 17.50 },
-  { codigo: '018', nombre: 'LUCERO DAMARIS ZEGARRA APAZA', zona: 'Puesto 42 - Feria', telefono: '951234018', precioKg: 17.50 },
-  { codigo: '020', nombre: 'ADOLFO HERNAN RAMOS CACHI', zona: 'Av. Industrial', telefono: '951234020', precioKg: 17.30 },
-  { codigo: '021', nombre: 'AMALIA MARGOT CASANOVA ENRRIQUEZ', zona: 'Plaza Norte', telefono: '951234021', precioKg: 17.50 },
-  { codigo: '024', nombre: 'YOVANNA RUFINO GERONIMO', zona: 'Mercado Modelo', telefono: '951234024', precioKg: 17.50 },
-  { codigo: '033', nombre: 'VIOLETA VALQUI MENDOZA', zona: 'San José', telefono: '951234033', precioKg: 17.40 },
-  { codigo: '046', nombre: 'DINA CONDORI', zona: 'Alto Alianza', telefono: '951234046', precioKg: 17.50 },
-  { codigo: '057', nombre: 'SR. FERNANDO RAMOS', zona: 'Mayorista Sur', telefono: '951234057', precioKg: 17.20 },
-  { codigo: '072', nombre: 'SRA. MONICA', zona: 'Ciudad Nueva', telefono: '951234072', precioKg: 17.50 },
-  { codigo: '082', nombre: 'CECILIA ALDAMIS', zona: 'Centro', telefono: '951234082', precioKg: 17.60 },
-  { codigo: '101', nombre: 'MAURA', zona: 'Pocollay', telefono: '951234101', precioKg: 17.50 },
-  { codigo: '104', nombre: 'EDWIN NINA - TRIUNFO', zona: 'Mercado El Triunfo', telefono: '951234104', precioKg: 17.20 },
-  { codigo: '153', nombre: 'HILDA ESTOFANERO', zona: 'La Paradita', telefono: '951234153', precioKg: 17.50 },
-  { codigo: '197', nombre: 'WALTER CENTENO VALDIVIA', zona: 'Cono Sur', telefono: '951234197', precioKg: 17.40 },
-  { codigo: '222', nombre: 'JHON CASAS', zona: 'Distribuidora Este', telefono: '951234222', precioKg: 17.30 },
-  { codigo: '233', nombre: 'EDUARDO APAZA', zona: 'Terminal', telefono: '951234233', precioKg: 17.50 }
+// Catálogo maestro de clientes (semilla). Vive en appState.clientes y se sincroniza
+// con la nube; zona, teléfono y precio se completan luego desde M7.
+let CLIENTES_CATALOGO = [
+  { codigo: '012', nombre: 'CLIENTE VARIOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '013', nombre: 'ANULADO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '014', nombre: 'EVA TELMA TICONA QUISPE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '015', nombre: 'TANIA FLORES ANDRADE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '016', nombre: 'NASSI DIANA AGUIRRE HUAHUALA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '017', nombre: 'LUZ MARINA HUARCA CHAVEZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '018', nombre: 'LUCERO DAMARIS ZEGARRA APAZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '019', nombre: 'NIKA / PUESTO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '020', nombre: 'ADOLFO HERNAN RAMOS CACHI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '021', nombre: 'AMALIA MARGOT CASANOVA ENRRIQUEZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '022', nombre: 'IRMA YANET HUILLCA YANA/ #06', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '023', nombre: 'JAVIER / PUESTO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '024', nombre: 'YOVANNA RUFINO GERONIMO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '025', nombre: 'DIANA JUDIT VARGAS SILVANO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '026', nombre: 'VILMA USCCA PUMA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '027', nombre: 'IMER PINO GONZALES', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '028', nombre: 'MARIA VERONA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '029', nombre: 'BODEGA ZULMA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '030', nombre: 'BODEGA NORMA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '031', nombre: 'JIM IRARICA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '032', nombre: 'SANTUSA - SUDADERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '033', nombre: 'VIOLETA VALQUI MENDOZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '034', nombre: 'VIDALINA / FITZCARRALD', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '035', nombre: 'MARITZA GONZALES CHAVEZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '036', nombre: 'FELIZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '037', nombre: 'DELFINA / ALDAMIS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '038', nombre: 'CRISTIAN PACCO.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '039', nombre: 'ALTAMIRANO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '040', nombre: 'COCINA / KM 21', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '041', nombre: 'BODEGA DELFI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '042', nombre: 'BERTHA MEJIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '043', nombre: 'BODEGA FITZCARRAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '044', nombre: 'BODEGA DELICIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '045', nombre: 'YESENIA DEL AGUILA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '046', nombre: 'DINA CONDORI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '047', nombre: 'JUANA RAMOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '048', nombre: 'USCA /AMERICA LEON', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '049', nombre: 'LUIS APAZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '050', nombre: 'SEMACO / SERGIO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '051', nombre: 'ERICKA CHICHARRA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '052', nombre: 'NELLY', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '053', nombre: 'FERAC MAÑANA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '054', nombre: 'KOY', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '055', nombre: 'BODEGA NOEMI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '056', nombre: 'CRISTIAN SUDADERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '057', nombre: 'SR. FERNANDO RAMOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '058', nombre: 'VECINA MARIA TITO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '059', nombre: 'VECINA HILDA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '060', nombre: 'JOSE FITZCARRAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '061', nombre: 'MARCO OVIEDO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '062', nombre: 'NILDA MOISGUERA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '063', nombre: 'KM.20', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '064', nombre: 'KM.32', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '065', nombre: 'NOE TTITO-ROSA tito', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '066', nombre: 'MELCHORA CHICHARRON', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '067', nombre: 'HELENA - FIZCARRALD', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '068', nombre: 'SRA.NATY 3 DE MAYO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '069', nombre: 'MARINO PLINIO RAMOS SANTOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '070', nombre: 'SR. SANTOS SENCIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '071', nombre: 'BODEGA HECTOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '072', nombre: 'SRA. MONICA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '073', nombre: 'HRN.RUDER-IGLESIA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '074', nombre: 'BODEGA CHARAPITA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '075', nombre: 'TIENDA BETO// CASERITA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '076', nombre: 'JUSTO HUAMAN -SR. FERNANDO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '077', nombre: 'NOE TTITO.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '078', nombre: 'YSAIAS QUISPE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '079', nombre: 'GRANJAS AMAZONICAS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '080', nombre: 'ERICK PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '081', nombre: 'BODEGA ERICKA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '082', nombre: 'CECILIA ALDAMIS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '083', nombre: 'MARIA LOPEZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '084', nombre: 'SR ECONOMICO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '085', nombre: 'CAJA FERAC MAÑANA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '086', nombre: 'JORGE BURGOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '087', nombre: 'HIPOLITO ORE LIPA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '088', nombre: 'CLESE SALOMEA POMA TUCTO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '089', nombre: 'DESCARTE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '090', nombre: 'CRISTIAN AYRAMPO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '091', nombre: 'FITZCARRALD', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '092', nombre: 'ANA MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '093', nombre: 'POLICIA DE TRANSITO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '094', nombre: 'GRECIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '095', nombre: 'SR. PETER', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '096', nombre: 'DR. NELSON', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '097', nombre: 'EVA RELY', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '098', nombre: 'ESTTEFANI OFICINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '099', nombre: 'HERMANO WALTER', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '100', nombre: 'ESTEFANI CHAMBILLO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '101', nombre: 'MAURA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '102', nombre: 'JAVIER PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '103', nombre: 'ISAIAS TTITO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '104', nombre: 'EDWIN NINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '105', nombre: 'SRA. VIRGINIA/MERCADO MODELO.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '106', nombre: 'CAJA PRINCIPAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '107', nombre: 'REEMBOLSO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '108', nombre: 'MINIMARKET LEO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '109', nombre: 'COCINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '110', nombre: 'SRA NATY MODELO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '111', nombre: 'SOLEDAD PAZ-MODELO.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '112', nombre: 'WALTER CABRERA SIMBRON/MAVILA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '113', nombre: 'LUZ ESCOBAR - OFICINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '114', nombre: 'DANA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '115', nombre: 'SR.SOTA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '116', nombre: 'SRA.DELIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '117', nombre: 'PROFESOR NICANOR.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '118', nombre: 'SRA.MARY/CHICHARRA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '119', nombre: 'SR.ABRAHAM MONARES.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '120', nombre: 'EDUARDO-PELADOR.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '121', nombre: 'CARLOS-PELADOR.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '122', nombre: 'ALIMBER-PELADOR.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '123', nombre: 'LUIS REYNA /CHICHARRA FRESCA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '124', nombre: 'DANNY VERNAOLA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '125', nombre: 'JAVIER LAMBAYEQUE/FITZCARAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '126', nombre: 'JAVIER FITZCARRAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '127', nombre: 'BACHEL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '128', nombre: 'ANIBAL APAZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '129', nombre: 'SRA. ESTER/PACCO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '130', nombre: 'ANTAURO-PELADOR.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '131', nombre: 'SR.LUIS ARMAS.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '132', nombre: 'EDUARDO-OFICINA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '133', nombre: 'DANIEL PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '134', nombre: 'KATYA CASTILLO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '135', nombre: 'MECANICO CRESPO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '136', nombre: 'ROSA LOBO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '137', nombre: 'ROMEL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '138', nombre: 'SR.MARCO ANTONIO MERCADO ROJAS.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '139', nombre: 'SEÑORA CELIA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '140', nombre: 'SRA.KELLY-IQUITOS.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '141', nombre: 'JAIME LAVAJOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '142', nombre: 'PROFE .MARIBEL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '143', nombre: 'ROBERTO CCORIMANYA-OTRO CAMAL.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '144', nombre: 'SOPLIN-PELADOR.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '145', nombre: 'NILDA FLORES', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '146', nombre: 'PILAR MARTINEZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '147', nombre: 'SRA. CINTIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '148', nombre: 'DEMETRIO CRUZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '149', nombre: 'ANGEL PFUÑO -OFICINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '150', nombre: 'LOURDES/FABIAN/MERCADO MILAGROS.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '151', nombre: 'ALVARO LIPA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '152', nombre: 'CHAPAJAL.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '153', nombre: 'HILDA ESTOFANERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '154', nombre: 'SRTA.YANET.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '155', nombre: 'SRA. MARIA-FERIA MILAGROS.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '156', nombre: 'SR.CESAR CARLOS.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '157', nombre: 'SR.ALEXANDER-CANDELA PERÚ.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '158', nombre: 'PENDIENTE FRANCO PERDOMO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '159', nombre: 'SRA.DIANA PACORICONA QUISPE.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '160', nombre: 'SRA.BETTY PAREJA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '161', nombre: 'SR.ERICK ESPINOZA-IGLESIA.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '162', nombre: 'SARAHÍ SUSANA LÁZARO QUISPE-MILAGROS.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '163', nombre: 'GRANJA SAN VALENTÍN-LOBO.', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '164', nombre: 'TANIA /MAVILA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '165', nombre: 'DE BELTRAN', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '166', nombre: 'BONY PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '167', nombre: 'LOURDES 3 DE MAYO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '168', nombre: 'JHONATTAN VELARDE - ACUENTA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '169', nombre: 'PETER ALANOCCA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '170', nombre: 'TATIANA-SUDADERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '171', nombre: 'PRIMITIVA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '172', nombre: 'ELVER TELLO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '173', nombre: 'RESTAURANT VALENTINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '174', nombre: 'FRANKLIN JUVENTUD PDA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '175', nombre: 'LILIANA OFICINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '176', nombre: 'DIONICIO MEZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '177', nombre: 'HILDA LAMBAYEQUE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '178', nombre: 'MARLENE #06', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '179', nombre: 'SR.MANUEL PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '180', nombre: 'WILFREDO LUCAS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '181', nombre: 'JEFERSON GALPONERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '182', nombre: 'JHON PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '183', nombre: 'SRA.MERLY', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '184', nombre: 'SRA TARZI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '185', nombre: 'DIEGO ARTEMIO AYMA ESCALANTE- OFICINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '186', nombre: 'DAVID CONDOR /CARPINTERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '187', nombre: 'JULISSA CASANI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '188', nombre: 'CAJA ADMIN', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '189', nombre: 'NAHOMI RAMOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '190', nombre: 'CAJA COBRANZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '191', nombre: 'DAVID CONDOR /CARPINTERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '192', nombre: 'SONIA CHAHUANA-ROSA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '193', nombre: 'SR.MANUEL HEREDIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '194', nombre: 'SR .GERMÀN ZUÑEGA MONTEZA-CAMAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '195', nombre: 'ANGEL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '196', nombre: 'CAJA PRINCIPAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '197', nombre: 'WALTER CENTENO VALDIVIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '198', nombre: 'DIONICIA USSCA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '199', nombre: 'YANIRA RAMOS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '200', nombre: 'AGUSTIN', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '201', nombre: 'HERMANA JOBITA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '202', nombre: 'IGLESIA CRISTO VIENE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '203', nombre: 'COCINA KM 32', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '204', nombre: 'SRA. MANUELA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '205', nombre: 'PAUL LLOCLLE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '206', nombre: 'ROBINSON', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '207', nombre: 'HILARIA MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '208', nombre: 'ERICKA OFICINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '209', nombre: 'PLANTA DE FAENAMIENTO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '210', nombre: 'POLLOS ANTEMUERTE', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '211', nombre: 'POLLOS POSTMORTEM', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '212', nombre: 'FALTANTE CONTEO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '213', nombre: 'SOBRANTE CONTEO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '214', nombre: 'MARTHA - MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '215', nombre: 'HIJA SRa DELFINA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '216', nombre: 'PETER / CONGELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '217', nombre: 'ARON PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '218', nombre: 'YANELA CARBAJAL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '219', nombre: 'PAZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '220', nombre: 'TEDYCHA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '221', nombre: 'SOLEDAD HANCCO - MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '222', nombre: 'JHON CASAS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '223', nombre: 'BERTHA MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '224', nombre: 'NAYDA SANCHEZ', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '225', nombre: 'JUANA LA JOYA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '226', nombre: 'LIDIA CHACON', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '227', nombre: 'JAVIER GALPONERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '228', nombre: 'CARMEN MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '229', nombre: 'MAGDALENA MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '230', nombre: 'SANDRA CONCHO - PUEBLO VIEJO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '231', nombre: 'MELISA - MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '232', nombre: 'IVER - PELADOR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '233', nombre: 'EDUARDO APAZA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '234', nombre: 'HUGO MODELO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '235', nombre: 'FREDY SUDADERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '236', nombre: 'YULI MILAGROS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '237', nombre: 'BERTHA MIL OFERTAS', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '238', nombre: 'COCINA ANI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '239', nombre: 'JUAN ARAUJO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '240', nombre: 'MINIMARKET FABI', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '241', nombre: 'MARISOL SUDADERO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '242', nombre: 'RONALD EJERCITO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '243', nombre: 'MIGUEL ANGEL', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '244', nombre: 'ELIAZAR', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '245', nombre: 'CRISELDA HUALLPA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '246', nombre: 'SR ELI MERCADO 3 DE MAYO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '247', nombre: 'DEISY MERCADO MODELO', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '248', nombre: 'DONACION', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '249', nombre: 'CLAUDIA', zona: '', telefono: '', precioKg: 17.50 },
+  { codigo: '250', nombre: 'HILDA ESPERILLA', zona: '', telefono: '', precioKg: 17.50 }
 ];
 
 // Orden ascendente por código (respeta códigos con ceros a la izquierda: 001, 002, 010...).
@@ -428,30 +653,20 @@ function clientesPorCodigo() {
     String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true }));
 }
 
-const CARROS_CONFIG = {
+// Unidades de despacho (semilla). Vive en appState.carros y se sincroniza con la nube.
+const CARROS_SEED = {
   CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, nextNumPluma: 9001, chofer: '', colaborador: '', placa: 'PLANTA-01', color: '#0f766e', badgeClass: 'badge-CAMAL', esPlanta: true },
-  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, nextNumPluma: 2001, chofer: 'Marco Antonio Quispe', colaborador: 'Juan Carlos Apaza', placa: 'V4B-812', color: '#f8fafc', badgeClass: 'badge-BLANCO' },
-  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      badgeLabel: 'PLOMO',        prefijo: 'PLM', nextNum: 55,  nextNumPluma: 3001, chofer: 'Carlos Mamani', colaborador: 'Brayan Condori Flores', placa: 'Z2P-409', color: '#94a3b8', badgeClass: 'badge-PLOMO' },
-  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       badgeLabel: 'AZUL',         prefijo: 'AZL', nextNum: 5,   nextNumPluma: 4001, chofer: 'Luis Alberto Condori', colaborador: 'Ronal Mamani Ccahuana', placa: 'A9Z-771', color: '#1d4ed8', badgeClass: 'badge-AZUL' }
+  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, nextNumPluma: 2001, chofer: '', colaborador: '', placa: 'V4B-812', color: '#f8fafc', badgeClass: 'badge-BLANCO' },
+  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      badgeLabel: 'PLOMO',        prefijo: 'PLM', nextNum: 55,  nextNumPluma: 3001, chofer: '', colaborador: '', placa: 'Z2P-409', color: '#94a3b8', badgeClass: 'badge-PLOMO' },
+  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       badgeLabel: 'AZUL',         prefijo: 'AZL', nextNum: 5,   nextNumPluma: 4001, chofer: '', colaborador: '', placa: 'A9Z-771', color: '#1d4ed8', badgeClass: 'badge-AZUL' }
 };
+let CARROS_CONFIG = CARROS_SEED;
 
 // Choferes y colaboradores maestros: cualquier chofer activo puede llevar cualquier carro.
-const CHOFERES_CATALOGO = [
-  { id: 'CH-01', nombre: 'Marco Antonio Quispe', dni: '40123451', licencia: 'Q40123451', categoria: 'A-IIIc', telefono: '951234001', estado: 'ACTIVO' },
-  { id: 'CH-02', nombre: 'Carlos Mamani',        dni: '41234562', licencia: 'Q41234562', categoria: 'A-IIIb', telefono: '951234002', estado: 'ACTIVO' },
-  { id: 'CH-03', nombre: 'Luis Alberto Condori', dni: '42345673', licencia: 'Q42345673', categoria: 'A-IIIc', telefono: '951234003', estado: 'ACTIVO' },
-  { id: 'CH-04', nombre: 'José Luis Chura Apaza', dni: '43456784', licencia: 'Q43456784', categoria: 'A-IIb',  telefono: '951234004', estado: 'ACTIVO' },
-  { id: 'CH-05', nombre: 'Percy Ccama Huanca',   dni: '44567895', licencia: 'Q44567895', categoria: 'A-IIIc', telefono: '951234005', estado: 'ACTIVO' },
-  { id: 'CH-06', nombre: 'Wilder Huanca Mamani', dni: '45678906', licencia: 'Q45678906', categoria: 'A-IIIa', telefono: '951234006', estado: 'ACTIVO' }
-];
+// Arrancan vacíos: se cargan desde M7 y se sincronizan con la nube.
+let CHOFERES_CATALOGO = [];
 
-const COLABORADORES_CATALOGO = [
-  { id: 'CO-01', nombre: 'Juan Carlos Apaza',   dni: '46789017', rol: 'AYUDANTE', telefono: '951234101', estado: 'ACTIVO' },
-  { id: 'CO-02', nombre: 'Samuel Quispe Chura', dni: '47890128', rol: 'AYUDANTE', telefono: '951234102', estado: 'ACTIVO' },
-  { id: 'CO-03', nombre: 'Brayan Condori Flores', dni: '48901239', rol: 'AYUDANTE', telefono: '951234103', estado: 'ACTIVO' },
-  { id: 'CO-04', nombre: 'Edwin Flores Quispe', dni: '49012340', rol: 'PLANTA',   telefono: '951234104', estado: 'ACTIVO' },
-  { id: 'CO-05', nombre: 'Ronal Mamani Ccahuana', dni: '40123451', rol: 'AYUDANTE', telefono: '951234105', estado: 'ACTIVO' }
-];
+let COLABORADORES_CATALOGO = [];
 
 const CATEGORIAS_LICENCIA = ['A-I', 'A-IIa', 'A-IIb', 'A-IIIa', 'A-IIIb', 'A-IIIc'];
 
@@ -616,19 +831,14 @@ let appState = {
   // REGISTRO DE ABONOS / ADELANTOS POR DÍA (alimenta el consolidado del Módulo 5)
   abonos: [],
 
+  // MÓDULO 7: CATÁLOGOS MAESTROS (se sincronizan con la nube)
+  clientes: [],
+  choferes: [],
+  colaboradores: [],
+  carros: {},
+
   // MÓDULO 6: PARÁMETROS ECONÓMICOS POR CLIENTE
-  cuentasConfig: {
-    '104': { precioKg: 17.20, taraPorBolsa: 0.15, abonos: 0.00 },
-    '018': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
-    '072': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
-    '015': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
-    '233': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
-    '222': { precioKg: 17.30, taraPorBolsa: 0.15, abonos: 0.00 },
-    '057': { precioKg: 17.20, taraPorBolsa: 0.15, abonos: 0.00 },
-    '024': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
-    '197': { precioKg: 17.40, taraPorBolsa: 0.15, abonos: 0.00 },
-    '021': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 }
-  },
+  cuentasConfig: {},
 
   ui: {
     m1Search: '',
@@ -662,6 +872,28 @@ let appState = {
     m7ImportMsg: ''
   }
 };
+
+// Los catálogos maestros viven en appState para que viajen a la nube con el resto
+// del estado. Estas referencias se re-apuntan con sincronizarCatalogos() cada vez
+// que llega un documento remoto.
+appState.clientes = CLIENTES_CATALOGO;
+appState.choferes = CHOFERES_CATALOGO;
+appState.colaboradores = COLABORADORES_CATALOGO;
+appState.carros = CARROS_CONFIG;
+
+function sincronizarCatalogos() {
+  if (!Array.isArray(appState.clientes)) appState.clientes = [];
+  if (!Array.isArray(appState.choferes)) appState.choferes = [];
+  if (!Array.isArray(appState.colaboradores)) appState.colaboradores = [];
+  if (!appState.carros || typeof appState.carros !== 'object' || Array.isArray(appState.carros)
+      || !Object.keys(appState.carros).length) {
+    appState.carros = CARROS_SEED;
+  }
+  CLIENTES_CATALOGO = appState.clientes;
+  CHOFERES_CATALOGO = appState.choferes;
+  COLABORADORES_CATALOGO = appState.colaboradores;
+  CARROS_CONFIG = appState.carros;
+}
 
 // ============================================================================
 // 3. UTILIDADES DE CÁLCULO, MODALES Y NOTIFICACIONES
@@ -5424,6 +5656,9 @@ function renderModuleOnly() {
   if (window.lucide) {
     lucide.createIcons();
   }
+  // Cualquier cambio de catálogo re-renderiza por acá: así se agenda el guardado
+  // en la nube (nubeAutoGuardar no escribe si el snapshot no cambió).
+  nubeAutoGuardar();
 }
 
 // ============================================================================
@@ -5817,7 +6052,9 @@ const SUPABASE_CONFIG = {
   key: 'sb_publishable_x5H3sJdgTnnSzzi2qeqw-A_JQUpZh-n'
 };
 
-const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador'];
+const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros'];
+// Claves que no existían en documentos antiguos: si faltan, se sube la semilla local.
+const NUBE_CLAVES_CATALOGO = ['clientes', 'choferes', 'colaboradores', 'carros'];
 
 let supabaseClient = null;
 let nubeListo = false;
@@ -5891,17 +6128,20 @@ async function nubeCargar(silencioso) {
 
   const doc = data && data.data ? data.data : null;
   const tieneDatos = !!doc && Object.keys(doc).length > 0;
+  let migrarCatalogos = false;
   if (tieneDatos) {
     NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
+    migrarCatalogos = NUBE_CLAVES_CATALOGO.some(k => doc[k] === undefined);
     nubeUltimaSync = data.actualizado_en;
   }
+  sincronizarCatalogos();
 
   nubeListo = true;
   nubeUltimoHash = nubeHash(JSON.stringify(nubeSnapshot()));
   nubeEstado = 'ok';
   nubeMsgError = '';
   actualizarChipNube();
-  if (!tieneDatos) await nubeGuardar();
+  if (!tieneDatos || migrarCatalogos) await nubeGuardar();
   renderApp();
   if (!silencioso) {
     showToast(tieneDatos ? 'Datos recargados desde Supabase.' : 'La nube está vacía: se subirá el estado actual.', tieneDatos ? 'success' : 'info');
@@ -6130,6 +6370,10 @@ function renderPanelDatosCero() {
 }
 
 const RESPALDO_TABLAS = [
+  ['clientes', 'Clientes', 'clientes'],
+  ['choferes', 'Choferes', 'choferes'],
+  ['colaboradores', 'Colaboradores', 'colaboradores'],
+  ['carros', 'Carros', 'carros'],
   ['pedidos', 'Pedidos', 'pedidos'],
   ['faenadoLotes', 'Guías / lotes', 'guias'],
   ['matadasLog', 'Matadas', 'matadas'],
@@ -6160,7 +6404,9 @@ function csvCelda(v) {
 }
 
 function descargarCSV(clave, etiqueta) {
-  const filas = Array.isArray(appState[clave]) ? appState[clave] : [];
+  const valor = appState[clave];
+  const filas = Array.isArray(valor) ? valor
+    : (valor && typeof valor === 'object' ? Object.values(valor).filter(f => f && typeof f === 'object') : []);
   if (!filas.length) { showToast(`No hay registros en ${etiqueta}.`, 'info'); return; }
   const cols = [];
   filas.forEach(f => Object.keys(f || {}).forEach(k => { if (!cols.includes(k)) cols.push(k); }));
@@ -6182,6 +6428,7 @@ function importarRespaldo(input) {
       if (!claves.length) throw new Error('no contiene secciones de PAVO26');
       if (!confirm(`Se reemplazarán los datos actuales con el respaldo (${claves.length} secciones).\n\nEsta acción se sincroniza en la nube. ¿Continuar?`)) { input.value = ''; return; }
       claves.forEach(k => { appState[k] = doc[k]; });
+      sincronizarCatalogos();
       registrarLog('RESPALDO', `Restauró un respaldo con ${claves.length} secciones.`);
       renderApp();
       showToast('Respaldo restaurado y sincronizado.', 'success');
@@ -6306,7 +6553,7 @@ function renderPanelRespaldo() {
             </button>`).join('')}
         </div>
       </div>
-      <p class="px-4 pb-4 text-[11px] text-slate-500">El JSON guarda todo el estado (pedidos, guías, matadas, viajes, despachos, abonos, usuarios y la cuenta del desarrollador) y sirve para restaurar o migrar a otro dispositivo.</p>
+      <p class="px-4 pb-4 text-[11px] text-slate-500">El JSON guarda todo el estado (clientes, choferes, colaboradores, carros, pedidos, guías, matadas, viajes, despachos, abonos, usuarios y la cuenta del desarrollador) y sirve para restaurar o migrar a otro dispositivo.</p>
     </div>
   `;
 }
@@ -6331,6 +6578,7 @@ function nubeAplicarCambioRemoto(doc) {
   NUBE_CLAVES.forEach(k => { fusion[k] = doc[k] !== undefined ? doc[k] : appState[k]; });
   if (nubeHash(JSON.stringify(fusion)) === nubeUltimoHash) return;
   NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
+  sincronizarCatalogos();
   nubeUltimoHash = nubeHash(JSON.stringify(nubeSnapshot()));
   nubeUltimaSync = new Date().toISOString();
   nubeEstado = 'ok';
