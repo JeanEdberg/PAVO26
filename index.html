@@ -5890,6 +5890,7 @@ async function nubeCargar(silencioso) {
   nubeEstado = 'ok';
   nubeMsgError = '';
   actualizarChipNube();
+  if (!tieneDatos) await nubeGuardar();
   renderApp();
   if (!silencioso) {
     showToast(tieneDatos ? 'Datos recargados desde Supabase.' : 'La nube está vacía: se subirá el estado actual.', tieneDatos ? 'success' : 'info');

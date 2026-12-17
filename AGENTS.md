@@ -30,3 +30,14 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   Only ADMIN can switch the active user (`roleSelector`); choferes are locked to
   their carro and M4 only.
 - Demo seed credentials live in `appState.usuarios` (dni/pin/telefono).
+
+## Base de datos en la nube (Supabase)
+
+- Proyecto: `https://qjrsichilftorxpdjqrc.supabase.co` (clave `sb_publishable_...`, pública, protegida por RLS).
+- Tabla `app_estado`: un único registro `id = 'principal'` con la columna `data` (jsonb) que guarda
+  `pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, usuarios, abonos, cuentasConfig, activeDay`.
+- Tabla `bitacora`: cada `registrarLog()` inserta una fila (tipo, mensaje, usuario).
+- La app carga al iniciar y guarda con debounce de 1,2 s cuando cambia el snapshot (`nubeAutoGuardar` en `renderApp`).
+- Esquema y permisos: `supabase/schema.sql` (crear tablas + políticas RLS + `GRANT` a `anon`).
+  Sin los `GRANT` Supabase responde `permission denied for table app_estado`.
+- Si la nube está vacía, la app sube el estado semilla en la primera carga.
