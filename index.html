@@ -150,14 +150,7 @@
           <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
           <span class="font-semibold hidden sm:inline">Usuario Activo:</span>
         </div>
-        <select id="roleSelector" onchange="changeUserRole(this.value)" class="bg-slate-900 text-white text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg border border-blue-600 focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer">
-          <option value="ADMIN">👑 Gerencia / Admin (Jean) — Acceso Total</option>
-          <option value="VENDEDOR">📝 Vendedor / Pedidos — Solo Ingreso Mód. 1</option>
-          <option value="PLANTA">🏭 Planta / Faenado — Módulos 2 y 3</option>
-          <option value="CHOFER_BLANCO">🚚 Chofer Carro BLANCO (Marco) — Módulo 4</option>
-          <option value="CHOFER_PLOMO">🚚 Chofer Carro PLOMO (Carlos) — Módulo 4</option>
-          <option value="CHOFER_AZUL">🚚 Chofer Carro AZUL (Luis) — Módulo 4</option>
-        </select>
+        <select id="roleSelector" onchange="changeActiveUser(this.value)" class="bg-slate-900 text-white text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg border border-blue-600 focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"></select>
         <span id="roleBadge" class="text-[11px] px-2.5 py-1 rounded-md font-bold bg-emerald-600 text-white">6/6 Módulos</span>
       </div>
     </div>
@@ -256,42 +249,48 @@ const CLIENTES_CATALOGO = [
 ];
 
 const CARROS_CONFIG = {
-  CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, chofer: '',                        placa: 'PLANTA-01', badgeClass: 'badge-CAMAL' },
-  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, chofer: 'Marco Antonio Quispe',   placa: 'V4B-812',   badgeClass: 'badge-BLANCO' },
-  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      badgeLabel: 'PLOMO',        prefijo: 'PLM', nextNum: 55,  chofer: 'Carlos Mamani',          placa: 'Z2P-409',   badgeClass: 'badge-PLOMO' },
-  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       badgeLabel: 'AZUL',         prefijo: 'AZL', nextNum: 5,   chofer: 'Luis Alberto Condori',   placa: 'A9Z-771',   badgeClass: 'badge-AZUL' }
+  CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, nextNumPluma: 9001, chofer: '', colaborador: '', placa: 'PLANTA-01', color: '#0f766e', badgeClass: 'badge-CAMAL', esPlanta: true },
+  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, nextNumPluma: 2001, chofer: 'Marco Antonio Quispe', colaborador: 'Juan Carlos Apaza', placa: 'V4B-812', color: '#f8fafc', badgeClass: 'badge-BLANCO' },
+  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      badgeLabel: 'PLOMO',        prefijo: 'PLM', nextNum: 55,  nextNumPluma: 3001, chofer: 'Carlos Mamani', colaborador: 'Brayan Condori Flores', placa: 'Z2P-409', color: '#94a3b8', badgeClass: 'badge-PLOMO' },
+  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       badgeLabel: 'AZUL',         prefijo: 'AZL', nextNum: 5,   nextNumPluma: 4001, chofer: 'Luis Alberto Condori', colaborador: 'Ronal Mamani Ccahuana', placa: 'A9Z-771', color: '#1d4ed8', badgeClass: 'badge-AZUL' }
 };
 
-// Choferes y colaboradores habilitados: cualquier chofer puede llevar cualquier carro.
+// Choferes y colaboradores maestros: cualquier chofer activo puede llevar cualquier carro.
 const CHOFERES_CATALOGO = [
-  'Marco Antonio Quispe',
-  'Carlos Mamani',
-  'Luis Alberto Condori',
-  'José Luis Chura Apaza',
-  'Percy Ccama Huanca',
-  'Wilder Huanca Mamani'
+  { id: 'CH-01', nombre: 'Marco Antonio Quispe', dni: '40123451', licencia: 'Q40123451', categoria: 'A-IIIc', telefono: '951234001', estado: 'ACTIVO' },
+  { id: 'CH-02', nombre: 'Carlos Mamani',        dni: '41234562', licencia: 'Q41234562', categoria: 'A-IIIb', telefono: '951234002', estado: 'ACTIVO' },
+  { id: 'CH-03', nombre: 'Luis Alberto Condori', dni: '42345673', licencia: 'Q42345673', categoria: 'A-IIIc', telefono: '951234003', estado: 'ACTIVO' },
+  { id: 'CH-04', nombre: 'José Luis Chura Apaza', dni: '43456784', licencia: 'Q43456784', categoria: 'A-IIb',  telefono: '951234004', estado: 'ACTIVO' },
+  { id: 'CH-05', nombre: 'Percy Ccama Huanca',   dni: '44567895', licencia: 'Q44567895', categoria: 'A-IIIc', telefono: '951234005', estado: 'ACTIVO' },
+  { id: 'CH-06', nombre: 'Wilder Huanca Mamani', dni: '45678906', licencia: 'Q45678906', categoria: 'A-IIIa', telefono: '951234006', estado: 'ACTIVO' }
 ];
 
 const COLABORADORES_CATALOGO = [
-  'Juan Carlos Apaza',
-  'Samuel Quispe Chura',
-  'Brayan Condori Flores',
-  'Edwin Flores Quispe',
-  'Ronal Mamani Ccahuana'
+  { id: 'CO-01', nombre: 'Juan Carlos Apaza',   dni: '46789017', rol: 'AYUDANTE', telefono: '951234101', estado: 'ACTIVO' },
+  { id: 'CO-02', nombre: 'Samuel Quispe Chura', dni: '47890128', rol: 'AYUDANTE', telefono: '951234102', estado: 'ACTIVO' },
+  { id: 'CO-03', nombre: 'Brayan Condori Flores', dni: '48901239', rol: 'AYUDANTE', telefono: '951234103', estado: 'ACTIVO' },
+  { id: 'CO-04', nombre: 'Edwin Flores Quispe', dni: '49012340', rol: 'PLANTA',   telefono: '951234104', estado: 'ACTIVO' },
+  { id: 'CO-05', nombre: 'Ronal Mamani Ccahuana', dni: '40123451', rol: 'AYUDANTE', telefono: '951234105', estado: 'ACTIVO' }
 ];
+
+const CATEGORIAS_LICENCIA = ['A-I', 'A-IIa', 'A-IIb', 'A-IIIa', 'A-IIIb', 'A-IIIc'];
 
 const ROLES_PERMISSIONS = {
   ADMIN: {
-    name: 'Gerencia / Admin (Jean)',
-    allowedModules: [1, 2, 3, 4, 5, 6],
+    name: 'Gerencia / Admin',
+    label: 'Administración',
+    emoji: '👑',
+    allowedModules: [1, 2, 3, 4, 5, 6, 7],
     defaultModule: 1,
     lockedCarro: null,
-    badgeText: '6/6 Módulos (Maestro)',
+    badgeText: 'Acceso Total',
     bannerClass: 'bg-emerald-50 border-emerald-300 text-emerald-950',
     bannerMsg: 'Acceso Maestro (Gerencia): Control total sobre edición de pedidos (20/12 al 24/12), recepción por jabas, matadas, salidas por carro y liquidación de cuentas.'
   },
   VENDEDOR: {
     name: 'Vendedor / Pedidos',
+    label: 'Vendedor',
+    emoji: '📝',
     allowedModules: [1],
     defaultModule: 1,
     lockedCarro: null,
@@ -301,6 +300,8 @@ const ROLES_PERMISSIONS = {
   },
   PLANTA: {
     name: 'Planta / Faenado',
+    label: 'Planta / Faenado',
+    emoji: '🏭',
     allowedModules: [2, 3],
     defaultModule: 2,
     lockedCarro: null,
@@ -308,34 +309,64 @@ const ROLES_PERMISSIONS = {
     bannerClass: 'bg-blue-50 border-blue-300 text-blue-950',
     bannerMsg: 'Perfil Planta / Faenado: Habilitado para registrar la recepción de jabas (con Guía de Remisión o Guía Pluma), merma ante-mortem y matadas acumulativas. La edición de matadas ya registradas queda reservada a Gerencia/Admin.'
   },
-  CHOFER_BLANCO: {
-    name: 'Chofer Carro BLANCO (Marco)',
+  CHOFER: {
+    name: 'Chofer de Reparto',
+    label: 'Chofer',
+    emoji: '🚚',
     allowedModules: [4],
     defaultModule: 4,
-    lockedCarro: 'BLANCO',
-    badgeText: 'Unidad: BLANCO',
+    lockedCarro: null,
+    badgeText: 'Unidad Asignada',
     bannerClass: 'bg-sky-50 border-sky-300 text-sky-950',
-    bannerMsg: 'Perfil Chofer (Carro BLANCO - Marco): Acceso exclusivo a tu hoja de ruta para registrar guías peso por peso y tomar foto de conformidad.'
-  },
-  CHOFER_PLOMO: {
-    name: 'Chofer Carro PLOMO (Carlos)',
-    allowedModules: [4],
-    defaultModule: 4,
-    lockedCarro: 'PLOMO',
-    badgeText: 'Unidad: PLOMO',
-    bannerClass: 'bg-slate-100 border-slate-400 text-slate-900',
-    bannerMsg: 'Perfil Chofer (Carro PLOMO - Carlos): Acceso exclusivo a tu hoja de ruta para registrar guías peso por peso y tomar foto de conformidad.'
-  },
-  CHOFER_AZUL: {
-    name: 'Chofer Carro AZUL (Luis)',
-    allowedModules: [4],
-    defaultModule: 4,
-    lockedCarro: 'AZUL',
-    badgeText: 'Unidad: AZUL',
-    bannerClass: 'bg-indigo-50 border-indigo-300 text-indigo-950',
-    bannerMsg: 'Perfil Chofer (Carro AZUL - Luis): Acceso exclusivo a tu hoja de ruta para registrar guías peso por peso y tomar foto de conformidad.'
+    bannerMsg: 'Perfil Chofer: Acceso exclusivo a la hoja de ruta de su unidad para registrar guías peso por peso y tomar foto de conformidad.'
   }
 };
+
+function getActiveUser() {
+  return appState.usuarios.find(u => u.id === appState.currentUser) || appState.usuarios[0];
+}
+
+function getPerms() {
+  const u = getActiveUser();
+  const base = ROLES_PERMISSIONS[u.rol] || ROLES_PERMISSIONS.ADMIN;
+  let modulos = Array.isArray(u.modulos) && u.modulos.length ? u.modulos.slice() : base.allowedModules.slice();
+  if (u.rol !== 'ADMIN') modulos = modulos.filter(m => m !== 7);
+  modulos.sort((a, b) => a - b);
+  const lockedCarro = u.rol === 'CHOFER' ? (u.lockedCarro || null) : null;
+  return {
+    user: u,
+    rol: u.rol,
+    name: u.nombre,
+    emoji: base.emoji,
+    allowedModules: modulos,
+    defaultModule: modulos.includes(base.defaultModule) ? base.defaultModule : (modulos[0] || 1),
+    lockedCarro,
+    soloIngreso: u.rol === 'VENDEDOR' && !!u.soloIngreso,
+    badgeText: u.rol === 'ADMIN' ? `${modulos.length}/7 Módulos (Maestro)` : `${modulos.length}/7 Módulos`,
+    bannerClass: base.bannerClass,
+    bannerMsg: u.rol === 'CHOFER' && lockedCarro
+      ? `Perfil Chofer (${CARROS_CONFIG[lockedCarro] ? CARROS_CONFIG[lockedCarro].label : lockedCarro}): Acceso exclusivo a tu hoja de ruta para registrar guías peso por peso y tomar foto de conformidad.`
+      : base.bannerMsg
+  };
+}
+
+function getChoferesActivos() {
+  return CHOFERES_CATALOGO.filter(c => c.estado === 'ACTIVO').map(c => c.nombre);
+}
+
+function getColaboradoresActivos(rolFiltro) {
+  return COLABORADORES_CATALOGO
+    .filter(c => c.estado === 'ACTIVO' && (!rolFiltro || c.rol === rolFiltro))
+    .map(c => c.nombre);
+}
+
+function getCanales() {
+  return Object.keys(CARROS_CONFIG);
+}
+
+function getCarrosReparto() {
+  return getCanales().filter(k => !CARROS_CONFIG[k].esPlanta);
+}
 
 // ============================================================================
 // 2. ESTADO DE LA APLICACIÓN CON FLUJO REAL DEL 20/12 AL 24/12
@@ -343,6 +374,7 @@ const ROLES_PERMISSIONS = {
 
 let appState = {
   currentRole: 'ADMIN',
+  currentUser: 'U-01',
   activeModule: 1,
   activeDay: '24/12/2025',
 
@@ -587,6 +619,16 @@ let appState = {
     }
   ],
 
+  // MÓDULO 7: USUARIOS DEL SISTEMA Y SUS PERMISOS
+  usuarios: [
+    { id: 'U-01', username: 'jean',        nombre: 'Gerencia / Admin (Jean)',        rol: 'ADMIN',    estado: 'ACTIVO', modulos: [1, 2, 3, 4, 5, 6, 7], lockedCarro: null,     soloIngreso: false },
+    { id: 'U-02', username: 'vendedor01',  nombre: 'Vendedor / Pedidos',             rol: 'VENDEDOR', estado: 'ACTIVO', modulos: [1],                    lockedCarro: null,     soloIngreso: true },
+    { id: 'U-03', username: 'planta01',    nombre: 'Planta / Faenado',               rol: 'PLANTA',   estado: 'ACTIVO', modulos: [2, 3],                 lockedCarro: null,     soloIngreso: false },
+    { id: 'U-04', username: 'marco',       nombre: 'Chofer Carro BLANCO (Marco)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'BLANCO', soloIngreso: false },
+    { id: 'U-05', username: 'carlos',      nombre: 'Chofer Carro PLOMO (Carlos)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'PLOMO',  soloIngreso: false },
+    { id: 'U-06', username: 'luis',        nombre: 'Chofer Carro AZUL (Luis)',       rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'AZUL',   soloIngreso: false }
+  ],
+
   // REGISTRO DE ABONOS / ADELANTOS POR DÍA (alimenta el consolidado del Módulo 5)
   abonos: [
     { id: 'AB-104-1', fecha: '20/12/2025', codigo: '104', monto: 2000.00 },
@@ -641,7 +683,11 @@ let appState = {
     m4CarroFilter: 'BLANCO',
     m5CanalFilter: 'TODOS',
     m5Search: '',
-    m6CodigoCliente: '018'
+    m6CodigoCliente: '018',
+    m7Tab: 'CLIENTES',
+    m7Search: '',
+    m7ImportRows: null,
+    m7ImportMsg: ''
   }
 };
 
@@ -873,7 +919,8 @@ const MODULES_META = [
   { id: 3, title: '3. Salida Pesos x Carro', icon: 'scale' },
   { id: 4, title: '4. Despacho Chofer', icon: 'truck' },
   { id: 5, title: '5. Resumen General', icon: 'database' },
-  { id: 6, title: '6. Cálculo de Cuenta', icon: 'calculator' }
+  { id: 6, title: '6. Cálculo de Cuenta', icon: 'calculator' },
+  { id: 7, title: '7. Configuración y Maestros', icon: 'settings' }
 ];
 
 const CAMPAIGN_DAYS = [
@@ -884,16 +931,24 @@ const CAMPAIGN_DAYS = [
   { date: '24/12/2025', label: 'Mié 24/12 (Central)' }
 ];
 
-function changeUserRole(newRole) {
-  appState.currentRole = newRole;
-  const perms = ROLES_PERMISSIONS[newRole];
+function changeActiveUser(userId) {
+  const user = appState.usuarios.find(u => u.id === userId);
+  if (!user) return;
+  if (user.estado !== 'ACTIVO') {
+    showToast(`El usuario "${user.nombre}" está inactivo.`, 'error');
+    renderNavigation();
+    return;
+  }
+  appState.currentUser = userId;
+  appState.currentRole = user.rol;
+  const perms = getPerms();
   if (!perms.allowedModules.includes(appState.activeModule)) {
     appState.activeModule = perms.defaultModule;
   }
   if (perms.lockedCarro) {
     appState.ui.m4CarroFilter = perms.lockedCarro;
   }
-  showToast(`Perfil cambiado a: ${perms.name}`, 'info');
+  showToast(`Usuario activo: ${user.nombre}`, 'info');
   renderApp();
 }
 
@@ -904,7 +959,7 @@ function changeActiveDay(dayStr) {
 }
 
 function selectModule(modId) {
-  const perms = ROLES_PERMISSIONS[appState.currentRole];
+  const perms = getPerms();
   if (!perms.allowedModules.includes(modId)) {
     showToast(`Acceso denegado: El perfil "${perms.name}" no tiene permiso para este módulo.`, 'error');
     return;
@@ -914,8 +969,19 @@ function selectModule(modId) {
 }
 
 function renderNavigation() {
-  const perms = ROLES_PERMISSIONS[appState.currentRole];
-  const isVendedor = appState.currentRole === 'VENDEDOR';
+  const perms = getPerms();
+  const isVendedor = perms.soloIngreso;
+
+  const roleSelector = document.getElementById('roleSelector');
+  if (roleSelector) {
+    roleSelector.innerHTML = appState.usuarios
+      .filter(u => u.estado === 'ACTIVO')
+      .map(u => {
+        const base = ROLES_PERMISSIONS[u.rol] || ROLES_PERMISSIONS.ADMIN;
+        return `<option value="${u.id}" ${u.id === appState.currentUser ? 'selected' : ''}>${base.emoji} ${u.nombre} — ${base.label}</option>`;
+      })
+      .join('');
+  }
 
   const roleBadge = document.getElementById('roleBadge');
   if (roleBadge) roleBadge.textContent = perms.badgeText;
@@ -966,7 +1032,7 @@ function renderNavigation() {
         <i data-lucide="info" class="w-5 h-5 shrink-0"></i>
         <span>${perms.bannerMsg}</span>
       </div>
-      <span class="hidden md:inline-block text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-black/10 font-bold shrink-0">ROL: ${appState.currentRole}</span>
+      <span class="hidden md:inline-block text-[11px] font-mono uppercase px-2 py-0.5 rounded bg-black/10 font-bold shrink-0">ROL: ${perms.rol}</span>
     `;
   }
 }
@@ -984,8 +1050,10 @@ function getTipoProductoBadge(tipo) {
 }
 
 function renderModule1() {
+  const perms = getPerms();
   const isAdmin = appState.currentRole === 'ADMIN';
   const isVendedor = appState.currentRole === 'VENDEDOR';
+  const soloIngreso = isVendedor && perms.soloIngreso;
 
   const formCardHtml = `
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden ${isVendedor ? 'max-w-3xl mx-auto' : ''}">
@@ -1055,7 +1123,7 @@ function renderModule1() {
     </div>
   `;
 
-  if (isVendedor) {
+  if (soloIngreso) {
     const receipt = appState.ui.m1LastVendedorReceipt;
     return `
       <div class="space-y-4">
@@ -1249,7 +1317,7 @@ function handleAddPedido(e) {
     tipoProducto,
     totalPedido,
     d20, d21, d22, d23, d24,
-    vendedor: ROLES_PERMISSIONS[appState.currentRole].name,
+    vendedor: getPerms().name,
     fechaReg: appState.activeDay
   };
 
@@ -1850,7 +1918,7 @@ function handleAddMatada(e) {
     hora,
     cantidad,
     obs,
-    registradoPor: ROLES_PERMISSIONS[appState.currentRole].name,
+    registradoPor: getPerms().name,
     registradoEl: new Date().toLocaleString('es-PE')
   });
 
@@ -1953,7 +2021,7 @@ function renderModule3() {
 
   const horaSalida = appState.ui.m3HoraSalida || ahoraHHMM();
   const choferSel = appState.ui.m3Chofer || cfg.chofer;
-  const colaboradorSel = appState.ui.m3Colaborador || '';
+  const colaboradorSel = appState.ui.m3Colaborador || cfg.colaborador || '';
 
   const cantX2 = appState.ui.m3CantX2;
   const cantX1 = appState.ui.m3CantX1;
@@ -2015,14 +2083,14 @@ function renderModule3() {
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer *</label>
               <select id="m3Chofer" required onchange="appState.ui.m3Chofer = this.value" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
                 <option value="" ${choferSel === '' ? 'selected' : ''}>-- Seleccionar Chofer --</option>
-                ${CHOFERES_CATALOGO.map(c => `<option value="${c}" ${choferSel === c ? 'selected' : ''}>${c}</option>`).join('')}
+                ${getChoferesActivos().map(c => `<option value="${c}" ${choferSel === c ? 'selected' : ''}>${c}</option>`).join('')}
               </select>
             </div>
             <div>
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Colaborador del Chofer</label>
               <select id="m3Colaborador" onchange="appState.ui.m3Colaborador = this.value" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
                 <option value="" ${colaboradorSel === '' ? 'selected' : ''}>-- Sin colaborador --</option>
-                ${COLABORADORES_CATALOGO.map(c => `<option value="${c}" ${colaboradorSel === c ? 'selected' : ''}>${c}</option>`).join('')}
+                ${getColaboradoresActivos().map(c => `<option value="${c}" ${colaboradorSel === c ? 'selected' : ''}>${c}</option>`).join('')}
               </select>
             </div>
           </div>
@@ -2330,7 +2398,7 @@ function openConstanciaViajePDF(viajeId) {
 // ============================================================================
 
 function renderModule4() {
-  const perms = ROLES_PERMISSIONS[appState.currentRole];
+  const perms = getPerms();
   const lockedCarro = perms.lockedCarro;
   if (lockedCarro) {
     appState.ui.m4CarroFilter = lockedCarro;
@@ -2357,10 +2425,8 @@ function renderModule4() {
         <div class="flex flex-wrap items-center gap-2">
           ${!lockedCarro ? `
             <select onchange="appState.ui.m4CarroFilter=this.value; renderModuleOnly()" class="bg-slate-800 text-white text-xs font-bold px-3 py-2.5 rounded-xl border border-slate-600">
-              <option value="BLANCO" ${carroKey==='BLANCO'?'selected':''}>🚚 Carro BLANCO (Marco)</option>
-              <option value="PLOMO" ${carroKey==='PLOMO'?'selected':''}>🚚 Carro PLOMO (Carlos)</option>
-              <option value="AZUL" ${carroKey==='AZUL'?'selected':''}>🚚 Carro AZUL (Luis)</option>
-              <option value="CAMAL" ${carroKey==='CAMAL'?'selected':''}>🏭 Planta de Faenamiento</option>
+              ${getCarrosReparto().map(k => `<option value="${k}" ${carroKey===k?'selected':''}>🚚 ${CARROS_CONFIG[k].label}${CARROS_CONFIG[k].chofer ? ` (${CARROS_CONFIG[k].chofer.split(' ')[0]})` : ''}</option>`).join('')}
+              ${getCanales().filter(k => CARROS_CONFIG[k].esPlanta).map(k => `<option value="${k}" ${carroKey===k?'selected':''}>🏭 ${CARROS_CONFIG[k].label}</option>`).join('')}
             </select>
           ` : `
             <span class="px-3 py-2 rounded-xl bg-blue-950 border border-blue-700 text-xs font-bold text-blue-200">🔒 Unidad Bloqueada: ${carroKey}</span>
@@ -2938,7 +3004,7 @@ function renderModule5() {
     return matchCanal && matchText;
   });
 
-  const resumenCanales = ['CAMAL', 'BLANCO', 'PLOMO', 'AZUL'].map(canal => {
+  const resumenCanales = getCanales().map(canal => {
     const list = despachosDia.filter(d => d.canal === canal);
     let bolsas = 0, pavos = 0, kg = 0;
     list.forEach(d => {
@@ -2986,16 +3052,13 @@ function renderModule5() {
         <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-bree text-slate-900">Base de Datos Consolidada — Día ${day}</h2>
-            <p class="text-xs text-slate-500">Unificación automática de PLANTA DE FAENAMIENTO, BLANCO, PLOMO y AZUL del día seleccionado</p>
+            <p class="text-xs text-slate-500">Unificación automática de ${getCanales().map(k => CARROS_CONFIG[k].label).join(', ')} del día seleccionado</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <input type="text" value="${appState.ui.m5Search}" oninput="appState.ui.m5Search=this.value; renderModuleOnly()" placeholder="Buscar guía, código o cliente..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white" />
             <select onchange="appState.ui.m5CanalFilter=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
               <option value="TODOS" ${cFilter==='TODOS'?'selected':''}>Todos los Canales</option>
-              <option value="CAMAL" ${cFilter==='CAMAL'?'selected':''}>PLANTA DE FAENAMIENTO</option>
-              <option value="BLANCO" ${cFilter==='BLANCO'?'selected':''}>BLANCO</option>
-              <option value="PLOMO" ${cFilter==='PLOMO'?'selected':''}>PLOMO</option>
-              <option value="AZUL" ${cFilter==='AZUL'?'selected':''}>AZUL</option>
+              ${getCanales().map(k => `<option value="${k}" ${cFilter===k?'selected':''}>${CARROS_CONFIG[k].label}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -3236,7 +3299,1119 @@ function exportCuentaWhatsApp(cod) {
 }
 
 // ============================================================================
-// 11. RENDERIZADOR PRINCIPAL E INICIALIZACIÓN
+// 11. MÓDULO 7: CONFIGURACIÓN Y MAESTROS (SOLO ADMINISTRACIÓN)
+// ============================================================================
+
+const M7_TABS = [
+  { key: 'CLIENTES',      label: 'Clientes',             icon: 'users' },
+  { key: 'CHOFERES',      label: 'Choferes',             icon: 'car' },
+  { key: 'COLABORADORES', label: 'Colaboradores',        icon: 'user-check' },
+  { key: 'CARROS',        label: 'Carros y Planta',      icon: 'truck' },
+  { key: 'USUARIOS',      label: 'Usuarios y Permisos',  icon: 'shield-check' }
+];
+
+const M7_MODULOS = [
+  { id: 1, short: 'M1', label: 'Pedidos' },
+  { id: 2, short: 'M2', label: 'Ingreso/Matadas' },
+  { id: 3, short: 'M3', label: 'Salida Pesos' },
+  { id: 4, short: 'M4', label: 'Despacho' },
+  { id: 5, short: 'M5', label: 'Resumen' },
+  { id: 6, short: 'M6', label: 'Liquidación' },
+  { id: 7, short: 'M7', label: 'Configuración' }
+];
+
+const M7_ROLES_COLAB = [
+  { value: 'AYUDANTE', label: 'Ayudante de Reparto' },
+  { value: 'PLANTA', label: 'Planta Faenado' }
+];
+
+function escAttr(v) {
+  return String(v === undefined || v === null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function jsq(v) {
+  return String(v === undefined || v === null ? '' : v).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function m7SetTab(tab) {
+  appState.ui.m7Tab = tab;
+  appState.ui.m7Search = '';
+  appState.ui.m7ImportRows = null;
+  renderModuleOnly();
+}
+
+function m7Input(value, handler, extra) {
+  return `<input value="${escAttr(value)}" onchange="${handler}" ${extra || ''} class="w-full px-2 py-1 rounded border border-slate-300 bg-white text-xs" />`;
+}
+
+function m7Select(options, value, handler) {
+  return `<select onchange="${handler}" class="w-full px-1.5 py-1 rounded border border-slate-300 bg-white text-[11px] font-semibold">
+    ${options.map(o => `<option value="${escAttr(o.value)}" ${String(o.value) === String(value) ? 'selected' : ''}>${escAttr(o.label)}</option>`).join('')}
+  </select>`;
+}
+
+function renderModule7() {
+  if (appState.currentRole !== 'ADMIN') {
+    return `
+      <div class="bg-amber-50 border border-amber-300 rounded-2xl p-6 text-center">
+        <div class="text-3xl mb-2">🔒</div>
+        <div class="text-sm font-extrabold text-amber-900">Módulo exclusivo de Administración</div>
+        <p class="text-xs text-amber-800 mt-1">Tu perfil no tiene permiso para gestionar catálogos ni usuarios.</p>
+      </div>
+    `;
+  }
+
+  const tab = appState.ui.m7Tab || 'CLIENTES';
+  let body = '';
+  if (tab === 'CHOFERES') body = renderM7Choferes();
+  else if (tab === 'COLABORADORES') body = renderM7Colaboradores();
+  else if (tab === 'CARROS') body = renderM7Carros();
+  else if (tab === 'USUARIOS') body = renderM7Usuarios();
+  else body = renderM7Clientes();
+
+  return `
+    <div class="space-y-5">
+      <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md border border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-mono text-emerald-400">CONFIGURACIÓN Y MAESTROS &bull; SOLO ADMINISTRACIÓN</span>
+          <h2 class="text-xl font-bree mt-1">Catálogos que alimentan los Módulos 1 al 6</h2>
+          <p class="text-xs text-slate-300">Clientes, choferes, colaboradores, unidades de reparto y permisos por usuario. Cada cambio se refleja al instante en la operación.</p>
+        </div>
+        <span class="px-3 py-1.5 rounded-xl bg-blue-950 border border-blue-700 text-[11px] font-bold text-blue-200">👑 ROL: ADMIN</span>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-2 flex gap-1.5 overflow-x-auto">
+        ${M7_TABS.map(t => `
+          <button onclick="m7SetTab('${t.key}')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${tab === t.key ? 'bg-blue-900 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+            <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+            <span>${t.label}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      ${body}
+    </div>
+  `;
+}
+
+// ---------------------------------------------------------------- CLIENTES
+function renderM7Clientes() {
+  const q = (appState.ui.m7Search || '').toLowerCase();
+  const lista = CLIENTES_CATALOGO.filter(c => !q
+    || c.codigo.toLowerCase().includes(q)
+    || c.nombre.toLowerCase().includes(q)
+    || (c.zona || '').toLowerCase().includes(q));
+
+  return `
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bree flex items-center gap-2">
+            <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
+            Maestro de Clientes <span class="text-[11px] font-mono text-emerald-300">(${CLIENTES_CATALOGO.length})</span>
+          </h3>
+          <input type="text" value="${escAttr(appState.ui.m7Search)}" oninput="appState.ui.m7Search=this.value; renderModuleOnly()" placeholder="Buscar código, nombre o zona..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
+        </div>
+        <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-800 text-slate-200 uppercase text-[10px] sticky top-0">
+              <tr>
+                <th class="px-2 py-2.5 w-20">Código</th>
+                <th class="px-2 py-2.5">Nombre / Razón Social</th>
+                <th class="px-2 py-2.5">Zona / Dirección</th>
+                <th class="px-2 py-2.5 w-28">Teléfono</th>
+                <th class="px-2 py-2.5 text-right w-24">Precio x Kg</th>
+                <th class="px-2 py-2.5 text-center w-10"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${lista.length ? lista.map(c => `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2 py-1.5">
+                    <input value="${escAttr(c.codigo)}" onchange="m7UpdateCliente('${jsq(c.codigo)}','codigo',this.value)" class="w-16 px-2 py-1 rounded border border-slate-300 font-mono font-bold text-blue-800 text-xs" />
+                  </td>
+                  <td class="px-2 py-1.5">
+                    <input value="${escAttr(c.nombre)}" onchange="m7UpdateCliente('${jsq(c.codigo)}','nombre',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-bold text-slate-900 text-xs" />
+                  </td>
+                  <td class="px-2 py-1.5">
+                    <input value="${escAttr(c.zona)}" onchange="m7UpdateCliente('${jsq(c.codigo)}','zona',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 text-xs" />
+                  </td>
+                  <td class="px-2 py-1.5">
+                    <input value="${escAttr(c.telefono)}" onchange="m7UpdateCliente('${jsq(c.codigo)}','telefono',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-mono text-xs" />
+                  </td>
+                  <td class="px-2 py-1.5">
+                    <input type="number" step="0.10" value="${Number(c.precioKg).toFixed(2)}" onchange="m7UpdateCliente('${jsq(c.codigo)}','precioKg',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-mono font-bold text-right text-xs" />
+                  </td>
+                  <td class="px-2 py-1.5 text-center">
+                    <button onclick="m7DeleteCliente('${jsq(c.codigo)}')" title="Eliminar cliente" class="text-red-600 hover:text-red-800">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">Sin resultados para la búsqueda.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-900 text-white px-4 py-3">
+            <h3 class="text-sm font-bree flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Nuevo Cliente</h3>
+          </div>
+          <form onsubmit="m7AddCliente(event)" class="p-4 space-y-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Código *</label>
+              <input id="m7NewCodigo" required maxlength="6" placeholder="Ej. 245" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre / Razón Social *</label>
+              <input id="m7NewNombre" required placeholder="Ej. JUAN PEREZ S.A.C." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Zona / Dirección</label>
+              <input id="m7NewZona" placeholder="Ej. Mercado Central" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Teléfono</label>
+                <input id="m7NewTelefono" placeholder="951000000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio x Kg</label>
+                <input id="m7NewPrecio" type="number" step="0.10" value="17.50" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold text-right" />
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">Guardar Cliente</button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-900 text-white px-4 py-3">
+            <h3 class="text-sm font-bree flex items-center gap-2"><i data-lucide="upload" class="w-4 h-4 text-emerald-400"></i> Carga Masiva</h3>
+          </div>
+          <div class="p-4 space-y-2">
+            <button onclick="m7OpenImportModal()" class="w-full py-2 rounded-xl bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold shadow flex items-center justify-center gap-1.5">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> Importar Excel / CSV
+            </button>
+            <button onclick="m7DownloadPlantilla()" class="w-full py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar Plantilla CSV
+            </button>
+            <p class="text-[11px] text-slate-500 leading-snug">Columnas: <span class="font-mono font-bold">CODIGO, NOMBRE, ZONA, TELEFONO, PRECIO_KG</span>. Los códigos duplicados se omiten y verás una vista previa antes de confirmar.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function m7AddCliente(e) {
+  e.preventDefault();
+  const codigo = (document.getElementById('m7NewCodigo').value || '').trim().toUpperCase();
+  const nombre = (document.getElementById('m7NewNombre').value || '').trim().toUpperCase();
+  const zona = (document.getElementById('m7NewZona').value || '').trim();
+  const telefono = (document.getElementById('m7NewTelefono').value || '').trim();
+  const precioKg = parseFloat(document.getElementById('m7NewPrecio').value) || 17.50;
+
+  if (!codigo || !nombre) { showToast('Código y nombre son obligatorios.', 'error'); return; }
+  if (CLIENTES_CATALOGO.some(c => c.codigo === codigo)) { showToast(`El código ${codigo} ya existe en el maestro.`, 'error'); return; }
+
+  CLIENTES_CATALOGO.push({ codigo, nombre, zona, telefono, precioKg });
+  if (!appState.cuentasConfig[codigo]) appState.cuentasConfig[codigo] = { precioKg, taraPorBolsa: 0.15, abonos: 0 };
+  showToast(`Cliente [${codigo}] ${nombre} registrado.`, 'success');
+  renderModuleOnly();
+}
+
+function m7UpdateCliente(codViejo, field, val) {
+  const c = CLIENTES_CATALOGO.find(x => x.codigo === codViejo);
+  if (!c) return;
+
+  if (field === 'codigo') {
+    const nuevo = (val || '').trim().toUpperCase();
+    if (!nuevo) { showToast('El código no puede quedar vacío.', 'error'); renderModuleOnly(); return; }
+    if (nuevo !== codViejo && CLIENTES_CATALOGO.some(x => x.codigo === nuevo)) {
+      showToast(`El código ${nuevo} ya existe.`, 'error');
+      renderModuleOnly();
+      return;
+    }
+    c.codigo = nuevo;
+    if (appState.cuentasConfig[codViejo]) {
+      appState.cuentasConfig[nuevo] = appState.cuentasConfig[codViejo];
+      delete appState.cuentasConfig[codViejo];
+    }
+    appState.pedidos.forEach(p => { if (p.codigo === codViejo) p.codigo = nuevo; });
+    appState.despachos.forEach(d => { if (d.codigoCliente === codViejo) d.codigoCliente = nuevo; });
+    appState.abonos.forEach(a => { if (a.codigo === codViejo) a.codigo = nuevo; });
+    if (appState.ui.m6CodigoCliente === codViejo) appState.ui.m6CodigoCliente = nuevo;
+    showToast(`Código actualizado a ${nuevo}.`, 'success');
+    renderModuleOnly();
+    return;
+  }
+
+  if (field === 'precioKg') {
+    const p = parseFloat(val);
+    if (isNaN(p) || p <= 0) { showToast('Precio inválido.', 'error'); renderModuleOnly(); return; }
+    c.precioKg = p;
+    if (!appState.cuentasConfig[c.codigo]) appState.cuentasConfig[c.codigo] = { precioKg: p, taraPorBolsa: 0.15, abonos: 0 };
+    appState.cuentasConfig[c.codigo].precioKg = p;
+    showToast(`Precio de ${c.nombre} actualizado a S/ ${p.toFixed(2)}.`, 'success');
+    renderModuleOnly();
+    return;
+  }
+
+  c[field] = (val || '').trim();
+  renderModuleOnly();
+}
+
+function m7DeleteCliente(codigo) {
+  const c = CLIENTES_CATALOGO.find(x => x.codigo === codigo);
+  if (!c) return;
+  const tieneGuias = appState.despachos.some(d => d.codigoCliente === codigo);
+  const tienePedidos = appState.pedidos.some(p => p.codigo === codigo);
+  if (tieneGuias || tienePedidos) {
+    showToast(`No se puede eliminar [${codigo}]: tiene pedidos o guías registradas.`, 'error');
+    return;
+  }
+  if (!confirm(`¿Eliminar al cliente [${codigo}] ${c.nombre}?`)) return;
+  CLIENTES_CATALOGO.splice(CLIENTES_CATALOGO.indexOf(c), 1);
+  delete appState.cuentasConfig[codigo];
+  showToast(`Cliente [${codigo}] eliminado.`, 'success');
+  renderModuleOnly();
+}
+
+// ------------------------------------------------- CARGA MASIVA CSV / EXCEL
+function m7OpenImportModal() {
+  appState.ui.m7ImportRows = null;
+  openModal('Importar Clientes — Excel / CSV', `
+    <div class="space-y-4">
+      <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-[11px] text-blue-950">
+        <div class="font-bold mb-1">Formato esperado (una fila por cliente):</div>
+        <code class="block font-mono text-[11px] bg-white border border-blue-200 rounded p-2">CODIGO,NOMBRE,ZONA,TELEFONO,PRECIO_KG</code>
+        <div class="mt-1.5">Acepta separador coma, punto y coma o tabulación (pega directo desde Excel). Los códigos duplicados se omiten automáticamente.</div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">1) Subir archivo .csv</label>
+        <input type="file" accept=".csv,text/csv" onchange="m7HandleCsvFile(this)" class="w-full text-xs file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-blue-800 file:text-white file:text-xs file:font-bold" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">2) o pegar columnas desde Excel</label>
+        <textarea id="m7PasteBox" rows="4" placeholder="245,JUAN PEREZ S.A.C.,Mercado Central,951234245,17.50" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px]"></textarea>
+        <button type="button" onclick="m7PreviewPaste()" class="mt-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold">Ver Vista Previa</button>
+      </div>
+      <div id="m7ImportPreviewBox"></div>
+    </div>
+  `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>`);
+}
+
+function m7HandleCsvFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => m7BuildPreview(m7ParseCsvText(reader.result));
+  reader.onerror = () => showToast('No se pudo leer el archivo.', 'error');
+  reader.readAsText(file);
+}
+
+function m7PreviewPaste() {
+  const box = document.getElementById('m7PasteBox');
+  const txt = box ? box.value : '';
+  if (!txt.trim()) { showToast('Pega las filas desde Excel primero.', 'error'); return; }
+  m7BuildPreview(m7ParseCsvText(txt));
+}
+
+function m7ParseCsvText(text) {
+  const lineas = String(text).split(/\r?\n/).filter(l => l.trim() !== '');
+  const filas = [];
+  lineas.forEach((linea, idx) => {
+    let celdas = linea.split(/[;,\t]/).map(c => c.trim().replace(/^"(.*)"$/, '$1').trim());
+    if (idx === 0 && /cod/i.test(celdas[0] || '')) return;
+    if (celdas.length > 5) {
+      const resto = celdas.splice(5);
+      celdas[4] = `${celdas[4]}.${resto.join('')}`;
+    }
+    filas.push({
+      codigo: (celdas[0] || '').toUpperCase(),
+      nombre: (celdas[1] || '').toUpperCase(),
+      zona: celdas[2] || '',
+      telefono: celdas[3] || '',
+      precioKg: parseFloat(String(celdas[4] || '').replace(',', '.')) || 0
+    });
+  });
+  return filas;
+}
+
+function m7BuildPreview(filas) {
+  const vistos = new Set();
+  const rows = filas.map(f => {
+    let estado = 'NUEVO';
+    let msg = 'Se agregará al maestro';
+    if (!f.codigo || !f.nombre) { estado = 'ERROR'; msg = 'Falta código o nombre'; }
+    else if (CLIENTES_CATALOGO.some(c => c.codigo === f.codigo)) { estado = 'EXISTE'; msg = 'El código ya existe (se omite)'; }
+    else if (vistos.has(f.codigo)) { estado = 'DUPLICADO'; msg = 'Código repetido en el archivo (se omite)'; }
+    if (estado === 'NUEVO') {
+      vistos.add(f.codigo);
+      if (!f.precioKg) f.precioKg = 17.50;
+    }
+    return Object.assign({}, f, { estado, msg });
+  });
+  appState.ui.m7ImportRows = rows;
+  m7RenderPreview();
+}
+
+function m7RenderPreview() {
+  const box = document.getElementById('m7ImportPreviewBox');
+  if (!box) return;
+  const rows = appState.ui.m7ImportRows || [];
+  const nuevos = rows.filter(r => r.estado === 'NUEVO').length;
+  const omitidos = rows.length - nuevos;
+
+  const colorEstado = e => e === 'NUEVO' ? 'bg-emerald-100 text-emerald-800'
+    : e === 'EXISTE' ? 'bg-amber-100 text-amber-800'
+    : e === 'DUPLICADO' ? 'bg-orange-100 text-orange-800'
+    : 'bg-red-100 text-red-800';
+
+  box.innerHTML = `
+    <div class="border border-slate-200 rounded-xl overflow-hidden">
+      <div class="bg-slate-900 text-white px-3 py-2 flex items-center justify-between text-[11px] font-bold">
+        <span>VISTA PREVIA DE IMPORTACIÓN</span>
+        <span class="text-emerald-300">${nuevos} nuevos &bull; ${omitidos} omitidos</span>
+      </div>
+      <div class="max-h-56 overflow-y-auto">
+        <table class="w-full text-[11px] text-left">
+          <thead class="bg-slate-800 text-slate-200 uppercase text-[9px] sticky top-0">
+            <tr>
+              <th class="px-2 py-1.5">Código</th>
+              <th class="px-2 py-1.5">Nombre</th>
+              <th class="px-2 py-1.5">Zona</th>
+              <th class="px-2 py-1.5">Teléfono</th>
+              <th class="px-2 py-1.5 text-right">S/ x Kg</th>
+              <th class="px-2 py-1.5">Estado</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            ${rows.map(r => `
+              <tr class="${r.estado === 'NUEVO' ? '' : 'opacity-70'}">
+                <td class="px-2 py-1 font-mono font-bold text-blue-800">${escAttr(r.codigo) || '—'}</td>
+                <td class="px-2 py-1 font-bold text-slate-900">${escAttr(r.nombre) || '—'}</td>
+                <td class="px-2 py-1">${escAttr(r.zona)}</td>
+                <td class="px-2 py-1 font-mono">${escAttr(r.telefono)}</td>
+                <td class="px-2 py-1 text-right font-mono">${Number(r.precioKg).toFixed(2)}</td>
+                <td class="px-2 py-1">
+                  <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${colorEstado(r.estado)}" title="${escAttr(r.msg)}">${r.estado}</span>
+                </td>
+              </tr>
+            `).join('') || '<tr><td colspan="6" class="p-3 text-center text-slate-500">Sin filas detectadas.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+      <div class="p-2 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button type="button" onclick="appState.ui.m7ImportRows=null; document.getElementById('m7ImportPreviewBox').innerHTML='';" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-[11px] font-bold">Limpiar</button>
+        <button type="button" onclick="m7ConfirmImport()" ${nuevos === 0 ? 'disabled' : ''} class="px-4 py-1.5 rounded-lg ${nuevos === 0 ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 text-white'} text-[11px] font-bold shadow">Confirmar Importación (${nuevos})</button>
+      </div>
+    </div>
+  `;
+}
+
+function m7ConfirmImport() {
+  const rows = (appState.ui.m7ImportRows || []).filter(r => r.estado === 'NUEVO');
+  if (!rows.length) { showToast('No hay filas válidas para importar.', 'error'); return; }
+  rows.forEach(r => {
+    CLIENTES_CATALOGO.push({ codigo: r.codigo, nombre: r.nombre, zona: r.zona, telefono: r.telefono, precioKg: r.precioKg });
+    if (!appState.cuentasConfig[r.codigo]) appState.cuentasConfig[r.codigo] = { precioKg: r.precioKg, taraPorBolsa: 0.15, abonos: 0 };
+  });
+  appState.ui.m7ImportRows = null;
+  closeModal();
+  showToast(`${rows.length} clientes importados correctamente.`, 'success');
+  renderModuleOnly();
+}
+
+function m7DownloadPlantilla() {
+  const csv = 'CODIGO,NOMBRE,ZONA,TELEFONO,PRECIO_KG\n245,JUAN PEREZ S.A.C.,Mercado Central,951234245,17.50\n';
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'plantilla_clientes_pavo.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Plantilla CSV descargada.', 'success');
+}
+
+// ---------------------------------------------------------------- CHOFERES
+function renderM7Choferes() {
+  const q = (appState.ui.m7Search || '').toLowerCase();
+  const lista = CHOFERES_CATALOGO.filter(c => !q || c.nombre.toLowerCase().includes(q) || (c.dni || '').includes(q) || (c.licencia || '').toLowerCase().includes(q));
+
+  return `
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bree flex items-center gap-2">
+            <i data-lucide="car" class="w-4 h-4 text-emerald-400"></i>
+            Maestro de Choferes <span class="text-[11px] font-mono text-emerald-300">(${CHOFERES_CATALOGO.length})</span>
+          </h3>
+          <input type="text" value="${escAttr(appState.ui.m7Search)}" oninput="appState.ui.m7Search=this.value; renderModuleOnly()" placeholder="Buscar nombre, DNI o licencia..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
+        </div>
+        <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-800 text-slate-200 uppercase text-[10px] sticky top-0">
+              <tr>
+                <th class="px-2 py-2.5">Nombre Completo</th>
+                <th class="px-2 py-2.5 w-24">DNI</th>
+                <th class="px-2 py-2.5 w-28">N° Licencia</th>
+                <th class="px-2 py-2.5 w-24">Categoría</th>
+                <th class="px-2 py-2.5 w-28">Teléfono</th>
+                <th class="px-2 py-2.5 w-28">Estado</th>
+                <th class="px-2 py-2.5 text-center w-10"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${lista.length ? lista.map(c => `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2 py-1.5"><input value="${escAttr(c.nombre)}" onchange="m7UpdateChofer('${c.id}','nombre',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-bold text-xs" /></td>
+                  <td class="px-2 py-1.5"><input value="${escAttr(c.dni)}" maxlength="8" onchange="m7UpdateChofer('${c.id}','dni',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-mono text-xs" /></td>
+                  <td class="px-2 py-1.5"><input value="${escAttr(c.licencia)}" onchange="m7UpdateChofer('${c.id}','licencia',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-mono text-xs" /></td>
+                  <td class="px-2 py-1.5">${m7Select(CATEGORIAS_LICENCIA.map(v => ({ value: v, label: v })), c.categoria, `m7UpdateChofer('${c.id}','categoria',this.value)`)}</td>
+                  <td class="px-2 py-1.5"><input value="${escAttr(c.telefono)}" onchange="m7UpdateChofer('${c.id}','telefono',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-mono text-xs" /></td>
+                  <td class="px-2 py-1.5">${m7Select([{ value: 'ACTIVO', label: 'ACTIVO' }, { value: 'INACTIVO', label: 'INACTIVO' }], c.estado, `m7UpdateChofer('${c.id}','estado',this.value)`)}</td>
+                  <td class="px-2 py-1.5 text-center">
+                    <button onclick="m7DeleteChofer('${c.id}')" title="Eliminar chofer" class="text-red-600 hover:text-red-800"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  </td>
+                </tr>
+              `).join('') : '<tr><td colspan="7" class="p-6 text-center text-slate-500">Sin resultados.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-900 text-white px-4 py-3">
+            <h3 class="text-sm font-bree flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Nuevo Chofer</h3>
+          </div>
+          <form onsubmit="m7SaveChofer(event)" class="p-4 space-y-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre Completo *</label>
+              <input id="m7ChNombre" required placeholder="Ej. Pedro Quispe Mamani" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">DNI</label>
+                <input id="m7ChDni" maxlength="8" placeholder="70123456" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Teléfono</label>
+                <input id="m7ChTelefono" placeholder="951000000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Licencia</label>
+                <input id="m7ChLicencia" placeholder="Q70123456" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Categoría</label>
+                <select id="m7ChCategoria" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+                  ${CATEGORIAS_LICENCIA.map(v => `<option value="${v}">${v}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">Guardar Chofer</button>
+            <p class="text-[11px] text-slate-500 leading-snug">Los choferes ACTIVOS aparecen automáticamente en el Módulo 3 (Salida por Carro) y Módulo 4 (Despacho).</p>
+          </form>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function m7SaveChofer(e) {
+  e.preventDefault();
+  const nombre = (document.getElementById('m7ChNombre').value || '').trim();
+  if (!nombre) { showToast('El nombre es obligatorio.', 'error'); return; }
+  if (CHOFERES_CATALOGO.some(c => c.nombre.toLowerCase() === nombre.toLowerCase())) {
+    showToast('Ya existe un chofer con ese nombre.', 'error');
+    return;
+  }
+  CHOFERES_CATALOGO.push({
+    id: 'CH-' + Date.now(),
+    nombre,
+    dni: (document.getElementById('m7ChDni').value || '').trim(),
+    licencia: (document.getElementById('m7ChLicencia').value || '').trim(),
+    categoria: document.getElementById('m7ChCategoria').value,
+    telefono: (document.getElementById('m7ChTelefono').value || '').trim(),
+    estado: 'ACTIVO'
+  });
+  showToast(`Chofer ${nombre} registrado.`, 'success');
+  renderModuleOnly();
+}
+
+function m7UpdateChofer(id, field, val) {
+  const c = CHOFERES_CATALOGO.find(x => x.id === id);
+  if (!c) return;
+  const anterior = c.nombre;
+  c[field] = (val || '').trim();
+  if (field === 'nombre') {
+    getCanales().forEach(k => { if (CARROS_CONFIG[k].chofer === anterior) CARROS_CONFIG[k].chofer = c.nombre; });
+  }
+  renderModuleOnly();
+}
+
+function m7DeleteChofer(id) {
+  const c = CHOFERES_CATALOGO.find(x => x.id === id);
+  if (!c) return;
+  if (!confirm(`¿Eliminar al chofer ${c.nombre}?`)) return;
+  CHOFERES_CATALOGO.splice(CHOFERES_CATALOGO.indexOf(c), 1);
+  getCanales().forEach(k => { if (CARROS_CONFIG[k].chofer === c.nombre) CARROS_CONFIG[k].chofer = ''; });
+  showToast(`Chofer ${c.nombre} eliminado.`, 'success');
+  renderModuleOnly();
+}
+
+// ----------------------------------------------------------- COLABORADORES
+function renderM7Colaboradores() {
+  const q = (appState.ui.m7Search || '').toLowerCase();
+  const lista = COLABORADORES_CATALOGO.filter(c => !q || c.nombre.toLowerCase().includes(q) || (c.dni || '').includes(q));
+
+  return `
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bree flex items-center gap-2">
+            <i data-lucide="user-check" class="w-4 h-4 text-emerald-400"></i>
+            Maestro de Colaboradores <span class="text-[11px] font-mono text-emerald-300">(${COLABORADORES_CATALOGO.length})</span>
+          </h3>
+          <input type="text" value="${escAttr(appState.ui.m7Search)}" oninput="appState.ui.m7Search=this.value; renderModuleOnly()" placeholder="Buscar nombre o DNI..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
+        </div>
+        <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-800 text-slate-200 uppercase text-[10px] sticky top-0">
+              <tr>
+                <th class="px-2 py-2.5">Nombre Completo</th>
+                <th class="px-2 py-2.5 w-24">DNI</th>
+                <th class="px-2 py-2.5 w-40">Rol / Cargo</th>
+                <th class="px-2 py-2.5 w-28">Teléfono</th>
+                <th class="px-2 py-2.5 w-24">Estado</th>
+                <th class="px-2 py-2.5 text-center w-10"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${lista.length ? lista.map(c => `
+                <tr class="hover:bg-slate-50">
+                  <td class="px-2 py-1.5"><input value="${escAttr(c.nombre)}" onchange="m7UpdateColaborador('${c.id}','nombre',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-bold text-xs" /></td>
+                  <td class="px-2 py-1.5"><input value="${escAttr(c.dni)}" maxlength="8" onchange="m7UpdateColaborador('${c.id}','dni',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-mono text-xs" /></td>
+                  <td class="px-2 py-1.5">${m7Select(M7_ROLES_COLAB, c.rol, `m7UpdateColaborador('${c.id}','rol',this.value)`)}</td>
+                  <td class="px-2 py-1.5"><input value="${escAttr(c.telefono)}" onchange="m7UpdateColaborador('${c.id}','telefono',this.value)" class="w-full px-2 py-1 rounded border border-slate-300 font-mono text-xs" /></td>
+                  <td class="px-2 py-1.5">${m7Select([{ value: 'ACTIVO', label: 'ACTIVO' }, { value: 'INACTIVO', label: 'INACTIVO' }], c.estado, `m7UpdateColaborador('${c.id}','estado',this.value)`)}</td>
+                  <td class="px-2 py-1.5 text-center">
+                    <button onclick="m7DeleteColaborador('${c.id}')" title="Eliminar colaborador" class="text-red-600 hover:text-red-800"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                  </td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">Sin resultados.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-slate-900 text-white px-4 py-3">
+            <h3 class="text-sm font-bree flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Nuevo Colaborador</h3>
+          </div>
+          <form onsubmit="m7SaveColaborador(event)" class="p-4 space-y-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre Completo *</label>
+              <input id="m7CoNombre" required placeholder="Ej. Julio Ccahuana" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">DNI</label>
+                <input id="m7CoDni" maxlength="8" placeholder="70123456" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Teléfono</label>
+                <input id="m7CoTelefono" placeholder="951000000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Rol / Cargo</label>
+              <select id="m7CoRol" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+                ${M7_ROLES_COLAB.map(r => `<option value="${r.value}">${r.label}</option>`).join('')}
+              </select>
+            </div>
+            <button type="submit" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">Guardar Colaborador</button>
+            <p class="text-[11px] text-slate-500 leading-snug">Los colaboradores ACTIVOS se pueden asignar junto al chofer en los Módulos 3 y 4.</p>
+          </form>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function m7SaveColaborador(e) {
+  e.preventDefault();
+  const nombre = (document.getElementById('m7CoNombre').value || '').trim();
+  if (!nombre) { showToast('El nombre es obligatorio.', 'error'); return; }
+  if (COLABORADORES_CATALOGO.some(c => c.nombre.toLowerCase() === nombre.toLowerCase())) {
+    showToast('Ya existe un colaborador con ese nombre.', 'error');
+    return;
+  }
+  COLABORADORES_CATALOGO.push({
+    id: 'CO-' + Date.now(),
+    nombre,
+    dni: (document.getElementById('m7CoDni').value || '').trim(),
+    rol: document.getElementById('m7CoRol').value,
+    telefono: (document.getElementById('m7CoTelefono').value || '').trim(),
+    estado: 'ACTIVO'
+  });
+  showToast(`Colaborador ${nombre} registrado.`, 'success');
+  renderModuleOnly();
+}
+
+function m7UpdateColaborador(id, field, val) {
+  const c = COLABORADORES_CATALOGO.find(x => x.id === id);
+  if (!c) return;
+  const anterior = c.nombre;
+  c[field] = (val || '').trim();
+  if (field === 'nombre') {
+    getCanales().forEach(k => { if (CARROS_CONFIG[k].colaborador === anterior) CARROS_CONFIG[k].colaborador = c.nombre; });
+  }
+  renderModuleOnly();
+}
+
+function m7DeleteColaborador(id) {
+  const c = COLABORADORES_CATALOGO.find(x => x.id === id);
+  if (!c) return;
+  if (!confirm(`¿Eliminar al colaborador ${c.nombre}?`)) return;
+  COLABORADORES_CATALOGO.splice(COLABORADORES_CATALOGO.indexOf(c), 1);
+  getCanales().forEach(k => { if (CARROS_CONFIG[k].colaborador === c.nombre) CARROS_CONFIG[k].colaborador = ''; });
+  showToast(`Colaborador ${c.nombre} eliminado.`, 'success');
+  renderModuleOnly();
+}
+
+// ------------------------------------------------- CARROS Y PLANTA FAENADO
+function renderM7Carros() {
+  const choferes = getChoferesActivos().map(n => ({ value: n, label: n }));
+  const colaboradores = getColaboradoresActivos().map(n => ({ value: n, label: n }));
+
+  return `
+    <div class="space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        ${getCanales().map(k => {
+          const c = CARROS_CONFIG[k];
+          return `
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div class="px-4 py-3 flex items-center justify-between gap-2 bg-slate-900 text-white">
+                <div class="flex items-center gap-2">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-md border border-slate-500" style="background:${escAttr(c.color)}"></span>
+                  ${getCanalBadge(k)}
+                  <span class="text-[11px] font-mono text-slate-300">${c.prefijo}-V01</span>
+                </div>
+                <button onclick="m7DeleteCarro('${k}')" title="Eliminar unidad" class="text-red-300 hover:text-red-100">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <div class="p-4 grid grid-cols-2 gap-3">
+                <div class="col-span-2">
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre / Identificador</label>
+                  <input value="${escAttr(c.label)}" onchange="m7UpdateCarro('${k}','label',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Placa</label>
+                  <input value="${escAttr(c.placa)}" onchange="m7UpdateCarro('${k}','placa',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Color distintivo</label>
+                  <div class="flex gap-1.5">
+                    <input type="color" value="${escAttr(c.color)}" onchange="m7UpdateCarro('${k}','color',this.value)" class="w-10 h-8 rounded border border-slate-300" />
+                    <input value="${escAttr(c.color)}" onchange="m7UpdateCarro('${k}','color',this.value)" class="flex-1 px-2 py-1 rounded-lg border border-slate-300 font-mono text-[11px]" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer por defecto</label>
+                  ${m7Select([{ value: '', label: '-- Sin asignar --' }].concat(choferes), c.chofer, `m7UpdateCarro('${k}','chofer',this.value)`)}
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Colaborador por defecto</label>
+                  ${m7Select([{ value: '', label: '-- Sin asignar --' }].concat(colaboradores), c.colaborador, `m7UpdateCarro('${k}','colaborador',this.value)`)}
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Prefijo de Guía</label>
+                  <input value="${escAttr(c.prefijo)}" maxlength="5" onchange="m7UpdateCarro('${k}','prefijo',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono font-bold text-xs uppercase" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Correlativo inicio guía</label>
+                  <input type="number" min="1" value="${c.nextNum}" onchange="m7UpdateCarro('${k}','nextNum',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono font-bold text-right text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Correlativo guía pluma</label>
+                  <input type="number" min="1" value="${c.nextNumPluma || 1}" onchange="m7UpdateCarro('${k}','nextNumPluma',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono font-bold text-right text-xs" />
+                </div>
+                <div class="col-span-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-[11px] text-slate-600">
+                  Próxima guía de despacho: <strong class="font-mono text-slate-900">#${String(c.nextNum).padStart(6, '0')}</strong>
+                  &bull; Guía pluma: <strong class="font-mono text-slate-900">GP-${String(c.nextNumPluma || 1).padStart(5, '0')}</strong>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-4 py-3">
+          <h3 class="text-sm font-bree flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Agregar Nuevo Carro / Ruta</h3>
+        </div>
+        <form onsubmit="m7AddCarro(event)" class="p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-end">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Identificador *</label>
+            <input id="m7CarKey" required maxlength="12" placeholder="VERDE" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono font-bold text-xs uppercase" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre / Ruta</label>
+            <input id="m7CarLabel" placeholder="VERDE (GRUPO 4)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Placa</label>
+            <input id="m7CarPlaca" placeholder="V1G-000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Prefijo Guía</label>
+            <input id="m7CarPrefijo" maxlength="5" placeholder="VRD" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono font-bold text-xs uppercase" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Correlativo inicio</label>
+            <input id="m7CarNext" type="number" min="1" value="1" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs text-right" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer por defecto</label>
+            <select id="m7CarChofer" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+              <option value="">-- Sin asignar --</option>
+              ${getChoferesActivos().map(n => `<option value="${escAttr(n)}">${escAttr(n)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Colaborador por defecto</label>
+            <select id="m7CarColaborador" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+              <option value="">-- Sin asignar --</option>
+              ${getColaboradoresActivos().map(n => `<option value="${escAttr(n)}">${escAttr(n)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="flex gap-2">
+            <div class="w-14">
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Color</label>
+              <input id="m7CarColor" type="color" value="#22c55e" class="w-full h-9 rounded-lg border border-slate-300" />
+            </div>
+            <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">Crear Carro</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+function m7UpdateCarro(key, field, val) {
+  const c = CARROS_CONFIG[key];
+  if (!c) return;
+  if (field === 'nextNum' || field === 'nextNumPluma') {
+    const n = parseInt(val, 10);
+    if (isNaN(n) || n < 1) { showToast('El correlativo debe ser un número mayor a 0.', 'error'); renderModuleOnly(); return; }
+    c[field] = n;
+    showToast(`Correlativo de ${c.label} actualizado a ${n}.`, 'success');
+    renderModuleOnly();
+    return;
+  }
+  if (field === 'prefijo') {
+    const p = (val || '').trim().toUpperCase();
+    if (!p) { showToast('El prefijo no puede quedar vacío.', 'error'); renderModuleOnly(); return; }
+    c.prefijo = p;
+  } else if (field === 'label') {
+    const l = (val || '').trim();
+    if (!l) { showToast('El nombre no puede quedar vacío.', 'error'); renderModuleOnly(); return; }
+    c.label = l;
+    c.badgeLabel = l.split('(')[0].trim().slice(0, 12).toUpperCase();
+  } else {
+    c[field] = (val || '').trim();
+  }
+  renderModuleOnly();
+}
+
+function m7AddCarro(e) {
+  e.preventDefault();
+  const key = (document.getElementById('m7CarKey').value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const label = (document.getElementById('m7CarLabel').value || '').trim();
+  const placa = (document.getElementById('m7CarPlaca').value || '').trim();
+  const prefijo = (document.getElementById('m7CarPrefijo').value || '').trim().toUpperCase();
+  const nextNum = parseInt(document.getElementById('m7CarNext').value, 10) || 1;
+  const chofer = document.getElementById('m7CarChofer').value;
+  const colaborador = document.getElementById('m7CarColaborador').value;
+  const color = document.getElementById('m7CarColor').value;
+
+  if (!key) { showToast('El identificador es obligatorio.', 'error'); return; }
+  if (CARROS_CONFIG[key]) { showToast(`Ya existe una unidad con el identificador ${key}.`, 'error'); return; }
+
+  CARROS_CONFIG[key] = {
+    key,
+    label: label || key,
+    badgeLabel: (label || key).split('(')[0].trim().slice(0, 12).toUpperCase(),
+    prefijo: prefijo || key.slice(0, 3),
+    nextNum,
+    nextNumPluma: 5001,
+    chofer,
+    colaborador,
+    placa,
+    color,
+    badgeClass: 'bg-slate-200 text-slate-800'
+  };
+  showToast(`Carro ${CARROS_CONFIG[key].label} creado.`, 'success');
+  renderApp();
+}
+
+function m7DeleteCarro(key) {
+  const c = CARROS_CONFIG[key];
+  if (!c) return;
+  const tieneGuias = appState.despachos.some(d => d.canal === key);
+  const tieneViajes = (appState.viajes || []).some(v => v.canal === key);
+  if (tieneGuias || tieneViajes) {
+    showToast(`No se puede eliminar ${c.label}: tiene viajes o guías registradas.`, 'error');
+    return;
+  }
+  if (getCanales().length <= 1) { showToast('Debe existir al menos una unidad.', 'error'); return; }
+  if (!confirm(`¿Eliminar la unidad ${c.label}?`)) return;
+  delete CARROS_CONFIG[key];
+  if (appState.ui.m4CarroFilter === key) appState.ui.m4CarroFilter = getCanales()[0];
+  if (appState.ui.m3CanalSelected === key) appState.ui.m3CanalSelected = getCanales()[0];
+  if (appState.ui.m5CanalFilter === key) appState.ui.m5CanalFilter = 'TODOS';
+  showToast(`Unidad ${c.label} eliminada.`, 'success');
+  renderApp();
+}
+
+// ------------------------------------------------- USUARIOS Y PERMISOS
+function renderM7Usuarios() {
+  return `
+    <div class="space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bree flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+            Usuarios del Sistema <span class="text-[11px] font-mono text-emerald-300">(${appState.usuarios.length})</span>
+          </h3>
+          <span class="text-[11px] text-slate-300">Los cambios actualizan el selector superior "Usuario Activo"</span>
+        </div>
+        <div class="divide-y divide-slate-200">
+          ${appState.usuarios.map(u => {
+            const esChofer = u.rol === 'CHOFER';
+            const esVendedor = u.rol === 'VENDEDOR';
+            return `
+              <div class="p-4 space-y-3 ${u.estado !== 'ACTIVO' ? 'bg-slate-50/60 opacity-80' : ''}">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-end">
+                  <div class="lg:col-span-2">
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Usuario</label>
+                    <input value="${escAttr(u.username)}" onchange="m7UpdateUsuario('${u.id}','username',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
+                  </div>
+                  <div class="lg:col-span-4">
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre Completo</label>
+                    <input value="${escAttr(u.nombre)}" onchange="m7UpdateUsuario('${u.id}','nombre',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold" />
+                  </div>
+                  <div class="lg:col-span-2">
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Rol</label>
+                    ${m7Select(Object.keys(ROLES_PERMISSIONS).map(r => ({ value: r, label: ROLES_PERMISSIONS[r].label })), u.rol, `m7UpdateUsuario('${u.id}','rol',this.value)`)}
+                  </div>
+                  <div class="lg:col-span-2">
+                    <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Estado</label>
+                    ${m7Select([{ value: 'ACTIVO', label: 'ACTIVO' }, { value: 'INACTIVO', label: 'INACTIVO' }], u.estado, `m7UpdateUsuario('${u.id}','estado',this.value)`)}
+                  </div>
+                  <div class="lg:col-span-2 flex justify-end">
+                    <button onclick="m7DeleteUsuario('${u.id}')" class="px-3 py-1.5 rounded-lg bg-white border border-red-300 text-red-700 text-[11px] font-bold hover:bg-red-50 flex items-center gap-1">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Eliminar
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[10px] font-bold uppercase text-slate-500">Módulos permitidos:</span>
+                  ${M7_MODULOS.map(m => {
+                    const activo = (u.modulos || []).includes(m.id);
+                    const bloqueado = m.id === 7 && u.rol !== 'ADMIN';
+                    return `
+                      <label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold ${bloqueado ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed' : activo ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-white border-slate-300 text-slate-600'}">
+                        <input type="checkbox" ${activo ? 'checked' : ''} ${bloqueado ? 'disabled' : ''} onchange="m7ToggleModulo('${u.id}', ${m.id})" class="w-3 h-3 accent-emerald-600" />
+                        <span title="${m.label}">${m.short}</span>
+                      </label>
+                    `;
+                  }).join('')}
+                </div>
+
+                ${esChofer ? `
+                  <div class="flex flex-wrap items-center gap-2 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2">
+                    <span class="text-[10px] font-bold uppercase text-sky-800">Carro bloqueado / autorizado:</span>
+                    <select onchange="m7UpdateUsuario('${u.id}','lockedCarro',this.value)" class="px-2 py-1 rounded-lg border border-sky-300 bg-white text-xs font-bold">
+                      <option value="">-- Sin bloqueo --</option>
+                      ${getCanales().map(k => `<option value="${k}" ${u.lockedCarro === k ? 'selected' : ''}>${escAttr(CARROS_CONFIG[k].label)}</option>`).join('')}
+                    </select>
+                  </div>
+                ` : ''}
+
+                ${esVendedor ? `
+                  <div class="flex flex-wrap items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    <label class="inline-flex items-center gap-2 text-[11px] font-bold text-amber-900">
+                      <input type="checkbox" ${u.soloIngreso ? 'checked' : ''} onchange="m7UpdateUsuario('${u.id}','soloIngreso',this.checked)" class="w-3.5 h-3.5 accent-amber-600" />
+                      Solo ingreso de pedido (no ver tabla ni reportes)
+                    </label>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-4 py-3">
+          <h3 class="text-sm font-bree flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Nuevo Usuario</h3>
+        </div>
+        <form onsubmit="m7SaveUsuario(event)" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre de Usuario *</label>
+            <input id="m7UsUsername" required placeholder="jperez" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre Completo *</label>
+            <input id="m7UsNombre" required placeholder="Juan Pérez — Vendedor Zona Sur" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Rol</label>
+            <select id="m7UsRol" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+              ${Object.keys(ROLES_PERMISSIONS).map(r => `<option value="${r}">${ROLES_PERMISSIONS[r].label}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Carro (si es CHOFER)</label>
+            <select id="m7UsCarro" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+              <option value="">-- Sin bloqueo --</option>
+              ${getCanales().map(k => `<option value="${k}">${escAttr(CARROS_CONFIG[k].label)}</option>`).join('')}
+            </select>
+          </div>
+          <button type="submit" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">Crear Usuario</button>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+function m7SaveUsuario(e) {
+  e.preventDefault();
+  const username = (document.getElementById('m7UsUsername').value || '').trim().toLowerCase();
+  const nombre = (document.getElementById('m7UsNombre').value || '').trim();
+  const rol = document.getElementById('m7UsRol').value;
+  const carro = document.getElementById('m7UsCarro').value;
+
+  if (!username || !nombre) { showToast('Usuario y nombre completo son obligatorios.', 'error'); return; }
+  if (appState.usuarios.some(u => u.username.toLowerCase() === username)) {
+    showToast(`El usuario "${username}" ya existe.`, 'error');
+    return;
+  }
+
+  const base = ROLES_PERMISSIONS[rol];
+  appState.usuarios.push({
+    id: 'U-' + Date.now(),
+    username,
+    nombre,
+    rol,
+    estado: 'ACTIVO',
+    modulos: base.allowedModules.slice(),
+    lockedCarro: rol === 'CHOFER' ? (carro || getCarrosReparto()[0] || null) : null,
+    soloIngreso: rol === 'VENDEDOR'
+  });
+  showToast(`Usuario ${nombre} creado.`, 'success');
+  renderApp();
+}
+
+function m7UpdateUsuario(id, field, val) {
+  const u = appState.usuarios.find(x => x.id === id);
+  if (!u) return;
+
+  if (field === 'rol') {
+    u.rol = val;
+    const base = ROLES_PERMISSIONS[val] || ROLES_PERMISSIONS.ADMIN;
+    u.modulos = base.allowedModules.slice();
+    if (val === 'CHOFER') {
+      if (!u.lockedCarro) u.lockedCarro = getCarrosReparto()[0] || getCanales()[0] || null;
+    } else {
+      u.lockedCarro = null;
+    }
+    if (val !== 'VENDEDOR') u.soloIngreso = false;
+  } else if (field === 'estado') {
+    u.estado = val;
+    if (u.id === appState.currentUser && val !== 'ACTIVO') {
+      const next = appState.usuarios.find(x => x.estado === 'ACTIVO' && x.rol === 'ADMIN')
+        || appState.usuarios.find(x => x.estado === 'ACTIVO');
+      if (next) {
+        appState.currentUser = next.id;
+        appState.currentRole = next.rol;
+        const perms = getPerms();
+        if (!perms.allowedModules.includes(appState.activeModule)) appState.activeModule = perms.defaultModule;
+      }
+    }
+  } else if (field === 'soloIngreso') {
+    u.soloIngreso = !!val;
+  } else if (field === 'lockedCarro') {
+    u.lockedCarro = val || null;
+  } else {
+    u[field] = (val || '').trim();
+  }
+
+  if (u.rol === 'ADMIN' && !u.modulos.includes(7)) u.modulos.push(7);
+
+  const perms = getPerms();
+  if (u.id === appState.currentUser) {
+    appState.currentRole = u.rol;
+    if (!perms.allowedModules.includes(appState.activeModule)) appState.activeModule = perms.defaultModule;
+  }
+  renderApp();
+}
+
+function m7ToggleModulo(id, mod) {
+  const u = appState.usuarios.find(x => x.id === id);
+  if (!u) return;
+  if (mod === 7 && u.rol !== 'ADMIN') {
+    showToast('Solo el rol ADMIN puede acceder al Módulo 7.', 'error');
+    renderModuleOnly();
+    return;
+  }
+  if (!Array.isArray(u.modulos)) u.modulos = [];
+  if (u.modulos.includes(mod)) u.modulos = u.modulos.filter(m => m !== mod);
+  else u.modulos = u.modulos.concat([mod]).sort((a, b) => a - b);
+
+  const perms = getPerms();
+  if (u.id === appState.currentUser) {
+    if (!perms.allowedModules.includes(appState.activeModule)) appState.activeModule = perms.defaultModule;
+  }
+  showToast(`Permisos de ${u.nombre} actualizados.`, 'success');
+  renderApp();
+}
+
+function m7DeleteUsuario(id) {
+  const u = appState.usuarios.find(x => x.id === id);
+  if (!u) return;
+  if (u.id === appState.currentUser) {
+    showToast('No puedes eliminar al usuario con el que estás trabajando.', 'error');
+    return;
+  }
+  const adminsActivos = appState.usuarios.filter(x => x.rol === 'ADMIN' && x.estado === 'ACTIVO');
+  if (u.rol === 'ADMIN' && adminsActivos.length <= 1) {
+    showToast('Debe existir al menos un administrador activo.', 'error');
+    return;
+  }
+  if (!confirm(`¿Eliminar al usuario ${u.nombre}?`)) return;
+  appState.usuarios.splice(appState.usuarios.indexOf(u), 1);
+  showToast(`Usuario ${u.nombre} eliminado.`, 'success');
+  renderApp();
+}
+
+// ============================================================================
+// 12. RENDERIZADOR PRINCIPAL E INICIALIZACIÓN
 // ============================================================================
 
 function renderModuleOnly() {
@@ -3250,6 +4425,7 @@ function renderModuleOnly() {
     case 4: container.innerHTML = renderModule4(); break;
     case 5: container.innerHTML = renderModule5(); break;
     case 6: container.innerHTML = renderModule6(); break;
+    case 7: container.innerHTML = renderModule7(); break;
     default: container.innerHTML = renderModule1();
   }
 
