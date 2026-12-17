@@ -1619,12 +1619,14 @@ function renderModule2() {
   const formSumJabas = rowsJabas.reduce((a, r) => a + (parseInt(r.jabas) || 0), 0);
   const formSumAves = rowsJabas.reduce((a, r) => a + ((parseInt(r.jabas) || 0) * (parseInt(r.porJaba) || 0)), 0);
   const formSumKg = rowsJabas.reduce((a, r) => a + (parseFloat(r.pesoKg) || 0), 0);
+  const opcionesPorJaba = [1, 2, 3, 4, 5, 6, 7, 8];
 
   let runningAcum = 0;
 
   return `
-    <div class="space-y-6">
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+    <div class="space-y-5">
+      <!-- KPIs DEL DÍA -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
           <div class="text-[10px] font-bold text-slate-500 uppercase">Ingresado (${day.slice(0,5)})</div>
           <div class="text-xl font-extrabold text-slate-900 mt-0.5">${totalGuia} <span class="text-xs font-normal">aves</span></div>
@@ -1652,72 +1654,75 @@ function renderModule2() {
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- FLUJO A: RECEPCIÓN DE INGRESOS POR GUÍAS (MÚLTIPLES PESADAS DE JABAS X PAVO) Y ANTE-MORTEM -->
-        <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden self-start">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <!-- COLUMNA IZQUIERDA: RECEPCIÓN DE GUÍAS Y ANTE-MORTEM -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden self-start">
           <div class="bg-slate-900 text-white px-5 py-3.5">
             <h2 class="text-base font-bree flex items-center gap-2">
               <i data-lucide="file-text" class="w-4 h-4 text-sky-400"></i>
-              1. Recepción de Jabas y Ante-Mortem
+              1. Recepción Guías Pluma (Desglose Jabas) y Ante-Mortem
             </h2>
-            <p class="text-xs text-slate-300">Jabas y pavos por jaba se ingresan manualmente; basta con la Guía de Remisión o la Guía Pluma</p>
+            <p class="text-xs text-slate-300">Basta con la Guía de Remisión o la Guía Pluma; jabas y pavos por jaba se ingresan manualmente</p>
           </div>
 
-          <form onsubmit="handleAddIngresoGuia(event)" class="p-4 space-y-3 border-b border-slate-200 bg-slate-50/70">
-            <div class="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 text-[11px] text-sky-950 font-semibold flex items-start gap-1.5">
-              <i data-lucide="info" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-sky-600"></i>
-              <span>Basta con registrar <strong>una</strong> de las dos guías: Guía de Remisión <strong>o</strong> Guía Pluma. La foto de la Guía Pluma es opcional y sirve para escanear los pesos automáticamente.</span>
-            </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div class="col-span-1 sm:col-span-2">
+          <form onsubmit="handleAddIngresoGuia(event)" class="p-4 space-y-3 border-b border-slate-200">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
                 <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Turno Ingreso</label>
                 <select id="m2Turno" onchange="appState.ui.m2Form.turno = this.value" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
                   <option value="NOCHE_ANTERIOR" ${m2Form.turno === 'NOCHE_ANTERIOR' ? 'selected' : ''}>🌙 Noche Anterior</option>
                   <option value="DURANTE_DIA" ${m2Form.turno === 'DURANTE_DIA' ? 'selected' : ''}>☀️ Durante el Día</option>
                 </select>
               </div>
-              <div class="col-span-1 sm:col-span-2">
+              <div>
                 <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora Llegada</label>
                 <input type="time" id="m2Hora" value="${m2Form.hora}" onchange="appState.ui.m2Form.hora = this.value" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
               </div>
+            </div>
 
-              <div class="col-span-1 sm:col-span-2">
-                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Remisión <span class="text-sky-600 normal-case">(o Guía Pluma)</span></label>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Remisión</label>
                 <input type="text" id="m2GuiaRem" value="${m2Form.guiaRem}" oninput="appState.ui.m2Form.guiaRem = this.value" placeholder="GR-001-004830" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold" />
               </div>
-              <div class="col-span-1 sm:col-span-2">
-                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Pluma <span class="text-sky-600 normal-case">(o Guía Remisión)</span></label>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Pluma</label>
                 <input type="text" id="m2GuiaPluma" value="${m2Form.guiaPluma}" oninput="appState.ui.m2Form.guiaPluma = this.value" placeholder="GP-9050" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold" />
               </div>
             </div>
 
-            <!-- Tabla Dinámica de Pesadas / Jabas de la Guía Pluma -->
-            <div class="bg-white rounded-xl border border-indigo-200 overflow-hidden">
-              <div class="bg-indigo-950 text-white px-3 py-2 flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wide">Desglose Individual de Pesadas / Jabas</span>
-                <button type="button" onclick="addM2JabaRow()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow">
+            <!-- DESGLOSE INDIVIDUAL DE PESADAS / JABAS -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
+              <div class="bg-slate-900 text-white px-3 py-2 flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wide">Desglose Individual de Pesadas / Jabas</span>
+                <button type="button" onclick="addM2JabaRow()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold shadow whitespace-nowrap">
                   + Agregar Fila Jabas
                 </button>
               </div>
-              <div class="p-2.5 space-y-2 max-h-56 overflow-y-auto">
-                <div class="grid grid-cols-12 gap-1.5 text-[10px] font-bold text-slate-500 uppercase px-1">
+
+              <div class="p-2 space-y-1.5 max-h-56 overflow-y-auto">
+                <div class="grid grid-cols-12 gap-1.5 text-[9px] font-bold text-slate-500 uppercase px-1">
                   <div class="col-span-1">#</div>
                   <div class="col-span-3 text-center">Jabas</div>
-                  <div class="col-span-3 text-center">Pavos x Jaba</div>
+                  <div class="col-span-3 text-center">Cant x Jaba</div>
                   <div class="col-span-2 text-center">Peso (kg)</div>
                   <div class="col-span-2 text-right">Total Aves</div>
                   <div class="col-span-1"></div>
                 </div>
                 ${rowsJabas.map((r, idx) => {
                   const subAves = (parseInt(r.jabas) || 0) * (parseInt(r.porJaba) || 0);
+                  const actual = parseInt(r.porJaba) || 0;
+                  const extras = actual > 0 && !opcionesPorJaba.includes(actual) ? [actual] : [];
                   return `
-                    <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50 p-1.5 rounded-lg border border-slate-200">
+                    <div class="grid grid-cols-12 gap-1.5 items-center bg-white p-1.5 rounded-lg border border-slate-200">
                       <div class="col-span-1 text-[11px] font-mono font-bold text-slate-400">${idx + 1}</div>
                       <div class="col-span-3">
-                        <input type="number" min="1" value="${r.jabas}" placeholder="Jabas" oninput="updateM2JabaRow(${idx}, 'jabas', this.value)" class="w-full px-1.5 py-1 rounded border border-indigo-300 bg-white text-xs font-extrabold text-center text-indigo-950" />
+                        <input type="number" min="1" value="${r.jabas}" placeholder="Jabas" oninput="updateM2JabaRow(${idx}, 'jabas', this.value)" class="w-full px-1.5 py-1 rounded border border-slate-300 bg-white text-xs font-extrabold text-center text-slate-900" />
                       </div>
                       <div class="col-span-3">
-                        <input type="number" min="1" max="30" value="${r.porJaba}" placeholder="1, 2, 3..." oninput="updateM2JabaRow(${idx}, 'porJaba', this.value)" class="w-full px-1.5 py-1 rounded border border-indigo-300 bg-white text-xs font-extrabold text-center text-indigo-950" />
+                        <select title="Pavos por jaba" onchange="updateM2JabaRow(${idx}, 'porJaba', this.value)" class="w-full px-1 py-1 rounded border border-slate-300 bg-white text-[11px] font-extrabold text-center text-slate-900">
+                          ${[...extras, ...opcionesPorJaba].map(n => `<option value="${n}" ${actual === n ? 'selected' : ''}>1&times;${n}</option>`).join('')}
+                        </select>
                       </div>
                       <div class="col-span-2">
                         <input type="number" step="0.1" min="0" value="${r.pesoKg}" oninput="updateM2JabaRow(${idx}, 'pesoKg', this.value)" placeholder="kg" class="w-full px-1 py-1 rounded border border-slate-300 bg-white text-xs font-mono text-center" />
@@ -1732,21 +1737,24 @@ function renderModule2() {
                   `;
                 }).join('')}
               </div>
-              <div class="bg-indigo-50 px-3 py-2 border-t border-indigo-200 flex items-center justify-between text-xs font-bold text-indigo-950">
-                <span>Total Jabas: <strong id="m2FormTotJabas">${formSumJabas}</strong> &bull; Peso: <strong id="m2FormTotKg">${formSumKg.toFixed(1)} kg</strong></span>
-                <span class="text-blue-900 text-sm">TOTAL GUÍA: <strong id="m2FormTotAves">${formSumAves}</strong> aves</span>
+
+              <div class="bg-white px-3 py-2 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700">
+                <span>Total Jabas: <strong id="m2FormTotJabas">${formSumJabas}</strong>
+                  <span class="text-slate-400 font-normal">&bull; Peso: <strong id="m2FormTotKg">${formSumKg.toFixed(1)} kg</strong></span>
+                </span>
+                <span class="text-blue-900">TOTAL GUÍA: <strong id="m2FormTotAves">${formSumAves}</strong> aves</span>
               </div>
             </div>
 
-            <div class="grid grid-cols-12 gap-2.5 items-center pt-1">
-              <div class="col-span-4 sm:col-span-3">
+            <div class="flex flex-wrap items-end justify-between gap-3 pt-1">
+              <div class="w-28 shrink-0">
                 <label class="block text-[10px] font-bold text-red-700 uppercase mb-1">Ante-Mortem</label>
                 <input type="number" id="m2AnteMortem" min="0" value="${m2Form.anteMortem}" oninput="appState.ui.m2Form.anteMortem = this.value" class="w-full px-2 py-2 rounded-xl border border-red-300 bg-red-50/40 text-xs font-extrabold text-center text-red-800" />
               </div>
-              <div class="col-span-8 sm:col-span-9 flex flex-wrap items-center justify-end gap-2 pt-3">
-                <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-300 text-xs font-bold">
-                  <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                  <span>${appState.ui.m2FotoGuia ? 'Cambiar Foto Guía Pluma' : 'Foto Guía Pluma (opcional)'}</span>
+              <div class="flex items-center gap-2 ml-auto">
+                <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold">
+                  <i data-lucide="camera" class="w-3.5 h-3.5 text-slate-600"></i>
+                  <span>Foto Guía${appState.ui.m2FotoGuia ? ' ✓' : ' (opcional)'}</span>
                   <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleM2FotoGuia(event)" />
                 </label>
                 <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow">
@@ -1759,35 +1767,36 @@ function renderModule2() {
           </form>
 
           <div class="divide-y divide-slate-200 max-h-80 overflow-y-auto">
+            ${lotesDia.length === 0 ? `<div class="p-6 text-center text-xs text-slate-500">Sin guías registradas para ${day}.</div>` : ''}
             ${lotesDia.map(l => {
               const detalle = l.detalleJabas && l.detalleJabas.length > 0
                 ? l.detalleJabas
                 : [{ jabas: l.cantJabas || 0, porJaba: l.pavosPorJaba || 0, subtotal: l.cantidadGuia, pesoKg: 0 }];
               return `
-                <div class="p-3.5 text-xs space-y-2 hover:bg-slate-50">
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2 flex-wrap">
+                <div class="p-3 text-xs space-y-1.5 hover:bg-slate-50">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${l.turno === 'NOCHE_ANTERIOR' ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'}">
                         ${l.turno === 'NOCHE_ANTERIOR' ? '🌙 Noche' : '☀️ Día'} (${l.hora})
                       </span>
                       ${l.guiaRemision ? `<span class="font-mono font-bold text-slate-900">GR: ${l.guiaRemision}</span>` : ''}
                       ${l.guiaPluma ? `<span class="text-[11px] font-mono text-slate-600">GP: <strong>${l.guiaPluma}</strong></span>` : ''}
-                      ${l.fotoEvidencia ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">📷 Foto</span>` : ''}
+                      ${l.fotoEvidencia ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">📷</span>` : ''}
                     </div>
-                    <button onclick="viewSimulatedGuiaPhoto('${l.id}')" class="text-blue-700 hover:underline font-bold text-[11px]">Ver Detalle</button>
+                    <button onclick="viewSimulatedGuiaPhoto('${l.id}')" class="text-blue-700 hover:underline font-bold text-[11px] shrink-0">Ver Detalle</button>
                   </div>
 
-                  <div class="flex flex-wrap gap-1.5">
+                  <div class="flex flex-wrap gap-1">
                     ${detalle.map(d => `
-                      <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-950 border border-indigo-200 font-semibold text-[11px]">
-                        ${d.jabas} jabas × ${d.porJaba} pavos = <strong>${d.subtotal}</strong>${d.pesoKg ? ` [${d.pesoKg} kg]` : ''}
+                      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[10px]">
+                        ${d.jabas} jabas × ${d.porJaba} = <strong>${d.subtotal}</strong>${d.pesoKg ? ` [${d.pesoKg} kg]` : ''}
                       </span>
                     `).join('')}
                   </div>
 
-                  <div class="flex items-center justify-between text-slate-600 pt-0.5">
+                  <div class="flex items-center justify-between text-slate-600 text-[11px]">
                     <span>Total: <strong>${l.cantJabas} jabas</strong></span>
-                    <span>Guía: <strong>${l.cantidadGuia}</strong> | Ante-Mortem: <strong class="text-red-600">-${l.mermaAnteMortem}</strong> | Apto: <strong class="text-emerald-700">${l.cantidadGuia - l.mermaAnteMortem}</strong></span>
+                    <span>Guía: <strong>${l.cantidadGuia}</strong> | AM: <strong class="text-red-600">-${l.mermaAnteMortem}</strong> | Apto: <strong class="text-emerald-700">${l.cantidadGuia - l.mermaAnteMortem}</strong></span>
                   </div>
                 </div>
               `;
@@ -1795,15 +1804,15 @@ function renderModule2() {
           </div>
         </div>
 
-        <!-- FLUJO B: REGISTRO ACUMULATIVO DE MATADAS (M1 .. M10+) -->
-        <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden self-start">
+        <!-- COLUMNA DERECHA: REGISTRO ACUMULATIVO DE MATADAS -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden self-start">
           <div class="bg-emerald-900 text-white px-5 py-3.5">
             <h2 class="text-base font-bree flex items-center gap-2">
               <i data-lucide="layers" class="w-4 h-4 text-emerald-300"></i>
               2. Registro Acumulativo de Matadas (${day})
             </h2>
             <p class="text-xs text-emerald-100">Conteo independiente de pavo pelado por tanda de matada (M1 hasta M10+)</p>
-            <p class="text-[11px] text-emerald-200 mt-1 flex items-center gap-1.5 font-semibold">
+            <p class="text-[10px] text-emerald-200 mt-1 flex items-center gap-1.5 font-semibold">
               <i data-lucide="${puedeEditarMatadas ? 'unlock' : 'lock'}" class="w-3 h-3"></i>
               ${puedeEditarMatadas
                 ? 'Perfil Gerencia/Admin: puedes editar o eliminar matadas ya registradas.'
@@ -1811,54 +1820,55 @@ function renderModule2() {
             </p>
           </div>
 
-          <form onsubmit="handleAddMatada(event)" class="p-4 bg-emerald-50/50 border-b border-slate-200 grid grid-cols-12 gap-2.5 items-end">
-            <div class="col-span-3">
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora</label>
-              <input type="time" id="m2MatadaHora" value="09:15" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
+          <form onsubmit="handleAddMatada(event)" class="p-4 bg-emerald-50/50 border-b border-slate-200 space-y-2.5">
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora</label>
+                <input type="time" id="m2MatadaHora" value="09:15" required class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Pavos Pelados *</label>
+                <input type="number" id="m2MatadaCant" min="1" placeholder="Ej. 35" required class="w-full px-2 py-1.5 rounded-lg border-2 border-emerald-500 bg-white text-sm font-extrabold text-center text-emerald-950" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Observación</label>
+                <input type="text" id="m2MatadaObs" placeholder="Línea A / B..." class="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs" />
+              </div>
             </div>
-            <div class="col-span-4">
-              <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Pavos Pelados *</label>
-              <input type="number" id="m2MatadaCant" min="1" placeholder="Ej. 35" required class="w-full px-2.5 py-2 rounded-xl border-2 border-emerald-500 bg-white text-sm font-extrabold text-center text-emerald-950" />
-            </div>
-            <div class="col-span-5">
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Observación</label>
-              <input type="text" id="m2MatadaObs" placeholder="Línea A / B..." class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
-            </div>
-            <div class="col-span-12">
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">
-                + Agregar Matada #${matadasDia.length + 1} al Acumulado (${day})
-              </button>
-            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow">
+              + Agregar Matada #${matadasDia.length + 1} al Acumulado (${day})
+            </button>
           </form>
 
           <div class="overflow-x-auto max-h-80">
             <table class="w-full text-xs text-left">
-              <thead class="bg-slate-900 text-slate-200 uppercase text-[10px]">
+              <thead class="bg-slate-900 text-white uppercase text-[10px]">
                 <tr>
-                  <th class="px-3 py-2.5">Matada</th>
-                  <th class="px-3 py-2.5">Hora</th>
-                  <th class="px-3 py-2.5 text-center">Cant. Pelada</th>
-                  <th class="px-3 py-2.5 text-center bg-emerald-950 text-emerald-300">Acumulado</th>
-                  <th class="px-3 py-2.5 text-center">Acción</th>
+                  <th class="px-3 py-2">Matada</th>
+                  <th class="px-3 py-2">Hora</th>
+                  <th class="px-3 py-2 text-center">Cant. Pelada</th>
+                  <th class="px-3 py-2 text-center">Acumulado</th>
+                  <th class="px-3 py-2 text-center">Acción</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200">
+                ${matadasDia.length === 0 ? `<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">Aún no hay matadas registradas.</td></tr>` : ''}
                 ${matadasDia.map((m, idx) => {
                   runningAcum += m.cantidad;
                   return `
                     <tr class="hover:bg-slate-50">
-                      <td class="px-3 py-2 font-extrabold text-slate-900">
+                      <td class="px-3 py-1.5 font-extrabold text-slate-900 whitespace-nowrap">
                         Matada #${idx + 1}
                         <span class="block text-[10px] font-normal text-slate-500">${m.registradoPor || 'Planta / Faenado'}</span>
                       </td>
-                      <td class="px-3 py-2 font-mono text-slate-600">${m.hora}</td>
-                      <td class="px-3 py-2 text-center">
+                      <td class="px-3 py-1.5 font-mono text-slate-600">${m.hora}</td>
+                      <td class="px-3 py-1.5 text-center">
                         ${puedeEditarMatadas
                           ? `<input type="number" min="1" value="${m.cantidad}" onchange="updateMatadaCant('${m.id}', this.value)" class="w-16 text-center font-bold border border-slate-300 rounded px-1 py-0.5" />`
                           : `<span class="inline-flex items-center gap-1 font-bold text-slate-700">${m.cantidad} <i data-lucide="lock" class="w-3 h-3 text-amber-600"></i></span>`}
                       </td>
-                      <td class="px-3 py-2 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${runningAcum} und</td>
-                      <td class="px-3 py-2 text-center">
+                      <td class="px-3 py-1.5 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${runningAcum} und</td>
+                      <td class="px-3 py-1.5 text-center">
                         ${puedeEditarMatadas
                           ? `<button onclick="deleteMatada('${m.id}')" class="text-red-600 hover:underline font-bold text-[11px]">Quitar</button>`
                           : `<span class="text-[10px] font-bold text-slate-400">Solo Admin</span>`}
@@ -2272,27 +2282,29 @@ function renderModule3() {
   const sumaX1 = appState.ui.m3PesosX1Grid.slice(0, cantX1).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   const sumaTotal = sumaX2 + sumaX1;
   const totalPavosForm = cantX2 * 2 + cantX1 * 1;
+  const viajesDia = appState.cargasViajes.filter(v => v.fecha === appState.activeDay);
 
   return `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <!-- FORMULARIO DE SALIDA POR CARRO Y VIAJE -->
       <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-        <div class="bg-slate-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 class="text-lg font-bree flex items-center gap-2">
-              <i data-lucide="scale" class="w-5 h-5 text-emerald-400"></i>
+        <div class="bg-slate-900 text-white px-5 py-3.5 flex justify-between items-center gap-3">
+          <div class="min-w-0">
+            <h2 class="text-base font-bree flex items-center gap-2">
+              <i data-lucide="scale" class="w-4 h-4 text-emerald-400 shrink-0"></i>
               Salida de Faenado por Carro y Viaje (${appState.activeDay})
             </h2>
             <p class="text-xs text-slate-300">Registra los pesos individuales por bolsa (x2 y x1) y emite constancia PDF para el chofer</p>
           </div>
-          <div class="text-right">
+          <div class="text-right shrink-0">
             <span class="text-[10px] uppercase text-slate-400 block">Guía de Carga</span>
             <span class="font-mono text-sm font-extrabold text-emerald-400">${correlativo}</span>
           </div>
         </div>
 
-        <form onsubmit="handleSaveViajeCarro(event)" class="p-5 space-y-5">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+        <form onsubmit="handleSaveViajeCarro(event)" class="p-4 space-y-3">
+          <!-- FILA 1: DATOS DEL VIAJE -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Carro / Canal *</label>
               <select id="m3Canal" onchange="handleM3CanalChange(this.value)" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-extrabold">
@@ -2300,14 +2312,14 @@ function renderModule3() {
               </select>
             </div>
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Viaje (correlativo)</label>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Viaje *</label>
               <div class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-slate-100 text-xs font-extrabold text-center text-slate-700 flex items-center justify-center gap-1.5" title="Correlativo automático por carro, no editable">
                 <i data-lucide="lock" class="w-3 h-3 text-slate-500"></i>
                 <span>Viaje #${nextViajeNum}</span>
               </div>
             </div>
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora Salida <span class="text-emerald-700 normal-case">(automática)</span></label>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora Salida</label>
               <div class="flex gap-1.5">
                 <input type="time" id="m3HoraSalida" value="${horaSalida}" onchange="appState.ui.m3HoraSalida = this.value" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
                 <button type="button" onclick="detectarHoraSalida()" title="Detectar hora actual" class="px-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700">
@@ -2315,56 +2327,51 @@ function renderModule3() {
                 </button>
               </div>
             </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             <div>
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer *</label>
-              <select id="m3Chofer" required onchange="appState.ui.m3Chofer = this.value" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer Asignado *</label>
+              <select id="m3Chofer" required onchange="appState.ui.m3Chofer = this.value" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
                 <option value="" ${choferSel === '' ? 'selected' : ''}>-- Seleccionar Chofer --</option>
                 ${getChoferesActivos().map(c => `<option value="${c}" ${choferSel === c ? 'selected' : ''}>${c}</option>`).join('')}
               </select>
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Colaborador del Chofer</label>
-              <select id="m3Colaborador" onchange="appState.ui.m3Colaborador = this.value" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+              <select id="m3Colaborador" onchange="appState.ui.m3Colaborador = this.value" title="Colaborador del chofer" class="mt-1 w-full px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-600">
                 <option value="" ${colaboradorSel === '' ? 'selected' : ''}>-- Sin colaborador --</option>
                 ${getColaboradoresActivos().map(c => `<option value="${c}" ${colaboradorSel === c ? 'selected' : ''}>${c}</option>`).join('')}
               </select>
             </div>
           </div>
 
+          <!-- FILA 2: CONTADORES Y ACCIONES -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-center">
-            <div class="bg-blue-50 p-3 rounded-xl border border-blue-200">
+            <div class="bg-blue-50 p-2.5 rounded-xl border border-blue-200">
               <label class="block text-[10px] font-bold text-blue-900 uppercase mb-1">Cant. Bolsas X2</label>
-              <input type="number" min="0" max="80" value="${cantX2}" onchange="updateM3BolsaCount('X2', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white text-sm font-extrabold text-center text-blue-950" />
+              <input type="number" min="0" max="80" value="${cantX2}" onchange="updateM3BolsaCount('X2', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white text-base font-extrabold text-center text-blue-950" />
             </div>
-            <div class="bg-amber-50 p-3 rounded-xl border border-amber-200">
+            <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-200">
               <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">Cant. Bolsas X1</label>
-              <input type="number" min="0" max="40" value="${cantX1}" onchange="updateM3BolsaCount('X1', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-sm font-extrabold text-center text-amber-950" />
+              <input type="number" min="0" max="40" value="${cantX1}" onchange="updateM3BolsaCount('X1', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-base font-extrabold text-center text-amber-950" />
             </div>
-            <div class="bg-slate-100 p-3 rounded-xl border border-slate-200 text-center">
+            <div class="bg-slate-100 p-2.5 rounded-xl border border-slate-200 text-center">
               <span class="text-[10px] font-bold text-slate-500 uppercase block">Total Pavos Viaje</span>
-              <span class="text-lg font-extrabold text-slate-900">${totalPavosForm} und</span>
+              <span class="text-base font-extrabold text-slate-900">${totalPavosForm} und</span>
             </div>
             <div class="flex flex-col gap-1.5">
-              <button type="button" onclick="autoFillM3PesosDemo()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold transition">
+              <button type="button" onclick="autoFillM3PesosDemo()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold transition">
                 ⚡ Autocompletar Pesos
               </button>
-              <button type="button" onclick="clearM3Pesos()" class="px-3 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-semibold transition">
+              <button type="button" onclick="clearM3Pesos()" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-semibold transition">
                 Limpiar Casillas
               </button>
             </div>
           </div>
 
-          <!-- Cuadrícula Bolsas X2 -->
+          <!-- CUADRÍCULA BOLSAS X2 -->
           ${cantX2 > 0 ? `
-            <div class="border border-blue-200 rounded-2xl overflow-hidden">
-              <div class="bg-blue-900 text-white px-4 py-2 flex items-center justify-between text-xs">
+            <div class="border border-blue-200 rounded-xl overflow-hidden">
+              <div class="bg-blue-700 text-white px-4 py-2 flex items-center justify-between text-xs">
                 <span class="font-bold">BOLSAS X2 PAVOS (${cantX2} bolsas = ${cantX2 * 2} pavos)</span>
-                <span class="font-mono font-extrabold text-emerald-300">Subtotal X2: <span id="m3SubX2">${sumaX2.toFixed(2)}</span> kg</span>
+                <span class="font-mono font-extrabold text-blue-100">Subtotal X2: <span id="m3SubX2">${sumaX2.toFixed(2)}</span> kg</span>
               </div>
-              <div class="p-3 bg-blue-50/30 grid grid-cols-5 sm:grid-cols-10 gap-1.5 max-h-60 overflow-y-auto">
+              <div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-10 gap-1.5 p-3 bg-blue-50/30">
                 ${Array.from({ length: cantX2 }).map((_, idx) => `
                   <div class="bg-white border border-blue-200 rounded-lg p-1 text-center">
                     <span class="block text-[9px] font-bold text-blue-700">B${idx + 1}</span>
@@ -2375,14 +2382,14 @@ function renderModule3() {
             </div>
           ` : ''}
 
-          <!-- Cuadrícula Bolsas X1 -->
+          <!-- CUADRÍCULA BOLSAS X1 -->
           ${cantX1 > 0 ? `
-            <div class="border border-amber-200 rounded-2xl overflow-hidden">
+            <div class="border border-amber-200 rounded-xl overflow-hidden">
               <div class="bg-amber-700 text-white px-4 py-2 flex items-center justify-between text-xs">
                 <span class="font-bold">BOLSAS X1 PAVO (${cantX1} bolsas = ${cantX1} pavos)</span>
                 <span class="font-mono font-extrabold text-amber-100">Subtotal X1: <span id="m3SubX1">${sumaX1.toFixed(2)}</span> kg</span>
               </div>
-              <div class="p-3 bg-amber-50/30 grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+              <div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-10 gap-1.5 p-3 bg-amber-50/30">
                 ${Array.from({ length: cantX1 }).map((_, idx) => `
                   <div class="bg-white border border-amber-200 rounded-lg p-1 text-center">
                     <span class="block text-[9px] font-bold text-amber-800">U${idx + 1}</span>
@@ -2393,8 +2400,8 @@ function renderModule3() {
             </div>
           ` : ''}
 
-          <!-- Resumen y Botón Guardar + Emitir PDF -->
-          <div class="bg-slate-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <!-- PIE: PESO BRUTO TOTAL + GUARDAR -->
+          <div class="bg-slate-900 text-white rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="text-[10px] uppercase text-slate-400 font-bold">Peso Bruto Total de Salida</div>
               <div class="text-2xl font-mono font-extrabold text-emerald-400"><span id="m3GrandKg">${sumaTotal.toFixed(2)}</span> kg</div>
@@ -2408,39 +2415,40 @@ function renderModule3() {
         </form>
       </div>
 
-      <!-- HISTORIAL DE VIAJES SALIDOS DE PLANTA -->
-      <div class="lg:col-span-4 space-y-4">
+      <!-- CONSTANCIAS EMITIDAS -->
+      <div class="lg:col-span-4">
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+          <div class="bg-slate-900 text-white px-4 py-3 flex justify-between items-center gap-2">
             <h3 class="text-sm font-bree">Constancias Emitidas (${appState.activeDay})</h3>
-            <span class="text-[11px] text-emerald-400 font-mono">${appState.cargasViajes.filter(v => v.fecha === appState.activeDay).length} viajes</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold shrink-0">${viajesDia.length} viajes</span>
           </div>
           <div class="divide-y divide-slate-200 max-h-[620px] overflow-y-auto">
-            ${appState.cargasViajes.filter(v => v.fecha === appState.activeDay).map(v => {
+            ${viajesDia.length === 0 ? `<div class="p-6 text-center text-xs text-slate-500">Aún no se emitieron constancias para este día.</div>` : ''}
+            ${viajesDia.map(v => {
               const m = getViajeMetrics(v);
               return `
-                <div class="p-4 space-y-2 hover:bg-slate-50">
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-2">
+                <div class="p-3.5 space-y-2 hover:bg-slate-50">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5">
                       ${getCanalBadge(v.canal)}
-                      <span class="font-mono text-xs font-extrabold text-slate-900">${v.correlativo} (Viaje #${v.viajeNum})</span>
+                      <span class="font-mono text-[11px] font-extrabold text-slate-900">${v.correlativo} (Viaje #${v.viajeNum})</span>
                     </div>
-                    <span class="text-[11px] font-mono text-slate-500">${v.horaSalida}</span>
+                    <span class="text-[11px] font-mono text-slate-500 shrink-0">${v.horaSalida}</span>
                   </div>
-                  <div class="text-xs text-slate-700 font-semibold">${v.chofer} <span class="text-slate-400">(${v.placa})</span></div>
-                  ${v.colaborador ? `<div class="text-[11px] text-slate-500 font-semibold">Colaborador: ${v.colaborador}</div>` : ''}
-                  <div class="bg-slate-100 rounded-xl p-2.5 grid grid-cols-3 text-center text-xs">
+                  <div class="text-xs text-slate-700 font-semibold leading-tight">${v.chofer} <span class="text-slate-400">(${v.placa})</span></div>
+                  ${v.colaborador ? `<div class="text-[10px] text-slate-500 font-semibold">Colaborador: ${v.colaborador}</div>` : ''}
+                  <div class="bg-slate-100 rounded-xl p-2 grid grid-cols-3 text-center text-xs">
                     <div>
-                      <span class="text-[10px] text-slate-500 block">Bolsas</span>
-                      <strong class="text-slate-900">${m.cantX2}x2 + ${m.cantX1}x1</strong>
+                      <span class="text-[9px] text-slate-500 block uppercase">Bolsas</span>
+                      <strong class="text-slate-900 text-[11px]">${m.cantX2}×2 + ${m.cantX1}×1</strong>
                     </div>
                     <div>
-                      <span class="text-[10px] text-slate-500 block">Pavos</span>
-                      <strong class="text-emerald-700">${m.totalPavos} und</strong>
+                      <span class="text-[9px] text-slate-500 block uppercase">Pavos</span>
+                      <strong class="text-emerald-700 text-[11px]">${m.totalPavos} und</strong>
                     </div>
                     <div>
-                      <span class="text-[10px] text-slate-500 block">Peso Total</span>
-                      <strong class="font-mono text-blue-900">${m.pesoBruto.toFixed(2)} kg</strong>
+                      <span class="text-[9px] text-slate-500 block uppercase">Peso Total</span>
+                      <strong class="font-mono text-blue-900 text-[11px]">${m.pesoBruto.toFixed(2)} kg</strong>
                     </div>
                   </div>
                   <button onclick="openConstanciaViajePDF('${v.id}')" class="w-full py-2 rounded-xl bg-blue-900 hover:bg-blue-950 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
