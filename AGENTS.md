@@ -25,17 +25,23 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   with N° viaje, 10×4 CANTD/PESO grid (bags 11-20 in the right half), TOTAL DE
   JABAS / TOTAL DE PAVOS boxes and the Salmos quote. Printed via A5 window.
 - Access: login screen blocks the app until a session exists (`appState.sesion`).
-  Colaboradores sign in with DNI (8 digits) + PIN (4-6). Developer profile uses
-  `DEV_CREDENTIALS` (ID 00000000 / PIN 202626) and gets the log viewer.
+  Colaboradores sign in with DNI (8 digits) + PIN (4-8). The developer account lives in
+  `appState.desarrollador` (id `47720216`, initial pin `17091991`, `debeCambiarPin: true`)
+  and is accepted from both login tabs (`credencialesDev`); on first login `abrirPinInicialDev()`
+  forces a new password, which is saved in the cloud snapshot. The password can be changed
+  later from M7 (`abrirCambioPinDev`). `DEV_USER` is the in-memory profile with full access.
   Only ADMIN can switch the active user (`roleSelector`); choferes are locked to
   their carro and M4 only.
-- Demo seed credentials live in `appState.usuarios` (dni/pin/telefono).
+- The app ships with no business data: `pedidos, faenadoLotes, matadasLog, cargasViajes,
+  despachos, abonos, usuarios` start as `[]`. Real records are entered from the UI, and
+  M7 → "Empezar de cero" (`borrarMovimientos`) wipes movements while keeping catalogs.
+- `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
 ## Base de datos en la nube (Supabase)
 
 - Proyecto: `https://qjrsichilftorxpdjqrc.supabase.co` (clave `sb_publishable_...`, pública, protegida por RLS).
 - Tabla `app_estado`: un único registro `id = 'principal'` con la columna `data` (jsonb) que guarda
-  `pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, usuarios, abonos, cuentasConfig, activeDay`.
+  `pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, usuarios, abonos, cuentasConfig, activeDay, desarrollador`.
 - Tabla `bitacora`: cada `registrarLog()` inserta una fila (tipo, mensaje, usuario).
 - La app carga al iniciar y guarda con debounce de 1,2 s cuando cambia el snapshot (`nubeAutoGuardar` en `renderApp`).
 - Esquema y permisos: `supabase/schema.sql` (crear tablas + políticas RLS + `GRANT` a `anon`).

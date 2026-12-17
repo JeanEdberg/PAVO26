@@ -172,7 +172,7 @@
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">PIN de Acceso</label>
               <div class="relative">
                 <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
-                <input id="loginPin" type="password" inputmode="numeric" maxlength="6" placeholder="4 a 6 dígitos" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full pl-9 pr-11 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+                <input id="loginPin" type="password" inputmode="numeric" maxlength="8" placeholder="4 a 8 dígitos" oninput="this.value=this.value.replace(/\D/g,'').slice(0,8)" class="w-full pl-9 pr-11 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
                 <button type="button" onclick="togglePinField('loginPin', this)" class="absolute right-2 top-2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Mostrar / ocultar PIN">
                   <i data-lucide="eye" class="w-4 h-4"></i>
                 </button>
@@ -182,7 +182,7 @@
               <i data-lucide="log-in" class="w-4 h-4"></i>
               <span>Ingresar al sistema</span>
             </button>
-            <p class="text-[10px] text-slate-500 leading-relaxed">Demo: Admin <span class="font-mono font-bold">40123456</span> / PIN <span class="font-mono font-bold">180326</span> &bull; Chofer BLANCO <span class="font-mono font-bold">40123451</span> / <span class="font-mono font-bold">552817</span> &bull; Vendedor <span class="font-mono font-bold">41234567</span> / <span class="font-mono font-bold">240518</span></p>
+            <p class="text-[10px] text-slate-500 leading-relaxed">Usa el DNI y el PIN que te entregó Administración. Si no tienes acceso, solicita tus credenciales.</p>
           </form>
 
           <!-- Formulario desarrollador -->
@@ -212,7 +212,7 @@
               <i data-lucide="terminal" class="w-4 h-4"></i>
               <span>Acceso Desarrollador</span>
             </button>
-            <p class="text-[10px] text-slate-500">Demo soporte: ID <span class="font-mono font-bold">00000000</span> / PIN <span class="font-mono font-bold">202626</span></p>
+            <p class="text-[10px] text-slate-500">Acceso restringido al responsable del sistema. En el primer ingreso se solicita crear una contraseña personal.</p>
           </form>
 
           <div class="mt-5 pt-4 border-t border-slate-200 text-[10px] text-slate-400 text-center">
@@ -327,7 +327,7 @@
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
   <!-- MODAL UNIVERSAL -->
-  <div id="universalModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-6">
+  <div id="universalModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-[70] hidden items-center justify-center p-3 sm:p-6">
     <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
       <div class="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
         <h3 id="modalTitle" class="text-lg font-bree tracking-wide">Detalle</h3>
@@ -484,8 +484,8 @@ const ROLES_PERMISSIONS = {
 
 const DEV_USER = {
   id: 'DEV',
-  username: 'soporte',
-  nombre: 'Soporte Técnico (Desarrollador)',
+  username: 'dev',
+  nombre: 'Jean Edberg Guevara Escobar (Desarrollador)',
   rol: 'ADMIN',
   estado: 'ACTIVO',
   modulos: [1, 2, 3, 4, 5, 6, 7],
@@ -496,7 +496,7 @@ const DEV_USER = {
 
 function getActiveUser() {
   if (appState.sesion && appState.sesion.tipo === 'DESARROLLADOR') return DEV_USER;
-  return appState.usuarios.find(u => u.id === appState.currentUser) || appState.usuarios[0];
+  return appState.usuarios.find(u => u.id === appState.currentUser) || appState.usuarios[0] || DEV_USER;
 }
 
 function getPerms() {
@@ -557,281 +557,43 @@ let appState = {
   // BITÁCORA DE ACTIVIDAD (visible para el perfil Desarrollador)
   logs: [],
 
+  // CUENTA DEL DESARROLLADOR (contraseña editable; se sincroniza en la nube)
+  desarrollador: {
+    id: '47720216',
+    pin: '17091991',
+    nombre: 'Jean Edberg Guevara Escobar',
+    debeCambiarPin: true,
+    pinActualizado: ''
+  },
+
   // MÓDULO 1: PEDIDOS Y PROYECCIÓN DESDE EL 20/12 AL 24/12 (PAVO VIVO Y PAVO FAENADO)
-  pedidos: [
-    { id: 'PED-001', codigo: '018', cliente: 'LUCERO DAMARIS ZEGARRA APAZA', tipoProducto: 'FAENADO', totalPedido: 65, d20: 5, d21: 7, d22: 10, d23: 15, d24: 28, vendedor: 'Jean (Gerencia)', fechaReg: '19/12/2025' },
-    { id: 'PED-002', codigo: '104', cliente: 'EDWIN NINA - TRIUNFO', tipoProducto: 'FAENADO', totalPedido: 98, d20: 8, d21: 11, d22: 20, d23: 25, d24: 34, vendedor: 'Jean (Gerencia)', fechaReg: '19/12/2025' },
-    { id: 'PED-003', codigo: '072', cliente: 'SRA. MONICA', tipoProducto: 'VIVO', totalPedido: 42, d20: 4, d21: 5, d22: 5, d23: 10, d24: 18, vendedor: 'Vendedor 01', fechaReg: '20/12/2025' },
-    { id: 'PED-004', codigo: '015', cliente: 'TANIA FLORES ANDRADE', tipoProducto: 'FAENADO', totalPedido: 56, d20: 6, d21: 8, d22: 8, d23: 12, d24: 22, vendedor: 'Vendedor 01', fechaReg: '20/12/2025' },
-    { id: 'PED-005', codigo: '233', cliente: 'EDUARDO APAZA', tipoProducto: 'VIVO', totalPedido: 40, d20: 4, d21: 4, d22: 6, d23: 10, d24: 16, vendedor: 'Vendedor 02', fechaReg: '20/12/2025' },
-    { id: 'PED-006', codigo: '057', cliente: 'SR. FERNANDO RAMOS', tipoProducto: 'FAENADO', totalPedido: 60, d20: 0, d21: 0, d22: 0, d23: 0, d24: 0, vendedor: 'Vendedor 01', fechaReg: '21/12/2025' },
-    { id: 'PED-007', codigo: '024', cliente: 'YOVANNA RUFINO GERONIMO', tipoProducto: 'FAENADO', totalPedido: 32, d20: 2, d21: 4, d22: 4, d23: 8, d24: 14, vendedor: 'Vendedor 01', fechaReg: '21/12/2025' },
-    { id: 'PED-008', codigo: '222', cliente: 'JHON CASAS', tipoProducto: 'VIVO', totalPedido: 55, d20: 5, d21: 6, d22: 10, d23: 14, d24: 20, vendedor: 'Jean (Gerencia)', fechaReg: '21/12/2025' },
-    { id: 'PED-009', codigo: '021', cliente: 'AMALIA MARGOT CASANOVA ENRRIQUEZ', tipoProducto: 'FAENADO', totalPedido: 33, d20: 3, d21: 5, d22: 5, d23: 8, d24: 12, vendedor: 'Vendedor 02', fechaReg: '22/12/2025' },
-    { id: 'PED-010', codigo: '197', cliente: 'WALTER CENTENO VALDIVIA', tipoProducto: 'VIVO', totalPedido: 25, d20: 0, d21: 0, d22: 0, d23: 0, d24: 0, vendedor: 'Vendedor 01', fechaReg: '23/12/2025' }
-  ],
+  pedidos: [],
 
   // MÓDULO 2: INGRESO POR GUÍAS (CON MÚLTIPLES LÍNEAS DE JABAS X UND PAVO) Y ANTE-MORTEM (20/12 AL 24/12)
-  faenadoLotes: [
-    {
-      id: 'LOT-20-1', fecha: '20/12/2025', turno: 'NOCHE_ANTERIOR', hora: '23:30', guiaRemision: 'GR-001-004780', guiaPluma: 'GP-9001',
-      detalleJabas: [{ jabas: 15, porJaba: 3, subtotal: 45, pesoKg: 0 }],
-      cantJabas: 15, pavosPorJaba: 3, cantidadGuia: 45, mermaAnteMortem: 0, fotoEvidencia: true, observacion: 'Inicio campaña 20/12.'
-    },
-    {
-      id: 'LOT-21-1', fecha: '21/12/2025', turno: 'NOCHE_ANTERIOR', hora: '23:10', guiaRemision: 'GR-001-004792', guiaPluma: 'GP-9012',
-      detalleJabas: [{ jabas: 12, porJaba: 5, subtotal: 60, pesoKg: 0 }],
-      cantJabas: 12, pavosPorJaba: 5, cantidadGuia: 60, mermaAnteMortem: 1, fotoEvidencia: true, observacion: 'Jabas grandes de 5 aves.'
-    },
-    {
-      id: 'LOT-22-1', fecha: '22/12/2025', turno: 'NOCHE_ANTERIOR', hora: '22:50', guiaRemision: 'GR-001-004804', guiaPluma: 'GP-9023',
-      detalleJabas: [{ jabas: 25, porJaba: 3, subtotal: 75, pesoKg: 0 }],
-      cantJabas: 25, pavosPorJaba: 3, cantidadGuia: 75, mermaAnteMortem: 1, fotoEvidencia: true, observacion: 'Lote normalizado 3 aves x jaba.'
-    },
-    {
-      id: 'LOT-23-1', fecha: '23/12/2025', turno: 'NOCHE_ANTERIOR', hora: '22:40', guiaRemision: 'GR-001-004812', guiaPluma: 'GP-9031',
-      detalleJabas: [{ jabas: 22, porJaba: 5, subtotal: 110, pesoKg: 0 }],
-      cantJabas: 22, pavosPorJaba: 5, cantidadGuia: 110, mermaAnteMortem: 2, fotoEvidencia: true, observacion: 'Pre-central 23/12.'
-    },
-    {
-      id: 'LOT-24-1', fecha: '24/12/2025', turno: 'NOCHE_ANTERIOR', hora: '23:15', guiaRemision: 'GR-001-004821', guiaPluma: 'GP-9041',
-      detalleJabas: [
-        { jabas: 20, porJaba: 3, subtotal: 60, pesoKg: 485.5 },
-        { jabas: 12, porJaba: 5, subtotal: 60, pesoKg: 432.0 }
-      ],
-      cantJabas: 32, pavosPorJaba: 3, cantidadGuia: 120, mermaAnteMortem: 2, fotoEvidencia: true, observacion: 'Guía pluma con 2 pesadas distintas.'
-    },
-    {
-      id: 'LOT-24-2', fecha: '24/12/2025', turno: 'DURANTE_DIA', hora: '05:40', guiaRemision: 'GR-001-004825', guiaPluma: 'GP-9045',
-      detalleJabas: [
-        { jabas: 10, porJaba: 5, subtotal: 50, pesoKg: 365.0 },
-        { jabas: 7, porJaba: 5, subtotal: 35, pesoKg: 254.5 }
-      ],
-      cantJabas: 17, pavosPorJaba: 5, cantidadGuia: 85, mermaAnteMortem: 1, fotoEvidencia: true, observacion: 'Ingreso durante matada.'
-    }
-  ],
+  faenadoLotes: [],
 
   // MÓDULO 2: REGISTRO ACUMULATIVO DE MATADAS
-  matadasLog: [
-    { id: 'MAT-20-1', fecha: '20/12/2025', hora: '05:00', cantidad: 45, obs: 'Matada única día 20/12' },
-    { id: 'MAT-21-1', fecha: '21/12/2025', hora: '04:45', cantidad: 30, obs: 'Tanda 1 día 21/12' },
-    { id: 'MAT-21-2', fecha: '21/12/2025', hora: '05:40', cantidad: 29, obs: 'Tanda 2 día 21/12' },
-    { id: 'MAT-22-1', fecha: '22/12/2025', hora: '04:30', cantidad: 38, obs: 'Tanda 1 día 22/12' },
-    { id: 'MAT-22-2', fecha: '22/12/2025', hora: '05:30', cantidad: 36, obs: 'Tanda 2 día 22/12' },
-    { id: 'MAT-23-1', fecha: '23/12/2025', hora: '04:15', cantidad: 36, obs: 'Tanda 1 día 23/12' },
-    { id: 'MAT-23-2', fecha: '23/12/2025', hora: '05:10', cantidad: 36, obs: 'Tanda 2 día 23/12' },
-    { id: 'MAT-23-3', fecha: '23/12/2025', hora: '06:05', cantidad: 36, obs: 'Tanda 3 día 23/12' },
-    { id: 'MAT-24-1', fecha: '24/12/2025', hora: '04:30', cantidad: 35, obs: 'Primera tanda madrugada' },
-    { id: 'MAT-24-2', fecha: '24/12/2025', hora: '05:15', cantidad: 38, obs: '' },
-    { id: 'MAT-24-3', fecha: '24/12/2025', hora: '06:05', cantidad: 34, obs: '' },
-    { id: 'MAT-24-4', fecha: '24/12/2025', hora: '06:50', cantidad: 32, obs: '' },
-    { id: 'MAT-24-5', fecha: '24/12/2025', hora: '07:40', cantidad: 33, obs: '' },
-    { id: 'MAT-24-6', fecha: '24/12/2025', hora: '08:25', cantidad: 30, obs: 'Acumulado parcial mañana' }
-  ],
+  matadasLog: [],
 
   // MÓDULO 3: SALIDAS DE FAENADO POR CARRO Y VIAJE
-  cargasViajes: [
-    {
-      id: 'VJ-23-BCO-1',
-      fecha: '23/12/2025',
-      canal: 'BLANCO',
-      viajeNum: 1,
-      correlativo: 'BCO-V01',
-      horaSalida: '06:30',
-      chofer: 'Marco Antonio Quispe',
-      colaborador: 'Juan Carlos Apaza',
-      placa: 'V4B-812',
-      pesosX2: [18.4, 18.9, 19.2, 18.1, 18.7, 19.0, 18.5],
-      pesosX1: [9.5],
-      observacion: 'Primer viaje día 23/12.'
-    },
-    {
-      id: 'VJ-24-BCO-1',
-      fecha: '24/12/2025',
-      canal: 'BLANCO',
-      viajeNum: 2,
-      correlativo: 'BCO-V02',
-      horaSalida: '06:15',
-      chofer: 'Marco Antonio Quispe',
-      colaborador: 'Samuel Quispe Chura',
-      placa: 'V4B-812',
-      pesosX2: Array.from({ length: 28 }, (_, i) => +(18.1 + (i % 12) * 0.1).toFixed(1)),
-      pesosX1: [9.4, 9.6, 9.2, 9.5, 9.3, 9.7],
-      observacion: '1er viaje salida central 24/12.'
-    },
-    {
-      id: 'VJ-24-PLM-1',
-      fecha: '24/12/2025',
-      canal: 'PLOMO',
-      viajeNum: 1,
-      correlativo: 'PLM-V01',
-      horaSalida: '06:45',
-      chofer: 'Carlos Mamani',
-      colaborador: 'Brayan Condori Flores',
-      placa: 'Z2P-409',
-      pesosX2: Array.from({ length: 17 }, (_, i) => +(18.2 + (i % 10) * 0.1).toFixed(1)),
-      pesosX1: [9.3, 9.5, 9.1, 9.4, 9.6, 9.2, 9.5, 9.4],
-      observacion: '1er viaje carro Plomo.'
-    },
-    {
-      id: 'VJ-24-AZL-1',
-      fecha: '24/12/2025',
-      canal: 'AZUL',
-      viajeNum: 1,
-      correlativo: 'AZL-V01',
-      horaSalida: '07:10',
-      chofer: 'Luis Alberto Condori',
-      colaborador: 'Ronal Mamani Ccahuana',
-      placa: 'A9Z-771',
-      pesosX2: Array.from({ length: 10 }, (_, i) => +(18.4 + (i % 8) * 0.1).toFixed(1)),
-      pesosX1: [9.5, 9.2, 9.7, 9.4, 9.3, 9.6, 9.2, 9.5],
-      observacion: '1er viaje carro Azul.'
-    },
-    {
-      id: 'VJ-24-CML-1',
-      fecha: '24/12/2025',
-      canal: 'CAMAL',
-      viajeNum: 1,
-      correlativo: 'CML-V01',
-      horaSalida: '06:50',
-      chofer: 'Percy Ccama Huanca',
-      colaborador: 'Edwin Flores Quispe',
-      placa: 'PLANTA-01',
-      pesosX2: Array.from({ length: 22 }, (_, i) => +(18.3 + (i % 9) * 0.1).toFixed(1)),
-      pesosX1: [9.4, 9.7, 9.2, 9.5, 9.8, 9.1, 9.6, 9.3, 9.5, 9.2],
-      observacion: 'Despacho directo en planta de faenamiento.'
-    }
-  ],
+  cargasViajes: [],
 
   // MÓDULO 4, 5 Y 6: DESPACHOS REALES DEL 20/12 AL 24/12
-  despachos: [
-    // --- DÍA 20/12/2025 ---
-    {
-      id: 'DSP-20-01', fecha: '20/12/2025', canal: 'BLANCO', guiaInterna: '000081', codigoCliente: '018', cliente: 'LUCERO DAMARIS ZEGARRA APAZA',
-      bolsasX2: 2, bolsasX1: 1, pesos: [18.4, 18.8, 9.5], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '08:20', fotoGuiaChofer: true, gps: '-18.0089, -70.2412', observacionChofer: 'Entrega día 20/12 conforme.'
-    },
-    {
-      id: 'DSP-20-02', fecha: '20/12/2025', canal: 'CAMAL', guiaInterna: '000140', codigoCliente: '104', cliente: 'EDWIN NINA - TRIUNFO',
-      bolsasX2: 4, bolsasX1: 0, pesos: [18.6, 19.1, 18.3, 18.9], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '08:50', fotoGuiaChofer: true, gps: '-18.0146, -70.2536', observacionChofer: 'Entrega día 20/12 conforme.'
-    },
-    {
-      id: 'DSP-20-03', fecha: '20/12/2025', canal: 'PLOMO', guiaInterna: '000035', codigoCliente: '015', cliente: 'TANIA FLORES ANDRADE',
-      bolsasX2: 3, bolsasX1: 0, pesos: [18.5, 18.9, 18.2], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '09:15', fotoGuiaChofer: true, gps: '-18.0121, -70.2498', observacionChofer: 'Entrega día 20/12 conforme.'
-    },
-    // --- DÍA 21/12/2025 ---
-    {
-      id: 'DSP-21-01', fecha: '21/12/2025', canal: 'BLANCO', guiaInterna: '000086', codigoCliente: '018', cliente: 'LUCERO DAMARIS ZEGARRA APAZA',
-      bolsasX2: 3, bolsasX1: 1, pesos: [18.5, 19.0, 18.3, 9.4], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '08:35', fotoGuiaChofer: true, gps: '-18.0089, -70.2412', observacionChofer: 'Entrega día 21/12 conforme.'
-    },
-    {
-      id: 'DSP-21-02', fecha: '21/12/2025', canal: 'CAMAL', guiaInterna: '000145', codigoCliente: '104', cliente: 'EDWIN NINA - TRIUNFO',
-      bolsasX2: 5, bolsasX1: 1, pesos: [18.7, 19.2, 18.4, 18.8, 19.0, 9.6], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '09:00', fotoGuiaChofer: true, gps: '-18.0146, -70.2536', observacionChofer: 'Entrega día 21/12 conforme.'
-    },
-    // --- DÍA 22/12/2025 ---
-    {
-      id: 'DSP-22-01', fecha: '22/12/2025', canal: 'BLANCO', guiaInterna: '000091', codigoCliente: '018', cliente: 'LUCERO DAMARIS ZEGARRA APAZA',
-      bolsasX2: 5, bolsasX1: 0, pesos: [18.6, 19.1, 18.4, 18.9, 18.7], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '08:40', fotoGuiaChofer: true, gps: '-18.0089, -70.2412', observacionChofer: 'Entrega día 22/12 conforme.'
-    },
-    {
-      id: 'DSP-22-02', fecha: '22/12/2025', canal: 'CAMAL', guiaInterna: '000150', codigoCliente: '104', cliente: 'EDWIN NINA - TRIUNFO',
-      bolsasX2: 10, bolsasX1: 0, pesos: [18.5, 19.0, 18.3, 18.8, 19.2, 18.4, 18.7, 19.1, 18.2, 18.9], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '09:10', fotoGuiaChofer: true, gps: '-18.0146, -70.2536', observacionChofer: 'Entrega día 22/12 conforme.'
-    },
-    // --- DÍA 23/12/2025 ---
-    {
-      id: 'DSP-23-01', fecha: '23/12/2025', canal: 'BLANCO', guiaInterna: '000096', codigoCliente: '018', cliente: 'LUCERO DAMARIS ZEGARRA APAZA',
-      bolsasX2: 7, bolsasX1: 1, pesos: [18.4, 18.9, 19.2, 18.1, 18.7, 19.0, 18.5, 9.5], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '08:55', fotoGuiaChofer: true, gps: '-18.0089, -70.2412', observacionChofer: 'Entrega día 23/12 conforme.'
-    },
-    {
-      id: 'DSP-23-02', fecha: '23/12/2025', canal: 'CAMAL', guiaInterna: '000154', codigoCliente: '104', cliente: 'EDWIN NINA - TRIUNFO',
-      bolsasX2: 12, bolsasX1: 1, pesos: [18.6, 19.0, 18.2, 18.8, 19.3, 18.5, 18.7, 19.1, 18.4, 18.9, 18.3, 19.0, 9.4], estadoEntrega: 'ENTREGADO_OK', horaEntrega: '09:20', fotoGuiaChofer: true, gps: '-18.0146, -70.2536', observacionChofer: 'Entrega día 23/12 conforme.'
-    },
-    // --- DÍA CENTRAL 24/12/2025 ---
-    {
-      id: 'DSP-01', fecha: '24/12/2025', canal: 'CAMAL', guiaInterna: '000158', codigoCliente: '104', cliente: 'EDWIN NINA - TRIUNFO',
-      bolsasX2: 14, bolsasX1: 6, pesos: [18.4, 19.1, 17.8, 18.9, 19.5, 18.2, 17.9, 18.6, 19.0, 18.3, 18.7, 19.2, 17.6, 18.5, 9.4, 9.8, 9.1, 9.6, 9.3, 9.5],
-      estadoEntrega: 'ENTREGADO_OK', horaEntrega: '07:45', fotoGuiaChofer: true, gps: '-18.0146, -70.2536 (Camal Planta)', observacionChofer: 'Entregado conforme en puerta de planta.'
-    },
-    {
-      id: 'DSP-02', fecha: '24/12/2025', canal: 'CAMAL', guiaInterna: '000159', codigoCliente: '222', cliente: 'JHON CASAS',
-      bolsasX2: 8, bolsasX1: 4, pesos: [18.1, 18.6, 19.0, 17.9, 18.4, 18.8, 19.2, 18.0, 9.5, 9.2, 9.7, 9.1],
-      estadoEntrega: 'ENTREGADO_OK', horaEntrega: '08:10', fotoGuiaChofer: true, gps: '-18.0146, -70.2536 (Camal Planta)', observacionChofer: 'Firmado por encargado.'
-    },
-    {
-      id: 'DSP-03', fecha: '24/12/2025', canal: 'BLANCO', guiaInterna: '000101', codigoCliente: '018', cliente: 'LUCERO DAMARIS ZEGARRA APAZA',
-      bolsasX2: 12, bolsasX1: 4, pesos: [18.5, 19.2, 18.0, 18.7, 19.4, 18.3, 18.9, 19.1, 17.8, 18.6, 19.0, 18.4, 9.6, 9.3, 9.8, 9.2],
-      estadoEntrega: 'ENTREGADO_OK', horaEntrega: '09:15', fotoGuiaChofer: true, gps: '-18.0089, -70.2412 (Feria Puesto 42)', observacionChofer: 'Cliente verificó pesos de bolsas x2 y x1.'
-    },
-    {
-      id: 'DSP-04', fecha: '24/12/2025', canal: 'BLANCO', guiaInterna: '000102', codigoCliente: '072', cliente: 'SRA. MONICA',
-      bolsasX2: 7, bolsasX1: 4, pesos: [18.2, 18.8, 19.1, 17.9, 18.5, 19.0, 18.4, 9.4, 9.7, 9.1, 9.5],
-      estadoEntrega: 'ENTREGADO_OK', horaEntrega: '09:50', fotoGuiaChofer: true, gps: '-17.9912, -70.2380 (Ciudad Nueva)', observacionChofer: 'Guía firmada y sellada.'
-    },
-    {
-      id: 'DSP-05', fecha: '24/12/2025', canal: 'BLANCO', guiaInterna: '000103', codigoCliente: '024', cliente: 'YOVANNA RUFINO GERONIMO',
-      bolsasX2: 5, bolsasX1: 4, pesos: [18.0, 18.7, 19.2, 18.3, 18.6, 9.3, 9.6, 9.2, 9.4],
-      estadoEntrega: 'PENDIENTE', horaEntrega: '', fotoGuiaChofer: false, gps: '', observacionChofer: ''
-    },
-    {
-      id: 'DSP-06', fecha: '24/12/2025', canal: 'BLANCO', guiaInterna: '000104', codigoCliente: '197', cliente: 'WALTER CENTENO VALDIVIA',
-      bolsasX2: 4, bolsasX1: 2, pesos: [18.4, 18.9, 19.1, 18.2, 9.5, 9.3],
-      estadoEntrega: 'PENDIENTE', horaEntrega: '', fotoGuiaChofer: false, gps: '', observacionChofer: ''
-    },
-    {
-      id: 'DSP-07', fecha: '24/12/2025', canal: 'PLOMO', guiaInterna: '000051', codigoCliente: '015', cliente: 'TANIA FLORES ANDRADE',
-      bolsasX2: 9, bolsasX1: 4, pesos: [18.6, 19.0, 18.2, 18.8, 19.3, 18.1, 18.5, 18.9, 18.4, 9.7, 9.2, 9.5, 9.4],
-      estadoEntrega: 'ENTREGADO_OK', horaEntrega: '09:30', fotoGuiaChofer: true, gps: '-18.0121, -70.2498 (Mercado Central)', observacionChofer: 'Entrega sin novedad.'
-    },
-    {
-      id: 'DSP-08', fecha: '24/12/2025', canal: 'PLOMO', guiaInterna: '000052', codigoCliente: '057', cliente: 'SR. FERNANDO RAMOS',
-      bolsasX2: 8, bolsasX1: 4, pesos: [18.3, 18.7, 19.1, 18.0, 18.5, 18.9, 19.4, 18.2, 9.4, 9.6, 9.1, 9.3],
-      estadoEntrega: 'PENDIENTE', horaEntrega: '', fotoGuiaChofer: false, gps: '', observacionChofer: ''
-    },
-    {
-      id: 'DSP-09', fecha: '24/12/2025', canal: 'AZUL', guiaInterna: '000001', codigoCliente: '233', cliente: 'EDUARDO APAZA',
-      bolsasX2: 6, bolsasX1: 4, pesos: [18.5, 18.9, 19.2, 18.1, 18.6, 18.4, 9.5, 9.2, 9.7, 9.4],
-      estadoEntrega: 'ENTREGADO_OK', horaEntrega: '10:05', fotoGuiaChofer: true, gps: '-18.0054, -70.2471 (Terminal)', observacionChofer: 'Conforme, pago parcial en efectivo.'
-    },
-    {
-      id: 'DSP-10', fecha: '24/12/2025', canal: 'AZUL', guiaInterna: '000002', codigoCliente: '021', cliente: 'AMALIA MARGOT CASANOVA ENRRIQUEZ',
-      bolsasX2: 4, bolsasX1: 4, pesos: [18.2, 18.8, 19.0, 18.4, 9.3, 9.6, 9.2, 9.5],
-      estadoEntrega: 'PENDIENTE', horaEntrega: '', fotoGuiaChofer: false, gps: '', observacionChofer: ''
-    }
-  ],
+  despachos: [],
 
   // MÓDULO 7: USUARIOS DEL SISTEMA Y SUS PERMISOS
-  usuarios: [
-    { id: 'U-01', username: 'jean',        nombre: 'Gerencia / Admin (Jean)',        rol: 'ADMIN',    estado: 'ACTIVO', modulos: [1, 2, 3, 4, 5, 6, 7], lockedCarro: null,     soloIngreso: false, dni: '40123456', pin: '180326', telefono: '951234000' },
-    { id: 'U-02', username: 'vendedor01',  nombre: 'Vendedor / Pedidos',             rol: 'VENDEDOR', estado: 'ACTIVO', modulos: [1],                    lockedCarro: null,     soloIngreso: true,  dni: '41234567', pin: '240518', telefono: '951234002' },
-    { id: 'U-03', username: 'planta01',    nombre: 'Planta / Faenado',               rol: 'PLANTA',   estado: 'ACTIVO', modulos: [2, 3],                 lockedCarro: null,     soloIngreso: false, dni: '42345678', pin: '310794', telefono: '951234003' },
-    { id: 'U-04', username: 'marco',       nombre: 'Chofer Carro BLANCO (Marco)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'BLANCO', soloIngreso: false, dni: '40123451', pin: '552817', telefono: '951234001' },
-    { id: 'U-05', username: 'carlos',      nombre: 'Chofer Carro PLOMO (Carlos)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'PLOMO',  soloIngreso: false, dni: '41234562', pin: '607134', telefono: '951234002' },
-    { id: 'U-06', username: 'luis',        nombre: 'Chofer Carro AZUL (Luis)',       rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'AZUL',   soloIngreso: false, dni: '42345673', pin: '738205', telefono: '951234003' }
-  ],
+  usuarios: [],
 
   // REGISTRO DE ABONOS / ADELANTOS POR DÍA (alimenta el consolidado del Módulo 5)
-  abonos: [
-    { id: 'AB-104-1', fecha: '20/12/2025', codigo: '104', monto: 2000.00, formaPago: 'TRANSFERENCIA', operacion: 'OP-10421', nota: 'Adelanto inicial de campaña' },
-    { id: 'AB-104-2', fecha: '22/12/2025', codigo: '104', monto: 1500.00, formaPago: 'TRANSFERENCIA', operacion: 'OP-10488', nota: 'Abono intermedio' },
-    { id: 'AB-104-3', fecha: '24/12/2025', codigo: '104', monto: 1000.00, formaPago: 'YAPE', operacion: 'YP-77210', nota: 'Abono día central' },
-    { id: 'AB-018-1', fecha: '21/12/2025', codigo: '018', monto: 1000.00, formaPago: 'YAPE', operacion: 'YP-88104', nota: 'Adelanto' },
-    { id: 'AB-018-2', fecha: '23/12/2025', codigo: '018', monto: 1200.00, formaPago: 'PLIN', operacion: 'PL-55321', nota: 'Abono programado' },
-    { id: 'AB-018-3', fecha: '24/12/2025', codigo: '018', monto: 800.00, formaPago: 'YAPE', operacion: 'YP-88390', nota: 'Abono día central' },
-    { id: 'AB-072-1', fecha: '22/12/2025', codigo: '072', monto: 600.00, formaPago: 'EFECTIVO', operacion: 'REC-0121', nota: 'Pago en caja' },
-    { id: 'AB-072-2', fecha: '24/12/2025', codigo: '072', monto: 400.00, formaPago: 'PLIN', operacion: 'PL-55402', nota: 'Abono día central' },
-    { id: 'AB-015-1', fecha: '20/12/2025', codigo: '015', monto: 500.00, formaPago: 'EFECTIVO', operacion: 'REC-0102', nota: 'Adelanto' },
-    { id: 'AB-015-2', fecha: '23/12/2025', codigo: '015', monto: 600.00, formaPago: 'YAPE', operacion: 'YP-88512', nota: 'Abono programado' },
-    { id: 'AB-015-3', fecha: '24/12/2025', codigo: '015', monto: 400.00, formaPago: 'EFECTIVO', operacion: 'REC-0155', nota: 'Abono día central' },
-    { id: 'AB-233-1', fecha: '22/12/2025', codigo: '233', monto: 300.00, formaPago: 'TRANSFERENCIA', operacion: 'OP-23377', nota: 'Adelanto' },
-    { id: 'AB-233-2', fecha: '24/12/2025', codigo: '233', monto: 500.00, formaPago: 'YAPE', operacion: 'YP-88901', nota: 'Abono día central' }
-  ],
+  abonos: [],
 
   // MÓDULO 6: PARÁMETROS ECONÓMICOS POR CLIENTE
   cuentasConfig: {
-    '104': { precioKg: 17.20, taraPorBolsa: 0.15, abonos: 4500.00 },
-    '018': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 3000.00 },
-    '072': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 1000.00 },
-    '015': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 1500.00 },
-    '233': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 800.00 },
+    '104': { precioKg: 17.20, taraPorBolsa: 0.15, abonos: 0.00 },
+    '018': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
+    '072': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
+    '015': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
+    '233': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
     '222': { precioKg: 17.30, taraPorBolsa: 0.15, abonos: 0.00 },
     '057': { precioKg: 17.20, taraPorBolsa: 0.15, abonos: 0.00 },
     '024': { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0.00 },
@@ -2182,7 +1944,7 @@ function handleAddMatada(e) {
 }
 
 function updateMatadaCant(matId, newVal) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (getPerms().rol !== 'ADMIN') {
     showToast('Registro cerrado: solo Gerencia/Admin puede editar una matada ya registrada.', 'error');
     renderModuleOnly();
     return;
@@ -2195,7 +1957,7 @@ function updateMatadaCant(matId, newVal) {
 }
 
 function deleteMatada(matId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (getPerms().rol !== 'ADMIN') {
     showToast('Registro cerrado: solo Gerencia/Admin puede eliminar una matada ya registrada.', 'error');
     renderModuleOnly();
     return;
@@ -4481,6 +4243,8 @@ function renderModule7() {
       ${body}
 
       ${renderNubePanel()}
+      ${renderPanelCuentaDev()}
+      ${renderPanelDatosCero()}
     </div>
   `;
 }
@@ -5631,8 +5395,6 @@ function renderModuleOnly() {
 // 12. SESIÓN: LOGIN DE COLABORADORES Y ACCESO DESARROLLADOR
 // ============================================================================
 
-const DEV_CREDENTIALS = { id: '00000000', pin: '202626' };
-
 function registrarLog(tipo, mensaje) {
   appState.logs.unshift({
     ts: new Date().toLocaleString('es-PE'),
@@ -5729,7 +5491,8 @@ function loginColaborador(e) {
   const pin = (document.getElementById('loginPin').value || '').trim();
 
   if (dni.length !== 8) { loginError('El ID debe tener 8 dígitos (número de DNI).'); return; }
-  if (pin.length < 4) { loginError('El PIN debe tener entre 4 y 6 dígitos.'); return; }
+  if (pin.length < 4) { loginError('El PIN debe tener entre 4 y 8 dígitos.'); return; }
+  if (credencialesDev(dni, pin)) { entrarComoDev(); return; }
 
   const user = appState.usuarios.find(u => String(u.dni) === dni);
   if (!user) {
@@ -5749,17 +5512,110 @@ function loginColaborador(e) {
   iniciarSesion(user, 'COLABORADOR');
 }
 
+function credencialesDev(dni, pin) {
+  const dev = appState.desarrollador;
+  return !!dev && String(dev.id) === String(dni) && String(dev.pin) === String(pin);
+}
+
+function entrarComoDev() {
+  if (appState.desarrollador.debeCambiarPin) { abrirPinInicialDev(); return; }
+  iniciarSesion(DEV_USER, 'DESARROLLADOR');
+}
+
 function loginDesarrollador(e) {
   e.preventDefault();
   const id = (document.getElementById('loginDevId').value || '').trim();
   const pin = (document.getElementById('loginDevPin').value || '').trim();
 
-  if (id !== DEV_CREDENTIALS.id || pin !== DEV_CREDENTIALS.pin) {
+  if (!credencialesDev(id, pin)) {
     loginError('Credenciales de desarrollador inválidas.');
     registrarLog('SESION', `Intento fallido de acceso desarrollador (ID ${id || '—'})`);
     return;
   }
+  entrarComoDev();
+}
+
+// Primer ingreso: obliga a reemplazar la contraseña inicial
+function abrirPinInicialDev() {
+  const dev = appState.desarrollador;
+  openModal('Primer ingreso — Crea tu contraseña', `
+    <div class="space-y-3">
+      <div class="bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 text-[11px] text-amber-900 leading-relaxed">
+        Hola <b>${dev.nombre}</b>. La contraseña inicial es temporal: define una personal antes de empezar a cargar datos.
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nueva contraseña (4 a 8 dígitos)</label>
+        <input id="devPinNuevo" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Repite la contraseña</label>
+        <input id="devPinNuevo2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+      </div>
+      <p id="devPinMsg" class="hidden text-[11px] font-bold text-red-600"></p>
+    </div>
+  `, `<button onclick="guardarPinInicialDev()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar y entrar</button>`);
+}
+
+function validarPinNuevo(a, b, msgId) {
+  const msg = document.getElementById(msgId);
+  const fail = t => { if (msg) { msg.textContent = t; msg.classList.remove('hidden'); } return false; };
+  if (!/^\d{4,8}$/.test(a)) return fail('La contraseña debe tener entre 4 y 8 dígitos.');
+  if (a !== b) return fail('Las contraseñas no coinciden.');
+  if (a === String(appState.desarrollador.pin)) return fail('Debe ser distinta a la contraseña actual.');
+  if (msg) msg.classList.add('hidden');
+  return true;
+}
+
+function guardarPinInicialDev() {
+  const a = (document.getElementById('devPinNuevo').value || '').trim();
+  const b = (document.getElementById('devPinNuevo2').value || '').trim();
+  if (!validarPinNuevo(a, b, 'devPinMsg')) return;
+  appState.desarrollador.pin = a;
+  appState.desarrollador.debeCambiarPin = false;
+  appState.desarrollador.pinActualizado = new Date().toLocaleString('es-PE');
+  closeModal();
+  registrarLog('SEGURIDAD', 'El desarrollador definió su contraseña personal en el primer ingreso.');
   iniciarSesion(DEV_USER, 'DESARROLLADOR');
+  showToast('Contraseña actualizada.', 'success');
+}
+
+function abrirCambioPinDev() {
+  openModal('Cambiar contraseña del desarrollador', `
+    <div class="space-y-3">
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Contraseña actual</label>
+        <input id="devPinActual" type="password" inputmode="numeric" maxlength="8" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nueva contraseña (4 a 8 dígitos)</label>
+        <input id="devPinNuevo" type="password" inputmode="numeric" maxlength="8" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Repite la nueva contraseña</label>
+        <input id="devPinNuevo2" type="password" inputmode="numeric" maxlength="8" class="w-full px-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+      </div>
+      <p id="devPinMsg" class="hidden text-[11px] font-bold text-red-600"></p>
+    </div>
+  `, `<button onclick="guardarCambioPinDev()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Actualizar contraseña</button>`);
+}
+
+function guardarCambioPinDev() {
+  const actual = (document.getElementById('devPinActual').value || '').trim();
+  const a = (document.getElementById('devPinNuevo').value || '').trim();
+  const b = (document.getElementById('devPinNuevo2').value || '').trim();
+  const msg = document.getElementById('devPinMsg');
+  if (actual !== String(appState.desarrollador.pin)) {
+    msg.textContent = 'La contraseña actual no es correcta.';
+    msg.classList.remove('hidden');
+    return;
+  }
+  if (!validarPinNuevo(a, b, 'devPinMsg')) return;
+  appState.desarrollador.pin = a;
+  appState.desarrollador.pinActualizado = new Date().toLocaleString('es-PE');
+  closeModal();
+  registrarLog('SEGURIDAD', 'El desarrollador cambió su contraseña.');
+  renderApp();
+  showToast('Contraseña actualizada.', 'success');
 }
 
 function cerrarSesion() {
@@ -5809,7 +5665,7 @@ const SUPABASE_CONFIG = {
   key: 'sb_publishable_x5H3sJdgTnnSzzi2qeqw-A_JQUpZh-n'
 };
 
-const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig'];
+const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador'];
 
 let supabaseClient = null;
 let nubeListo = false;
@@ -6043,6 +5899,91 @@ function renderNubePanel() {
       <p class="px-4 pb-4 text-[11px] text-slate-500">Los datos se guardan como documento JSON en la tabla <code class="font-mono">app_estado</code> y cada evento relevante queda en <code class="font-mono">bitacora</code>. La clave usada es la <em>publishable</em> (pública por diseño); el acceso lo controlan las políticas RLS.</p>
     </div>
   `;
+}
+
+function renderPanelCuentaDev() {
+  if (!appState.sesion || appState.sesion.tipo !== 'DESARROLLADOR') return '';
+  const dev = appState.desarrollador || {};
+  return `
+    <div id="devCuentaPanel" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+        <h3 class="text-sm font-bree flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
+          Cuenta del desarrollador
+        </h3>
+        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500 text-slate-900">ACCESO TOTAL</span>
+      </div>
+      <div class="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <span class="text-[10px] font-bold text-slate-500 uppercase block">Titular</span>
+          <span class="font-semibold text-slate-800">${dev.nombre || '—'}</span>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <span class="text-[10px] font-bold text-slate-500 uppercase block">ID de ingreso (DNI)</span>
+          <span class="font-mono text-[11px] text-slate-800">${dev.id || '—'}</span>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <span class="text-[10px] font-bold text-slate-500 uppercase block">Contraseña actualizada</span>
+          <span class="font-semibold text-slate-800">${dev.pinActualizado || 'pendiente'}</span>
+        </div>
+      </div>
+      <div class="px-4 pb-3 flex flex-wrap gap-2">
+        <button onclick="abrirCambioPinDev()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="key-round" class="w-3.5 h-3.5"></i> Cambiar contraseña
+        </button>
+      </div>
+      <p class="px-4 pb-4 text-[11px] text-slate-500">La contraseña se guarda tal cual dentro del documento de la nube (sin cifrado adicional): no la compartas y cámbiala si sospechas que se filtró.</p>
+    </div>
+  `;
+}
+
+function renderPanelDatosCero() {
+  if (getPerms().rol !== 'ADMIN') return '';
+  const cuenta = k => (appState[k] || []).length;
+  const filas = [
+    ['Pedidos', cuenta('pedidos')],
+    ['Guías / lotes ingresados', cuenta('faenadoLotes')],
+    ['Registros de matada', cuenta('matadasLog')],
+    ['Viajes de salida', cuenta('cargasViajes')],
+    ['Despachos a chofer', cuenta('despachos')],
+    ['Abonos', cuenta('abonos')]
+  ];
+  return `
+    <div id="datosCeroPanel" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+        <h3 class="text-sm font-bree flex items-center gap-2">
+          <i data-lucide="eraser" class="w-4 h-4 text-red-400"></i>
+          Empezar de cero
+        </h3>
+        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-700 text-white">MANTENIMIENTO</span>
+      </div>
+      <div class="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        ${filas.map(([t, n]) => `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+            <span class="text-[9px] font-bold text-slate-500 uppercase block leading-tight">${t}</span>
+            <span class="text-lg font-bold ${n ? 'text-slate-900' : 'text-slate-300'}">${n}</span>
+          </div>`).join('')}
+      </div>
+      <div class="px-4 pb-4 flex flex-wrap items-center gap-2">
+        <button onclick="borrarMovimientos()" class="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Borrar todos los movimientos
+        </button>
+        <span class="text-[11px] text-slate-500">Borra pedidos, guías, matadas, viajes, despachos y abonos. Conserva clientes, choferes, colaboradores, carros y la cuenta del desarrollador.</span>
+      </div>
+    </div>
+  `;
+}
+
+function borrarMovimientos() {
+  const claves = ['pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'abonos'];
+  const total = claves.reduce((a, k) => a + (appState[k] || []).length, 0);
+  if (!total) { showToast('No hay movimientos para borrar.', 'info'); return; }
+  if (!confirm(`Se borrarán ${total} registros de movimiento (pedidos, guías, matadas, viajes, despachos y abonos).\n\nEsta acción se sincroniza en la nube y no se puede deshacer. ¿Continuar?`)) return;
+  claves.forEach(k => { appState[k] = []; });
+  appState.logs = [];
+  registrarLog('MANTENIMIENTO', `Se borraron ${total} movimientos para iniciar la carga de datos reales.`);
+  renderApp();
+  showToast('Movimientos borrados. Listo para cargar datos reales.', 'success');
 }
 
 function renderApp() {
