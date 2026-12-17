@@ -288,7 +288,7 @@ const ROLES_PERMISSIONS = {
     lockedCarro: null,
     badgeText: 'Módulos 2 y 3 (Planta)',
     bannerClass: 'bg-blue-50 border-blue-300 text-blue-950',
-    bannerMsg: 'Perfil Planta / Faenado: Habilitado para registrar recepción por guías (jabas x pavos), merma ante-mortem, matadas acumulativas y pesaje de salida por carro y viaje.'
+    bannerMsg: 'Perfil Planta / Faenado: Habilitado para registrar la recepción de jabas (con Guía de Remisión o Guía Pluma), merma ante-mortem y matadas acumulativas. La edición de matadas ya registradas queda reservada a Gerencia/Admin.'
   },
   CHOFER_BLANCO: {
     name: 'Chofer Carro BLANCO (Marco)',
@@ -557,9 +557,13 @@ let appState = {
     m1TipoFilter: 'TODOS',
     m1LastVendedorReceipt: null,
     m2JabasRows: [
-      { jabas: 20, porJaba: 3, pesoKg: '' },
-      { jabas: 10, porJaba: 5, pesoKg: '' }
+      { jabas: '', porJaba: '', pesoKg: '' }
     ],
+    m2Form: { turno: 'NOCHE_ANTERIOR', hora: '06:30', guiaRem: '', guiaPluma: '', anteMortem: 0 },
+    m2FotoGuia: null,
+    m2ScanEstado: 'idle',
+    m2ScanPesos: [],
+    m2ScanMsg: '',
     m3CanalSelected: 'BLANCO',
     m3ViajeNum: 2,
     m3CantX2: 50,
@@ -1103,6 +1107,8 @@ function renderModule2() {
   const stockCamara = totalPeladoAcum - totalViajesSalida;
 
   const rowsJabas = appState.ui.m2JabasRows;
+  const m2Form = appState.ui.m2Form;
+  const puedeEditarMatadas = appState.currentRole === 'ADMIN';
   const formSumJabas = rowsJabas.reduce((a, r) => a + (parseInt(r.jabas) || 0), 0);
   const formSumAves = rowsJabas.reduce((a, r) => a + ((parseInt(r.jabas) || 0) * (parseInt(r.porJaba) || 0)), 0);
   const formSumKg = rowsJabas.reduce((a, r) => a + (parseFloat(r.pesoKg) || 0), 0);
@@ -1145,32 +1151,36 @@ function renderModule2() {
           <div class="bg-slate-900 text-white px-5 py-3.5">
             <h2 class="text-base font-bree flex items-center gap-2">
               <i data-lucide="file-text" class="w-4 h-4 text-sky-400"></i>
-              1. Recepción Guías Pluma (Desglose Jabas) y Ante-Mortem
+              1. Recepción de Jabas y Ante-Mortem
             </h2>
-            <p class="text-xs text-slate-300">Agrega cada pesada de la Guía Pluma (ej. 20x3, 40x5, 20x2) con su peso y merma ante-mortem</p>
+            <p class="text-xs text-slate-300">Jabas y pavos por jaba se ingresan manualmente; basta con la Guía de Remisión o la Guía Pluma</p>
           </div>
 
           <form onsubmit="handleAddIngresoGuia(event)" class="p-4 space-y-3 border-b border-slate-200 bg-slate-50/70">
+            <div class="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 text-[11px] text-sky-950 font-semibold flex items-start gap-1.5">
+              <i data-lucide="info" class="w-3.5 h-3.5 mt-0.5 shrink-0 text-sky-600"></i>
+              <span>Basta con registrar <strong>una</strong> de las dos guías: Guía de Remisión <strong>o</strong> Guía Pluma. La foto de la Guía Pluma es opcional y sirve para escanear los pesos automáticamente.</span>
+            </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div class="col-span-1 sm:col-span-2">
                 <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Turno Ingreso</label>
-                <select id="m2Turno" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
-                  <option value="NOCHE_ANTERIOR">🌙 Noche Anterior</option>
-                  <option value="DURANTE_DIA">☀️ Durante el Día</option>
+                <select id="m2Turno" onchange="appState.ui.m2Form.turno = this.value" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                  <option value="NOCHE_ANTERIOR" ${m2Form.turno === 'NOCHE_ANTERIOR' ? 'selected' : ''}>🌙 Noche Anterior</option>
+                  <option value="DURANTE_DIA" ${m2Form.turno === 'DURANTE_DIA' ? 'selected' : ''}>☀️ Durante el Día</option>
                 </select>
               </div>
               <div class="col-span-1 sm:col-span-2">
                 <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora Llegada</label>
-                <input type="time" id="m2Hora" value="06:30" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
+                <input type="time" id="m2Hora" value="${m2Form.hora}" onchange="appState.ui.m2Form.hora = this.value" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
               </div>
 
               <div class="col-span-1 sm:col-span-2">
-                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Remisión</label>
-                <input type="text" id="m2GuiaRem" placeholder="GR-001-004830" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold" />
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Remisión <span class="text-sky-600 normal-case">(o Guía Pluma)</span></label>
+                <input type="text" id="m2GuiaRem" value="${m2Form.guiaRem}" oninput="appState.ui.m2Form.guiaRem = this.value" placeholder="GR-001-004830" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold" />
               </div>
               <div class="col-span-1 sm:col-span-2">
-                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Pluma</label>
-                <input type="text" id="m2GuiaPluma" placeholder="GP-9050" required class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold" />
+                <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Pluma <span class="text-sky-600 normal-case">(o Guía Remisión)</span></label>
+                <input type="text" id="m2GuiaPluma" value="${m2Form.guiaPluma}" oninput="appState.ui.m2Form.guiaPluma = this.value" placeholder="GP-9050" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold" />
               </div>
             </div>
 
@@ -1186,7 +1196,7 @@ function renderModule2() {
                 <div class="grid grid-cols-12 gap-1.5 text-[10px] font-bold text-slate-500 uppercase px-1">
                   <div class="col-span-1">#</div>
                   <div class="col-span-3 text-center">Jabas</div>
-                  <div class="col-span-3 text-center">Cant x Jaba</div>
+                  <div class="col-span-3 text-center">Pavos x Jaba</div>
                   <div class="col-span-2 text-center">Peso (kg)</div>
                   <div class="col-span-2 text-right">Total Aves</div>
                   <div class="col-span-1"></div>
@@ -1197,16 +1207,10 @@ function renderModule2() {
                     <div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50 p-1.5 rounded-lg border border-slate-200">
                       <div class="col-span-1 text-[11px] font-mono font-bold text-slate-400">${idx + 1}</div>
                       <div class="col-span-3">
-                        <input type="number" min="1" value="${r.jabas}" oninput="updateM2JabaRow(${idx}, 'jabas', this.value)" class="w-full px-1.5 py-1 rounded border border-indigo-300 bg-white text-xs font-extrabold text-center text-indigo-950" />
+                        <input type="number" min="1" value="${r.jabas}" placeholder="Jabas" oninput="updateM2JabaRow(${idx}, 'jabas', this.value)" class="w-full px-1.5 py-1 rounded border border-indigo-300 bg-white text-xs font-extrabold text-center text-indigo-950" />
                       </div>
                       <div class="col-span-3">
-                        <select onchange="updateM2JabaRow(${idx}, 'porJaba', this.value)" class="w-full px-1 py-1 rounded border border-indigo-300 bg-white text-xs font-bold text-center">
-                          <option value="2" ${Number(r.porJaba)===2?'selected':''}>1 x 2</option>
-                          <option value="3" ${Number(r.porJaba)===3?'selected':''}>1 x 3</option>
-                          <option value="4" ${Number(r.porJaba)===4?'selected':''}>1 x 4</option>
-                          <option value="5" ${Number(r.porJaba)===5?'selected':''}>1 x 5</option>
-                          <option value="6" ${Number(r.porJaba)===6?'selected':''}>1 x 6</option>
-                        </select>
+                        <input type="number" min="1" max="30" value="${r.porJaba}" placeholder="1, 2, 3..." oninput="updateM2JabaRow(${idx}, 'porJaba', this.value)" class="w-full px-1.5 py-1 rounded border border-indigo-300 bg-white text-xs font-extrabold text-center text-indigo-950" />
                       </div>
                       <div class="col-span-2">
                         <input type="number" step="0.1" min="0" value="${r.pesoKg}" oninput="updateM2JabaRow(${idx}, 'pesoKg', this.value)" placeholder="kg" class="w-full px-1 py-1 rounded border border-slate-300 bg-white text-xs font-mono text-center" />
@@ -1222,34 +1226,36 @@ function renderModule2() {
                 }).join('')}
               </div>
               <div class="bg-indigo-50 px-3 py-2 border-t border-indigo-200 flex items-center justify-between text-xs font-bold text-indigo-950">
-                <span>Total Jabas: <strong id="m2FormTotJabas">${formSumJabas}</strong> ${formSumKg > 0 ? `&bull; Peso: <strong id="m2FormTotKg">${formSumKg.toFixed(1)} kg</strong>` : ''}</span>
+                <span>Total Jabas: <strong id="m2FormTotJabas">${formSumJabas}</strong> &bull; Peso: <strong id="m2FormTotKg">${formSumKg.toFixed(1)} kg</strong></span>
                 <span class="text-blue-900 text-sm">TOTAL GUÍA: <strong id="m2FormTotAves">${formSumAves}</strong> aves</span>
               </div>
             </div>
 
             <div class="grid grid-cols-12 gap-2.5 items-center pt-1">
-              <div class="col-span-4 sm:col-span-4">
+              <div class="col-span-4 sm:col-span-3">
                 <label class="block text-[10px] font-bold text-red-700 uppercase mb-1">Ante-Mortem</label>
-                <input type="number" id="m2AnteMortem" min="0" value="0" class="w-full px-2 py-2 rounded-xl border border-red-300 bg-red-50/40 text-xs font-extrabold text-center text-red-800" />
+                <input type="number" id="m2AnteMortem" min="0" value="${m2Form.anteMortem}" oninput="appState.ui.m2Form.anteMortem = this.value" class="w-full px-2 py-2 rounded-xl border border-red-300 bg-red-50/40 text-xs font-extrabold text-center text-red-800" />
               </div>
-              <div class="col-span-8 sm:col-span-8 flex flex-wrap items-center justify-end gap-2 pt-3">
+              <div class="col-span-8 sm:col-span-9 flex flex-wrap items-center justify-end gap-2 pt-3">
                 <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-300 text-xs font-bold">
                   <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                  <span>Foto Guía</span>
-                  <input type="file" accept="image/*" capture="environment" class="hidden" onchange="showToast('Foto de guía adjuntada.', 'info')" />
+                  <span>${appState.ui.m2FotoGuia ? 'Cambiar Foto Guía Pluma' : 'Foto Guía Pluma (opcional)'}</span>
+                  <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleM2FotoGuia(event)" />
                 </label>
                 <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow">
                   + Registrar Guía
                 </button>
               </div>
             </div>
+
+            ${renderM2ScanPanel()}
           </form>
 
           <div class="divide-y divide-slate-200 max-h-80 overflow-y-auto">
             ${lotesDia.map(l => {
               const detalle = l.detalleJabas && l.detalleJabas.length > 0
                 ? l.detalleJabas
-                : [{ jabas: l.cantJabas || 0, porJaba: l.pavosPorJaba || 3, subtotal: l.cantidadGuia, pesoKg: 0 }];
+                : [{ jabas: l.cantJabas || 0, porJaba: l.pavosPorJaba || 0, subtotal: l.cantidadGuia, pesoKg: 0 }];
               return `
                 <div class="p-3.5 text-xs space-y-2 hover:bg-slate-50">
                   <div class="flex items-center justify-between">
@@ -1257,8 +1263,9 @@ function renderModule2() {
                       <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${l.turno === 'NOCHE_ANTERIOR' ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'}">
                         ${l.turno === 'NOCHE_ANTERIOR' ? '🌙 Noche' : '☀️ Día'} (${l.hora})
                       </span>
-                      <span class="font-mono font-bold text-slate-900">${l.guiaRemision}</span>
-                      <span class="text-[11px] font-mono text-slate-600">GP: <strong>${l.guiaPluma}</strong></span>
+                      ${l.guiaRemision ? `<span class="font-mono font-bold text-slate-900">GR: ${l.guiaRemision}</span>` : ''}
+                      ${l.guiaPluma ? `<span class="text-[11px] font-mono text-slate-600">GP: <strong>${l.guiaPluma}</strong></span>` : ''}
+                      ${l.fotoEvidencia ? `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">📷 Foto</span>` : ''}
                     </div>
                     <button onclick="viewSimulatedGuiaPhoto('${l.id}')" class="text-blue-700 hover:underline font-bold text-[11px]">Ver Detalle</button>
                   </div>
@@ -1266,7 +1273,7 @@ function renderModule2() {
                   <div class="flex flex-wrap gap-1.5">
                     ${detalle.map(d => `
                       <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-950 border border-indigo-200 font-semibold text-[11px]">
-                        ${d.jabas} jabas (1x${d.porJaba}) = <strong>${d.subtotal}</strong>${d.pesoKg ? ` [${d.pesoKg} kg]` : ''}
+                        ${d.jabas} jabas × ${d.porJaba} pavos = <strong>${d.subtotal}</strong>${d.pesoKg ? ` [${d.pesoKg} kg]` : ''}
                       </span>
                     `).join('')}
                   </div>
@@ -1289,6 +1296,12 @@ function renderModule2() {
               2. Registro Acumulativo de Matadas (${day})
             </h2>
             <p class="text-xs text-emerald-100">Conteo independiente de pavo pelado por tanda de matada (M1 hasta M10+)</p>
+            <p class="text-[11px] text-emerald-200 mt-1 flex items-center gap-1.5 font-semibold">
+              <i data-lucide="${puedeEditarMatadas ? 'unlock' : 'lock'}" class="w-3 h-3"></i>
+              ${puedeEditarMatadas
+                ? 'Perfil Gerencia/Admin: puedes editar o eliminar matadas ya registradas.'
+                : 'Matada registrada = cerrada. Solo Gerencia/Admin puede editar o eliminar.'}
+            </p>
           </div>
 
           <form onsubmit="handleAddMatada(event)" class="p-4 bg-emerald-50/50 border-b border-slate-200 grid grid-cols-12 gap-2.5 items-end">
@@ -1327,14 +1340,21 @@ function renderModule2() {
                   runningAcum += m.cantidad;
                   return `
                     <tr class="hover:bg-slate-50">
-                      <td class="px-3 py-2 font-extrabold text-slate-900">Matada #${idx + 1}</td>
+                      <td class="px-3 py-2 font-extrabold text-slate-900">
+                        Matada #${idx + 1}
+                        <span class="block text-[10px] font-normal text-slate-500">${m.registradoPor || 'Planta / Faenado'}</span>
+                      </td>
                       <td class="px-3 py-2 font-mono text-slate-600">${m.hora}</td>
                       <td class="px-3 py-2 text-center">
-                        <input type="number" min="1" value="${m.cantidad}" onchange="updateMatadaCant('${m.id}', this.value)" class="w-16 text-center font-bold border border-slate-300 rounded px-1 py-0.5" />
+                        ${puedeEditarMatadas
+                          ? `<input type="number" min="1" value="${m.cantidad}" onchange="updateMatadaCant('${m.id}', this.value)" class="w-16 text-center font-bold border border-slate-300 rounded px-1 py-0.5" />`
+                          : `<span class="inline-flex items-center gap-1 font-bold text-slate-700">${m.cantidad} <i data-lucide="lock" class="w-3 h-3 text-amber-600"></i></span>`}
                       </td>
                       <td class="px-3 py-2 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${runningAcum} und</td>
                       <td class="px-3 py-2 text-center">
-                        <button onclick="deleteMatada('${m.id}')" class="text-red-600 hover:underline font-bold text-[11px]">Quitar</button>
+                        ${puedeEditarMatadas
+                          ? `<button onclick="deleteMatada('${m.id}')" class="text-red-600 hover:underline font-bold text-[11px]">Quitar</button>`
+                          : `<span class="text-[10px] font-bold text-slate-400">Solo Admin</span>`}
                       </td>
                     </tr>
                   `;
@@ -1349,7 +1369,7 @@ function renderModule2() {
 }
 
 function addM2JabaRow() {
-  appState.ui.m2JabasRows.push({ jabas: 10, porJaba: 3, pesoKg: '' });
+  appState.ui.m2JabasRows.push({ jabas: '', porJaba: '', pesoKg: '' });
   renderModuleOnly();
 }
 
@@ -1371,42 +1391,223 @@ function updateM2JabaRow(idx, field, val) {
   if (subEl) {
     subEl.textContent = (parseInt(row.jabas) || 0) * (parseInt(row.porJaba) || 0);
   }
-  const totJabas = appState.ui.m2JabasRows.reduce((a, r) => a + (parseInt(r.jabas) || 0), 0);
-  const totAves = appState.ui.m2JabasRows.reduce((a, r) => a + ((parseInt(r.jabas) || 0) * (parseInt(r.porJaba) || 0)), 0);
+  refreshM2FormTotals();
+}
+
+function refreshM2FormTotals() {
+  const rows = appState.ui.m2JabasRows;
+  const totJabas = rows.reduce((a, r) => a + (parseInt(r.jabas) || 0), 0);
+  const totAves = rows.reduce((a, r) => a + ((parseInt(r.jabas) || 0) * (parseInt(r.porJaba) || 0)), 0);
+  const totKg = rows.reduce((a, r) => a + (parseFloat(r.pesoKg) || 0), 0);
   const elJ = document.getElementById('m2FormTotJabas');
   const elA = document.getElementById('m2FormTotAves');
+  const elK = document.getElementById('m2FormTotKg');
   if (elJ) elJ.textContent = totJabas;
   if (elA) elA.textContent = totAves;
+  if (elK) elK.textContent = `${totKg.toFixed(1)} kg`;
+}
+
+// --- Foto opcional de la Guía Pluma + escaneo automático de pesos ---
+let tesseractLoader = null;
+
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tesseractLoader) {
+    tesseractLoader = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      script.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('OCR no disponible')));
+      script.onerror = () => {
+        tesseractLoader = null;
+        reject(new Error('No se pudo cargar el lector OCR'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return tesseractLoader;
+}
+
+function extraerPesosDeTexto(texto) {
+  const tokens = (texto || '').replace(/\s+/g, ' ').split(' ');
+  const conDecimal = [];
+  const enteros = [];
+  tokens.forEach(token => {
+    const limpio = token.replace(/[^\d.,]/g, '').replace(',', '.');
+    const match = limpio.match(/^(\d{1,4})(\.\d{1,2})?$/);
+    if (!match) return;
+    const valor = parseFloat(limpio);
+    if (!isFinite(valor)) return;
+    if (match[2]) {
+      if (valor >= 1 && valor <= 2000) conDecimal.push(+valor.toFixed(2));
+    } else if (valor >= 20 && valor <= 2000) {
+      enteros.push(valor);
+    }
+  });
+  // Con decimales se evita confundir conteos de jabas con pesos.
+  return conDecimal.length > 0 ? conDecimal : enteros;
+}
+
+function renderM2ScanPanel() {
+  const foto = appState.ui.m2FotoGuia;
+  if (!foto) return '';
+  const estado = appState.ui.m2ScanEstado;
+  const pesos = appState.ui.m2ScanPesos || [];
+  const estilos = {
+    scanning: 'bg-amber-50 border-amber-300 text-amber-900',
+    done: 'bg-emerald-50 border-emerald-300 text-emerald-900',
+    error: 'bg-red-50 border-red-300 text-red-900',
+    idle: 'bg-slate-50 border-slate-300 text-slate-700'
+  };
+  const etiqueta = {
+    scanning: 'leyendo…',
+    done: 'pesos copiados',
+    error: 'revisar',
+    idle: 'lista'
+  };
+  return `
+    <div class="rounded-xl border ${estilos[estado] || estilos.idle} p-2.5 flex items-start gap-2.5">
+      <img src="${foto}" alt="Guía Pluma" class="h-20 w-16 object-cover rounded-lg border border-slate-300 bg-white" />
+      <div class="flex-1 space-y-1.5 min-w-0">
+        <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide">
+          <i data-lucide="${estado === 'scanning' ? 'loader' : estado === 'done' ? 'scan-line' : 'image'}" class="w-3.5 h-3.5"></i>
+          Escáner Guía Pluma
+          <span class="normal-case font-semibold opacity-80">· ${etiqueta[estado] || 'lista'}</span>
+        </div>
+        <p class="text-[11px] font-semibold">${appState.ui.m2ScanMsg || 'Foto adjuntada. Pulsa "Escanear otra vez" para leer los pesos.'}</p>
+        ${pesos.length > 0 ? `
+          <div class="flex flex-wrap gap-1">
+            ${pesos.map(p => `<span class="px-1.5 py-0.5 rounded bg-white/80 border border-slate-300 font-mono text-[10px] font-bold">${p} kg</span>`).join('')}
+          </div>
+        ` : ''}
+        <div class="flex flex-wrap gap-1.5 pt-0.5">
+          <button type="button" onclick="escanearGuiaPluma()" class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold">Escanear otra vez</button>
+          <button type="button" onclick="quitarM2Foto()" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold">Quitar foto</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function handleM2FotoGuia(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    appState.ui.m2FotoGuia = reader.result;
+    appState.ui.m2ScanEstado = 'idle';
+    appState.ui.m2ScanPesos = [];
+    appState.ui.m2ScanMsg = '';
+    renderModuleOnly();
+    escanearGuiaPluma();
+  };
+  reader.onerror = () => showToast('No se pudo leer la foto de la guía.', 'error');
+  reader.readAsDataURL(file);
+}
+
+function quitarM2Foto() {
+  appState.ui.m2FotoGuia = null;
+  appState.ui.m2ScanEstado = 'idle';
+  appState.ui.m2ScanPesos = [];
+  appState.ui.m2ScanMsg = '';
+  renderModuleOnly();
+}
+
+function aplicarPesosEscaneados(pesos) {
+  const rows = appState.ui.m2JabasRows;
+  let aplicados = 0;
+  pesos.forEach((peso, i) => {
+    if (i < rows.length) {
+      rows[i].pesoKg = peso.toFixed(1);
+      aplicados++;
+    }
+  });
+  return aplicados;
+}
+
+async function escanearGuiaPluma() {
+  const foto = appState.ui.m2FotoGuia;
+  if (!foto) {
+    showToast('Primero toma o adjunta la foto de la Guía Pluma.', 'error');
+    return;
+  }
+  appState.ui.m2ScanEstado = 'scanning';
+  appState.ui.m2ScanMsg = 'Leyendo la Guía Pluma y detectando cada peso...';
+  renderModuleOnly();
+
+  try {
+    const Tesseract = await loadTesseract();
+    const worker = await Tesseract.createWorker('eng');
+    await worker.setParameters({
+      tessedit_char_whitelist: '0123456789.,',
+      tessedit_pageseg_mode: '11'
+    });
+    const { data } = await worker.recognize(foto);
+    await worker.terminate();
+
+    const pesos = extraerPesosDeTexto(data && data.text);
+    appState.ui.m2ScanPesos = pesos;
+
+    if (pesos.length === 0) {
+      appState.ui.m2ScanEstado = 'error';
+      appState.ui.m2ScanMsg = 'No se detectaron pesos legibles en la foto. Ingrésalos manualmente.';
+      renderModuleOnly();
+      showToast('No se detectaron pesos. Ingrésalos manualmente.', 'error');
+      return;
+    }
+
+    const aplicados = aplicarPesosEscaneados(pesos);
+    const faltantes = pesos.length - aplicados;
+    appState.ui.m2ScanEstado = 'done';
+    appState.ui.m2ScanMsg = `Se detectaron ${pesos.length} pesos y se copiaron ${aplicados} en las filas de jabas.`
+      + (faltantes > 0 ? ` Agrega ${faltantes} fila(s) más y pulsa "Escanear otra vez" para los ${faltantes} pesos restantes.` : '');
+    renderModuleOnly();
+    showToast(`${aplicados} peso(s) copiados automáticamente desde la Guía Pluma.`, 'success');
+  } catch (err) {
+    appState.ui.m2ScanEstado = 'error';
+    appState.ui.m2ScanMsg = 'El lector OCR no está disponible en este equipo. Ingresa los pesos manualmente.';
+    renderModuleOnly();
+    showToast('Escaneo no disponible. Ingresa los pesos manualmente.', 'error');
+  }
 }
 
 function handleAddIngresoGuia(e) {
   e.preventDefault();
-  const turno = document.getElementById('m2Turno').value;
-  const hora = document.getElementById('m2Hora').value;
-  const guiaRemision = document.getElementById('m2GuiaRem').value.trim();
-  const guiaPluma = document.getElementById('m2GuiaPluma').value.trim();
+  const { turno, hora } = appState.ui.m2Form;
+  const guiaRemision = (document.getElementById('m2GuiaRem').value || '').trim();
+  const guiaPluma = (document.getElementById('m2GuiaPluma').value || '').trim();
   const mermaAnteMortem = parseInt(document.getElementById('m2AnteMortem').value) || 0;
 
-  const detalleJabas = appState.ui.m2JabasRows
-    .filter(r => (parseInt(r.jabas) || 0) > 0)
-    .map(r => {
-      const jabas = parseInt(r.jabas) || 0;
-      const porJaba = parseInt(r.porJaba) || 3;
-      return {
-        jabas,
-        porJaba,
-        subtotal: jabas * porJaba,
-        pesoKg: parseFloat(r.pesoKg) || 0
-      };
-    });
+  if (!guiaRemision && !guiaPluma) {
+    showToast('Registra la Guía de Remisión o la Guía Pluma (basta con una de las dos).', 'error');
+    return;
+  }
 
-  if (detalleJabas.length === 0) {
+  const filasValidas = appState.ui.m2JabasRows.filter(r => (parseInt(r.jabas) || 0) > 0);
+
+  if (filasValidas.length === 0) {
     showToast('Agrega al menos una fila con cantidad de jabas.', 'error');
     return;
   }
 
+  if (filasValidas.some(r => (parseInt(r.porJaba) || 0) < 1)) {
+    showToast('Indica cuántos pavos entran por jaba en cada fila.', 'error');
+    return;
+  }
+
+  const detalleJabas = filasValidas.map(r => {
+    const jabas = parseInt(r.jabas) || 0;
+    const porJaba = parseInt(r.porJaba) || 0;
+    return {
+      jabas,
+      porJaba,
+      subtotal: jabas * porJaba,
+      pesoKg: parseFloat(r.pesoKg) || 0
+    };
+  });
+
   const cantJabas = detalleJabas.reduce((a, d) => a + d.jabas, 0);
   const cantidadGuia = detalleJabas.reduce((a, d) => a + d.subtotal, 0);
+  const fotoGuia = appState.ui.m2FotoGuia;
 
   appState.faenadoLotes.unshift({
     id: 'LOT-' + Date.now(),
@@ -1420,12 +1621,19 @@ function handleAddIngresoGuia(e) {
     pavosPorJaba: detalleJabas[0].porJaba,
     cantidadGuia,
     mermaAnteMortem,
-    fotoEvidencia: true,
+    fotoEvidencia: !!fotoGuia,
+    fotoGuia: fotoGuia || null,
     observacion: `${detalleJabas.length} pesadas registradas (${cantJabas} jabas = ${cantidadGuia} aves).`
   });
 
-  appState.ui.m2JabasRows = [{ jabas: 20, porJaba: 3, pesoKg: '' }];
-  showToast(`Guía ${guiaRemision} (${cantJabas} jabas = ${cantidadGuia} aves) registrada.`, 'success');
+  appState.ui.m2JabasRows = [{ jabas: '', porJaba: '', pesoKg: '' }];
+  appState.ui.m2Form = { turno: 'NOCHE_ANTERIOR', hora: '06:30', guiaRem: '', guiaPluma: '', anteMortem: 0 };
+  appState.ui.m2FotoGuia = null;
+  appState.ui.m2ScanEstado = 'idle';
+  appState.ui.m2ScanPesos = [];
+  appState.ui.m2ScanMsg = '';
+
+  showToast(`Guía ${guiaRemision || guiaPluma} (${cantJabas} jabas = ${cantidadGuia} aves) registrada.`, 'success');
   renderApp();
 }
 
@@ -1441,7 +1649,9 @@ function handleAddMatada(e) {
     fecha: appState.activeDay,
     hora,
     cantidad,
-    obs
+    obs,
+    registradoPor: ROLES_PERMISSIONS[appState.currentRole].name,
+    registradoEl: new Date().toLocaleString('es-PE')
   });
 
   showToast(`Matada (+${cantidad} pavos pelados) sumada al acumulado del ${appState.activeDay}.`, 'success');
@@ -1449,6 +1659,11 @@ function handleAddMatada(e) {
 }
 
 function updateMatadaCant(matId, newVal) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Registro cerrado: solo Gerencia/Admin puede editar una matada ya registrada.', 'error');
+    renderModuleOnly();
+    return;
+  }
   const m = appState.matadasLog.find(x => x.id === matId);
   if (!m) return;
   m.cantidad = Math.max(1, parseInt(newVal) || 1);
@@ -1457,6 +1672,11 @@ function updateMatadaCant(matId, newVal) {
 }
 
 function deleteMatada(matId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Registro cerrado: solo Gerencia/Admin puede eliminar una matada ya registrada.', 'error');
+    renderModuleOnly();
+    return;
+  }
   appState.matadasLog = appState.matadasLog.filter(x => x.id !== matId);
   showToast('Matada eliminada del acumulado.', 'info');
   renderModuleOnly();
@@ -1467,10 +1687,15 @@ function viewSimulatedGuiaPhoto(loteId) {
   if (!l) return;
   const detalle = l.detalleJabas && l.detalleJabas.length > 0
     ? l.detalleJabas
-    : [{ jabas: l.cantJabas || 0, porJaba: l.pavosPorJaba || 3, subtotal: l.cantidadGuia, pesoKg: 0 }];
+    : [{ jabas: l.cantJabas || 0, porJaba: l.pavosPorJaba || 0, subtotal: l.cantidadGuia, pesoKg: 0 }];
+
+  const guiasTxt = [
+    l.guiaRemision ? `GUÍA REMISIÓN: ${l.guiaRemision}` : '',
+    l.guiaPluma ? `GUÍA PLUMA: ${l.guiaPluma}` : ''
+  ].filter(Boolean).join(' | ');
 
   openModal(
-    `Detalle Guía Pluma — ${l.guiaPluma}`,
+    `Detalle de Ingreso — ${l.guiaRemision || l.guiaPluma}`,
     `
       <div class="bg-slate-900 text-white rounded-xl p-5 space-y-3 border-2 border-dashed border-emerald-400">
         <div class="flex items-center justify-between text-xs text-emerald-400 font-mono">
@@ -1478,11 +1703,11 @@ function viewSimulatedGuiaPhoto(loteId) {
           <span>7POLLITOS - PAVO PLANTA</span>
         </div>
         <div class="bg-white text-slate-900 rounded-lg p-4 font-mono text-xs space-y-2.5">
-          <div class="font-bold text-sm border-b pb-1">GUÍA REMISIÓN: ${l.guiaRemision} | GUÍA PLUMA: ${l.guiaPluma}</div>
+          <div class="font-bold text-sm border-b pb-1">${guiasTxt}</div>
           <div class="space-y-1">
             ${detalle.map((d, i) => `
               <div class="flex justify-between bg-slate-100 px-2.5 py-1 rounded">
-                <span>Pesada #${i + 1}: <strong>${d.jabas} jabas</strong> x <strong>${d.porJaba} pavos</strong></span>
+                <span>Pesada #${i + 1}: <strong>${d.jabas} jabas</strong> × <strong>${d.porJaba} pavos</strong></span>
                 <span><strong>${d.subtotal} aves</strong> ${d.pesoKg ? `(${d.pesoKg} kg)` : ''}</span>
               </div>
             `).join('')}
@@ -1492,6 +1717,9 @@ function viewSimulatedGuiaPhoto(loteId) {
             <span class="text-emerald-700">${l.cantidadGuia} PAVOS (Apto: ${l.cantidadGuia - l.mermaAnteMortem})</span>
           </div>
         </div>
+        ${l.fotoGuia
+          ? `<img src="${l.fotoGuia}" alt="Guía Pluma escaneada" class="w-full rounded-lg border border-emerald-400/60 bg-white" />`
+          : `<div class="text-[11px] text-slate-400 font-mono text-center">SIN FOTO DE GUÍA PLUMA (OPCIONAL)</div>`}
       </div>
     `
   );
