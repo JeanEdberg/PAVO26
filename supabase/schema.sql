@@ -70,10 +70,11 @@ grant select, insert on public.bitacora to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 4. Tiempo real (opcional): permite que otra pestaña/equipo vea los cambios
---    sin recargar. Descomenta si lo quieres.
+-- 4. Tiempo real: permite que otra pestaña/equipo vea los cambios sin recargar.
+--    La app ya se suscribe (nubeSuscribirRealtime); sin esta linea solo se
+--    sincroniza al guardar y al recargar.
 -- ---------------------------------------------------------------------------
--- alter publication supabase_realtime add table public.app_estado;
+alter publication supabase_realtime add table public.app_estado;
 
 -- ---------------------------------------------------------------------------
 -- 5. Registro inicial vacío (la app lo llena con sus datos semilla)

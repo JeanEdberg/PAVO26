@@ -47,3 +47,15 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - Esquema y permisos: `supabase/schema.sql` (crear tablas + políticas RLS + `GRANT` a `anon`).
   Sin los `GRANT` Supabase responde `permission denied for table app_estado`.
 - Si la nube está vacía, la app sube el estado semilla en la primera carga.
+
+## Respaldo y tiempo real
+
+- M7 → "Respaldo y restauración" (`renderPanelRespaldo`, solo ADMIN): descarga el estado
+  completo en JSON (`descargarRespaldoJSON`) y cada colección en CSV para Excel
+  (`descargarCSV`, con BOM y escape de comas/comillas). `importarRespaldo` reemplaza las
+  secciones presentes en el archivo y se sincroniza a la nube.
+- `descargarArchivo(nombre, contenido, mime)` es el helper común de descargas (Blob + anchor).
+- `nubeSuscribirRealtime()` abre el canal `app_estado_principal` (postgres_changes UPDATE) y
+  `nubeAplicarCambioRemoto()` aplica el documento remoto; el hash `nubeUltimoHash` evita
+  reprocesar el eco del propio guardado. Requiere
+  `alter publication supabase_realtime add table public.app_estado;` (incluido en `supabase/schema.sql`).
