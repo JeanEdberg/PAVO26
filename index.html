@@ -87,8 +87,142 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
+  <!-- ===================== PANTALLA DE INICIO DE SESIÓN ===================== -->
+  <div id="loginScreen" class="hidden fixed inset-0 z-[60] overflow-y-auto bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950">
+    <div class="min-h-full flex items-center justify-center p-4 sm:p-6">
+      <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-2 rounded-3xl overflow-hidden shadow-2xl border border-slate-700/70">
+
+        <!-- Panel de marca -->
+        <div class="hidden lg:flex flex-col justify-between bg-slate-900 p-8 border-r border-slate-700/70">
+          <div class="flex items-center gap-3">
+            <div class="w-16 h-16 rounded-2xl bg-white p-1 flex items-center justify-center shadow-lg border-2 border-amber-400">
+              <svg viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                <path d="M35 28 H88 L56 96 H42 L72 39 H35 Z" fill="#18181b" />
+                <ellipse cx="58" cy="20" rx="12" ry="9" fill="#fde047" stroke="#eab308" stroke-width="1.5"/>
+                <polygon points="55,21 63,21 59,26" fill="#f97316"/>
+                <circle cx="55" cy="17" r="1.6" fill="#18181b"/>
+                <circle cx="63" cy="17" r="1.6" fill="#18181b"/>
+                <circle cx="57" cy="48" r="10" fill="#fde047" stroke="#eab308" stroke-width="1.5"/>
+                <circle cx="43" cy="65" r="8.5" fill="#fef08a" stroke="#eab308" stroke-width="1.5"/>
+                <circle cx="82" cy="63" r="9" fill="#fde047" stroke="#eab308" stroke-width="1.5"/>
+                <circle cx="38" cy="86" r="10" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/>
+                <circle cx="72" cy="87" r="10" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/>
+                <circle cx="53" cy="100" r="10.5" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/>
+                <polygon points="46,109 53,111 46,114" fill="#f472b6"/>
+                <polygon points="60,109 53,111 60,114" fill="#f472b6"/>
+              </svg>
+            </div>
+            <div>
+              <div class="text-xl text-amber-300 font-bree leading-tight">7POLLITOS - PAVO</div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Campaña 20 - 24/12</div>
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <h2 class="text-2xl font-bree text-white leading-snug">Proyección, pesaje y despacho<br>de pavo vivo y faenado</h2>
+            <ul class="space-y-2 text-xs text-slate-300">
+              <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Pedidos por cliente y día de campaña</li>
+              <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Guías internas con peso por bolsa y foto</li>
+              <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Tara manual de jabas y descuentos por merma</li>
+              <li class="flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Liquidación por cliente con abonos y saldos</li>
+            </ul>
+          </div>
+
+          <div class="text-[10px] text-slate-500">Base de datos sincronizada: <span class="text-emerald-400 font-mono">7Pollitos_Pavo_20_24_12</span></div>
+        </div>
+
+        <!-- Panel de acceso -->
+        <div class="bg-white p-6 sm:p-8">
+          <div class="lg:hidden flex items-center gap-2 mb-4">
+            <div class="w-10 h-10 rounded-xl bg-slate-900 p-1 border-2 border-amber-400 flex items-center justify-center">
+              <span class="text-amber-300 font-bree text-lg">7</span>
+            </div>
+            <div>
+              <div class="text-base font-bree text-slate-900 leading-tight">7POLLITOS - PAVO</div>
+              <div class="text-[9px] font-bold uppercase text-emerald-700">Campaña 20 - 24/12</div>
+            </div>
+          </div>
+
+          <h1 class="text-xl font-bree text-slate-900">Iniciar sesión</h1>
+          <p class="text-xs text-slate-500 mt-1">Ingresa con tus credenciales de colaborador o accede como soporte técnico.</p>
+
+          <div class="mt-4 grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl">
+            <button id="loginTabCOLAB" onclick="switchLoginTab('COLABORADOR')" class="py-2 rounded-lg text-xs font-bold transition bg-slate-900 text-white shadow">
+              <i data-lucide="users" class="w-3.5 h-3.5 inline-block mr-1 -mt-0.5"></i> COLABORADORES
+            </button>
+            <button id="loginTabDEV" onclick="switchLoginTab('DESARROLLADOR')" class="py-2 rounded-lg text-xs font-bold transition text-slate-600 hover:bg-white">
+              <i data-lucide="terminal" class="w-3.5 h-3.5 inline-block mr-1 -mt-0.5"></i> DESARROLLADOR
+            </button>
+          </div>
+
+          <div id="loginError" class="hidden mt-3 rounded-xl bg-red-50 border border-red-300 text-red-800 text-[11px] font-semibold px-3 py-2"></div>
+
+          <!-- Formulario colaboradores -->
+          <form id="loginFormCOLAB" onsubmit="loginColaborador(event)" class="mt-4 space-y-3">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">ID (Número de DNI)</label>
+              <div class="relative">
+                <i data-lucide="id-card" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                <input id="loginDni" type="text" inputmode="numeric" maxlength="8" placeholder="8 dígitos" oninput="this.value=this.value.replace(/\D/g,'').slice(0,8)" class="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">PIN de Acceso</label>
+              <div class="relative">
+                <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                <input id="loginPin" type="password" inputmode="numeric" maxlength="6" placeholder="4 a 6 dígitos" oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)" class="w-full pl-9 pr-11 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+                <button type="button" onclick="togglePinField('loginPin', this)" class="absolute right-2 top-2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Mostrar / ocultar PIN">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow flex items-center justify-center gap-2">
+              <i data-lucide="log-in" class="w-4 h-4"></i>
+              <span>Ingresar al sistema</span>
+            </button>
+            <p class="text-[10px] text-slate-500 leading-relaxed">Demo: Admin <span class="font-mono font-bold">40123456</span> / PIN <span class="font-mono font-bold">180326</span> &bull; Chofer BLANCO <span class="font-mono font-bold">40123451</span> / <span class="font-mono font-bold">552817</span> &bull; Vendedor <span class="font-mono font-bold">41234567</span> / <span class="font-mono font-bold">240518</span></p>
+          </form>
+
+          <!-- Formulario desarrollador -->
+          <form id="loginFormDEV" onsubmit="loginDesarrollador(event)" class="mt-4 space-y-3 hidden">
+            <div class="bg-slate-900 text-slate-200 rounded-xl px-3 py-2 text-[11px] flex items-start gap-2">
+              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i>
+              <span>Acceso exclusivo de soporte técnico: módulos completos, bitácora del sistema y configuración maestra.</span>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">ID de Desarrollador</label>
+              <div class="relative">
+                <i data-lucide="user-cog" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                <input id="loginDevId" type="text" inputmode="numeric" maxlength="8" placeholder="ID de soporte" oninput="this.value=this.value.replace(/\D/g,'').slice(0,8)" class="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Contraseña / PIN Maestro</label>
+              <div class="relative">
+                <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+                <input id="loginDevPin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN maestro" class="w-full pl-9 pr-11 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:outline-none font-mono text-sm font-bold tracking-widest" />
+                <button type="button" onclick="togglePinField('loginDevPin', this)" class="absolute right-2 top-2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Mostrar / ocultar">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow flex items-center justify-center gap-2">
+              <i data-lucide="terminal" class="w-4 h-4"></i>
+              <span>Acceso Desarrollador</span>
+            </button>
+            <p class="text-[10px] text-slate-500">Demo soporte: ID <span class="font-mono font-bold">00000000</span> / PIN <span class="font-mono font-bold">202626</span></p>
+          </form>
+
+          <div class="mt-5 pt-4 border-t border-slate-200 text-[10px] text-slate-400 text-center">
+            7POLLITOS - PAVO &bull; Sistema de Proyección y Despacho &bull; Planta &amp; Ruta
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOP BAR CORPORATIVA -->
-  <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-40 no-print border-b border-amber-500/40">
+  <header id="appHeader" class="bg-slate-900 text-white shadow-lg sticky top-0 z-40 no-print border-b border-amber-500/40">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
       <!-- Brand con Logotipo 7POLLITOS -->
       <div class="flex items-center justify-between">
@@ -144,14 +278,25 @@
         </div>
       </div>
 
-      <!-- Selector de Rol / Usuario Activo -->
+      <!-- Usuario de la sesión -->
       <div class="flex flex-wrap items-center gap-2 bg-slate-800/90 p-2 rounded-xl border border-slate-700">
         <div class="flex items-center gap-1.5 text-xs text-slate-300 pl-1">
           <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
-          <span class="font-semibold hidden sm:inline">Usuario Activo:</span>
+          <span class="font-semibold hidden sm:inline">Sesión:</span>
         </div>
-        <select id="roleSelector" onchange="changeActiveUser(this.value)" class="bg-slate-900 text-white text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg border border-blue-600 focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"></select>
+        <div id="sessionUserChip" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-blue-600 text-xs font-bold text-white max-w-[230px]">
+          <span class="truncate">—</span>
+        </div>
+        <select id="roleSelector" onchange="changeActiveUser(this.value)" class="hidden bg-slate-900 text-white text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg border border-blue-600 focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"></select>
         <span id="roleBadge" class="text-[11px] px-2.5 py-1 rounded-md font-bold bg-emerald-600 text-white">6/6 Módulos</span>
+        <button id="devLogsBtn" onclick="openDevLogsModal()" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-900 text-[11px] font-extrabold">
+          <i data-lucide="scroll-text" class="w-3.5 h-3.5"></i>
+          <span>Logs</span>
+        </button>
+        <button onclick="cerrarSesion()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-600 text-white text-[11px] font-bold">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Cerrar Sesión</span>
+        </button>
       </div>
     </div>
 
@@ -192,13 +337,13 @@
   </div>
 
   <!-- CONTENIDO PRINCIPAL -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
+  <main id="appMain" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5">
     <div id="roleBanner" class="mb-4 rounded-xl p-3.5 border flex items-center justify-between gap-3 shadow-sm"></div>
     <section id="moduleContent" class="space-y-6"></section>
   </main>
 
   <!-- FOOTER -->
-  <footer class="bg-slate-900 text-slate-400 text-xs py-4 px-6 mt-10 no-print border-t border-slate-800">
+  <footer id="appFooter" class="bg-slate-900 text-slate-400 text-xs py-4 px-6 mt-10 no-print border-t border-slate-800">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
       <div><strong class="text-amber-300">7POLLITOS - PAVO</strong> &mdash; Sistema de Proyección (Pavo Vivo / Faenado), Pesaje por Carro y Liquidación de Cuentas.</div>
       <div>Base de datos sincronizada: <span class="text-emerald-400 font-mono">7Pollitos_Pavo_20_24_12</span></div>
@@ -275,6 +420,15 @@ const COLABORADORES_CATALOGO = [
 
 const CATEGORIAS_LICENCIA = ['A-I', 'A-IIa', 'A-IIb', 'A-IIIa', 'A-IIIb', 'A-IIIc'];
 
+const MOTIVOS_DESCUENTO = ['Merma', 'Buche', 'Agua', 'Otro'];
+
+const GRUPO_TALONARIO = {
+  BLANCO: 'GRUPO 1 - BLANCO',
+  PLOMO: 'GRUPO 2 - PLOMO',
+  AZUL: 'GRUPO 3 - AZUL',
+  CAMAL: 'CAMAL'
+};
+
 const ROLES_PERMISSIONS = {
   ADMIN: {
     name: 'Gerencia / Admin',
@@ -322,7 +476,20 @@ const ROLES_PERMISSIONS = {
   }
 };
 
+const DEV_USER = {
+  id: 'DEV',
+  username: 'soporte',
+  nombre: 'Soporte Técnico (Desarrollador)',
+  rol: 'ADMIN',
+  estado: 'ACTIVO',
+  modulos: [1, 2, 3, 4, 5, 6, 7],
+  lockedCarro: null,
+  soloIngreso: false,
+  esDev: true
+};
+
 function getActiveUser() {
+  if (appState.sesion && appState.sesion.tipo === 'DESARROLLADOR') return DEV_USER;
   return appState.usuarios.find(u => u.id === appState.currentUser) || appState.usuarios[0];
 }
 
@@ -377,6 +544,12 @@ let appState = {
   currentUser: 'U-01',
   activeModule: 1,
   activeDay: '24/12/2025',
+
+  // SESIÓN DE TRABAJO (login de colaboradores / desarrollador)
+  sesion: { activa: false, userId: null, tipo: null, nombre: '', rol: '' },
+
+  // BITÁCORA DE ACTIVIDAD (visible para el perfil Desarrollador)
+  logs: [],
 
   // MÓDULO 1: PEDIDOS Y PROYECCIÓN DESDE EL 20/12 AL 24/12 (PAVO VIVO Y PAVO FAENADO)
   pedidos: [
@@ -621,12 +794,12 @@ let appState = {
 
   // MÓDULO 7: USUARIOS DEL SISTEMA Y SUS PERMISOS
   usuarios: [
-    { id: 'U-01', username: 'jean',        nombre: 'Gerencia / Admin (Jean)',        rol: 'ADMIN',    estado: 'ACTIVO', modulos: [1, 2, 3, 4, 5, 6, 7], lockedCarro: null,     soloIngreso: false },
-    { id: 'U-02', username: 'vendedor01',  nombre: 'Vendedor / Pedidos',             rol: 'VENDEDOR', estado: 'ACTIVO', modulos: [1],                    lockedCarro: null,     soloIngreso: true },
-    { id: 'U-03', username: 'planta01',    nombre: 'Planta / Faenado',               rol: 'PLANTA',   estado: 'ACTIVO', modulos: [2, 3],                 lockedCarro: null,     soloIngreso: false },
-    { id: 'U-04', username: 'marco',       nombre: 'Chofer Carro BLANCO (Marco)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'BLANCO', soloIngreso: false },
-    { id: 'U-05', username: 'carlos',      nombre: 'Chofer Carro PLOMO (Carlos)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'PLOMO',  soloIngreso: false },
-    { id: 'U-06', username: 'luis',        nombre: 'Chofer Carro AZUL (Luis)',       rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'AZUL',   soloIngreso: false }
+    { id: 'U-01', username: 'jean',        nombre: 'Gerencia / Admin (Jean)',        rol: 'ADMIN',    estado: 'ACTIVO', modulos: [1, 2, 3, 4, 5, 6, 7], lockedCarro: null,     soloIngreso: false, dni: '40123456', pin: '180326', telefono: '951234000' },
+    { id: 'U-02', username: 'vendedor01',  nombre: 'Vendedor / Pedidos',             rol: 'VENDEDOR', estado: 'ACTIVO', modulos: [1],                    lockedCarro: null,     soloIngreso: true,  dni: '41234567', pin: '240518', telefono: '951234002' },
+    { id: 'U-03', username: 'planta01',    nombre: 'Planta / Faenado',               rol: 'PLANTA',   estado: 'ACTIVO', modulos: [2, 3],                 lockedCarro: null,     soloIngreso: false, dni: '42345678', pin: '310794', telefono: '951234003' },
+    { id: 'U-04', username: 'marco',       nombre: 'Chofer Carro BLANCO (Marco)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'BLANCO', soloIngreso: false, dni: '40123451', pin: '552817', telefono: '951234001' },
+    { id: 'U-05', username: 'carlos',      nombre: 'Chofer Carro PLOMO (Carlos)',    rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'PLOMO',  soloIngreso: false, dni: '41234562', pin: '607134', telefono: '951234002' },
+    { id: 'U-06', username: 'luis',        nombre: 'Chofer Carro AZUL (Luis)',       rol: 'CHOFER',   estado: 'ACTIVO', modulos: [4],                    lockedCarro: 'AZUL',   soloIngreso: false, dni: '42345673', pin: '738205', telefono: '951234003' }
   ],
 
   // REGISTRO DE ABONOS / ADELANTOS POR DÍA (alimenta el consolidado del Módulo 5)
@@ -774,16 +947,38 @@ function getCuentaCfg(codigo) {
     || { precioKg: (clienteObj && clienteObj.precioKg) || 17.50, taraPorBolsa: 0.15, abonos: 0 };
 }
 
+// Tara manual: en pavo VIVO se pesa cada jaba (jabas x kg por jaba); en FAENADO
+// no hay tara por bolsa y se descuenta manualmente merma / buche / agua.
+function getGuiaTaras(d) {
+  const m = getDespachoMetrics(d);
+  const cfg = getCuentaCfg(d.codigoCliente);
+  const tipo = getDespachoTipoProducto(d);
+  const esVivo = tipo === 'VIVO';
+  const manual = parseFloat(d.pesoJabaKg);
+  const pesoJabaKg = esVivo ? (isNaN(manual) ? cfg.taraPorBolsa : manual) : 0;
+  const descuentoKg = Math.max(0, parseFloat(d.descuentoKg) || 0);
+  return {
+    tipo: esVivo ? 'VIVO' : 'FAENADO',
+    pesoJabaKg,
+    taraJabas: esVivo ? m.totalBolsas * pesoJabaKg : 0,
+    descuentoKg,
+    descuentoMotivo: d.descuentoMotivo || '',
+    descuentoNota: d.descuentoNota || ''
+  };
+}
+
 function getGuiaLiquidacion(d) {
   const m = getDespachoMetrics(d);
   const cfg = getCuentaCfg(d.codigoCliente);
-  const tara = m.totalBolsas * cfg.taraPorBolsa;
-  const neto = Math.max(0, m.pesoBruto - tara);
+  const t = getGuiaTaras(d);
+  const neto = Math.max(0, m.pesoBruto - t.taraJabas - t.descuentoKg);
   return {
     totalBolsas: m.totalBolsas,
     totalPavos: m.totalPavos,
     pesoBruto: m.pesoBruto,
-    tara,
+    taraJabas: t.taraJabas,
+    descuentoKg: t.descuentoKg,
+    tara: t.taraJabas + t.descuentoKg,
     neto,
     precioKg: cfg.precioKg,
     monto: neto * cfg.precioKg
@@ -934,6 +1129,23 @@ const CAMPAIGN_DAYS = [
 ];
 
 function changeActiveUser(userId) {
+  const actual = getActiveUser();
+  if (actual.rol !== 'ADMIN') {
+    showToast('Solo el perfil ADMIN puede cambiar de usuario activo.', 'error');
+    renderNavigation();
+    return;
+  }
+  if (userId === 'DEV') {
+    appState.sesion = { activa: true, userId: 'DEV', tipo: 'DESARROLLADOR', nombre: DEV_USER.nombre, rol: 'ADMIN' };
+    appState.currentRole = 'ADMIN';
+    registrarLog('SESION', 'Cambio a perfil Desarrollador');
+    showToast('Perfil Desarrollador activo.', 'info');
+    renderApp();
+    return;
+  }
+  if (appState.sesion.tipo === 'DESARROLLADOR') {
+    appState.sesion = { activa: true, userId: null, tipo: 'COLABORADOR', nombre: '', rol: '' };
+  }
   const user = appState.usuarios.find(u => u.id === userId);
   if (!user) return;
   if (user.estado !== 'ACTIVO') {
@@ -974,19 +1186,44 @@ function renderNavigation() {
   const perms = getPerms();
   const isVendedor = perms.soloIngreso;
 
+  const usuario = getActiveUser();
+  const esDev = appState.sesion && appState.sesion.tipo === 'DESARROLLADOR';
+  const puedeCambiarUsuario = usuario.rol === 'ADMIN';
+
+  const chip = document.getElementById('sessionUserChip');
+  if (chip) {
+    chip.innerHTML = `<span class="truncate">${esDev ? '🛠' : perms.emoji} ${usuario.nombre}</span>`;
+  }
+
+  const devLogsBtn = document.getElementById('devLogsBtn');
+  if (devLogsBtn) {
+    devLogsBtn.classList.toggle('hidden', !esDev);
+    devLogsBtn.classList.toggle('flex', esDev);
+  }
+
   const roleSelector = document.getElementById('roleSelector');
   if (roleSelector) {
-    roleSelector.innerHTML = appState.usuarios
-      .filter(u => u.estado === 'ACTIVO')
-      .map(u => {
-        const base = ROLES_PERMISSIONS[u.rol] || ROLES_PERMISSIONS.ADMIN;
-        return `<option value="${u.id}" ${u.id === appState.currentUser ? 'selected' : ''}>${base.emoji} ${u.nombre} — ${base.label}</option>`;
-      })
-      .join('');
+    roleSelector.classList.toggle('hidden', !puedeCambiarUsuario);
+    if (puedeCambiarUsuario) {
+      const opciones = appState.usuarios.filter(u => u.estado === 'ACTIVO');
+      if (esDev) {
+        opciones.unshift({ id: 'DEV', nombre: 'Soporte Técnico (Desarrollador)', rol: 'ADMIN' });
+      }
+      roleSelector.innerHTML = opciones
+        .map(u => {
+          const base = ROLES_PERMISSIONS[u.rol] || ROLES_PERMISSIONS.ADMIN;
+          const activo = esDev ? u.id === 'DEV' : u.id === appState.currentUser;
+          return `<option value="${u.id}" ${activo ? 'selected' : ''}>${u.id === 'DEV' ? '🛠' : base.emoji} ${u.nombre} — ${base.label}</option>`;
+        })
+        .join('');
+    }
   }
 
   const roleBadge = document.getElementById('roleBadge');
-  if (roleBadge) roleBadge.textContent = perms.badgeText;
+  if (roleBadge) {
+    roleBadge.textContent = esDev ? 'Acceso Desarrollador' : perms.badgeText;
+    roleBadge.className = `text-[11px] px-2.5 py-1 rounded-md font-bold ${esDev ? 'bg-amber-500 text-slate-900' : 'bg-emerald-600 text-white'}`;
+  }
 
   const dayBar = document.getElementById('campaignDayBar');
   if (dayBar) {
@@ -2569,7 +2806,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente *</label>
-            <select id="ngClienteCod" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold">
+            <select id="ngClienteCod" required onchange="updateNgTaraFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold">
               <option value="">-- Seleccionar Cliente --</option>
               ${CLIENTES_CATALOGO.map(c => `<option value="${c.codigo}" ${c.codigo===preselectCod?'selected':''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
             </select>
@@ -2614,6 +2851,42 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
           <div id="ngPesosGrid" class="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200"></div>
         </div>
 
+        <div class="space-y-2">
+          <div id="ngTaraVivo" class="bg-amber-50 border border-amber-300 rounded-xl p-3">
+            <div class="flex flex-wrap items-end gap-3">
+              <div class="flex-1 min-w-[150px]">
+                <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">Peso de cada jaba (kg) — manual *</label>
+                <input type="number" step="0.10" min="0" id="ngPesoJaba" value="7.00" oninput="updateNgTaraPreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-sm font-extrabold text-center" />
+              </div>
+              <div class="text-[11px] text-amber-900 leading-tight">
+                Tara = <strong id="ngTaraPreview" class="font-mono">0.00 kg</strong><br>
+                <span class="text-[10px] text-amber-800">jabas &times; kg por jaba</span>
+              </div>
+            </div>
+            <p class="text-[10px] text-amber-800 mt-1">Pavo vivo: se pesa la jaba en cada entrega (ej. 3 jabas &times; 7.00 kg = 21.00 kg de tara).</p>
+          </div>
+
+          <div id="ngDescFaenado" class="bg-sky-50 border border-sky-300 rounded-xl p-3 hidden">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-[10px] font-bold text-sky-900 uppercase mb-1">Descuento manual (kg)</label>
+                <input type="number" step="0.10" min="0" id="ngDescuentoKg" value="0.00" placeholder="0.00" class="w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-sm font-extrabold text-center" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-sky-900 uppercase mb-1">Motivo</label>
+                <select id="ngDescuentoMotivo" class="w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-xs font-bold">
+                  ${MOTIVOS_DESCUENTO.map(m => `<option value="${m}">${m}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-sky-900 uppercase mb-1">Reporte del cliente</label>
+                <input id="ngDescuentoNota" placeholder="Ej. Reportó 1.2 kg de agua" class="w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-xs" />
+              </div>
+            </div>
+            <p class="text-[10px] text-sky-800 mt-1">Pavo faenado en bolsa: sin tara automática por bolsa. El descuento por merma / buche / agua se resta del peso bruto en el Módulo 6.</p>
+          </div>
+        </div>
+
         <div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 space-y-2">
           <label class="flex items-center justify-between cursor-pointer">
             <span class="text-xs font-bold text-emerald-950 flex items-center gap-2">
@@ -2640,6 +2913,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
 
   rebuildChoferPesosGrid('ng');
   updateNgViajeInfo(carroKey);
+  updateNgTaraFields();
 }
 
 function updateNgViajeInfo(carroKey) {
@@ -2686,6 +2960,42 @@ function openChoferCaptureModal(despId) {
           <div id="edPesosGrid" class="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto p-2 bg-slate-50 rounded-xl border border-slate-200"></div>
         </div>
 
+        <div class="space-y-2">
+          <div id="edTaraVivo" class="bg-amber-50 border border-amber-300 rounded-xl p-3">
+            <div class="flex flex-wrap items-end gap-3">
+              <div class="flex-1 min-w-[150px]">
+                <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">Peso de cada jaba (kg) — manual *</label>
+                <input type="number" step="0.10" min="0" id="edPesoJaba" value="${d.pesoJabaKg != null ? Number(d.pesoJabaKg).toFixed(2) : '7.00'}" oninput="updateEdTaraPreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-sm font-extrabold text-center" />
+              </div>
+              <div class="text-[11px] text-amber-900 leading-tight">
+                Tara = <strong id="edTaraPreview" class="font-mono">0.00 kg</strong><br>
+                <span class="text-[10px] text-amber-800">jabas &times; kg por jaba</span>
+              </div>
+            </div>
+            <p class="text-[10px] text-amber-800 mt-1">Pavo vivo: se pesa la jaba en cada entrega.</p>
+          </div>
+
+          <div id="edDescFaenado" class="bg-sky-50 border border-sky-300 rounded-xl p-3 hidden">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-[10px] font-bold text-sky-900 uppercase mb-1">Descuento manual (kg)</label>
+                <input type="number" step="0.10" min="0" id="edDescuentoKg" value="${Number(d.descuentoKg || 0).toFixed(2)}" placeholder="0.00" class="w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-sm font-extrabold text-center" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-sky-900 uppercase mb-1">Motivo</label>
+                <select id="edDescuentoMotivo" class="w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-xs font-bold">
+                  ${MOTIVOS_DESCUENTO.map(m => `<option value="${m}" ${d.descuentoMotivo === m ? 'selected' : ''}>${m}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-sky-900 uppercase mb-1">Reporte del cliente</label>
+                <input id="edDescuentoNota" value="${escAttr(d.descuentoNota || '')}" placeholder="Ej. Reportó 1.2 kg de agua" class="w-full px-2.5 py-1.5 rounded-lg border border-sky-300 bg-white text-xs" />
+              </div>
+            </div>
+            <p class="text-[10px] text-sky-800 mt-1">Pavo faenado en bolsa: sin tara automática por bolsa.</p>
+          </div>
+        </div>
+
         <div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 space-y-2">
           <label class="flex items-center justify-between cursor-pointer">
             <span class="text-xs font-bold text-emerald-950 flex items-center gap-2">
@@ -2711,6 +3021,7 @@ function openChoferCaptureModal(despId) {
   );
 
   rebuildChoferPesosGrid('ed', d.pesos || []);
+  updateEdTaraFields(d.id);
 }
 
 function rebuildChoferPesosGrid(prefix, existingPesos = []) {
@@ -2743,6 +3054,51 @@ function recalcChoferModalTotal(prefix) {
   if (!grid || !prev) return;
   const sum = Array.from(grid.querySelectorAll('input')).reduce((a, inp) => a + (parseFloat(inp.value) || 0), 0);
   prev.textContent = `Total: ${sum.toFixed(2)} kg`;
+  if (prefix === 'ng') updateNgTaraPreview();
+  else updateEdTaraPreview();
+}
+
+function taraPreviewText(prefix) {
+  const b2 = parseInt(document.getElementById(prefix + 'BolsasX2')?.value) || 0;
+  const b1 = parseInt(document.getElementById(prefix + 'BolsasX1')?.value) || 0;
+  const pesoJaba = parseFloat(document.getElementById(prefix + 'PesoJaba')?.value) || 0;
+  const el = document.getElementById(prefix + 'TaraPreview');
+  if (el) el.textContent = `${((b2 + b1) * pesoJaba).toFixed(2)} kg`;
+}
+
+function updateNgTaraPreview() { taraPreviewText('ng'); }
+function updateEdTaraPreview() { taraPreviewText('ed'); }
+
+function toggleTaraBoxes(prefix, esVivo) {
+  const vivo = document.getElementById(prefix + 'TaraVivo');
+  const faenado = document.getElementById(prefix + 'DescFaenado');
+  if (vivo) vivo.classList.toggle('hidden', !esVivo);
+  if (faenado) faenado.classList.toggle('hidden', esVivo);
+  taraPreviewText(prefix);
+}
+
+function updateNgTaraFields() {
+  const sel = document.getElementById('ngClienteCod');
+  const ped = sel ? appState.pedidos.find(p => p.codigo === sel.value) : null;
+  toggleTaraBoxes('ng', !!ped && ped.tipoProducto === 'VIVO');
+}
+
+function updateEdTaraFields(despId) {
+  const d = despId ? appState.despachos.find(x => x.id === despId) : null;
+  toggleTaraBoxes('ed', !!d && getDespachoTipoProducto(d) === 'VIVO');
+}
+
+function readTaraInputs(prefix) {
+  const pesoJaba = parseFloat(document.getElementById(prefix + 'PesoJaba')?.value);
+  const descuentoKg = parseFloat(document.getElementById(prefix + 'DescuentoKg')?.value);
+  const descuentoMotivo = document.getElementById(prefix + 'DescuentoMotivo')?.value || '';
+  const descuentoNota = (document.getElementById(prefix + 'DescuentoNota')?.value || '').trim();
+  return {
+    pesoJabaKg: isNaN(pesoJaba) ? null : Math.max(0, pesoJaba),
+    descuentoKg: isNaN(descuentoKg) ? 0 : Math.max(0, descuentoKg),
+    descuentoMotivo,
+    descuentoNota
+  };
 }
 
 function saveNuevaGuiaChofer(e, carroKey) {
@@ -2760,9 +3116,15 @@ function saveNuevaGuiaChofer(e, carroKey) {
   const viajeSel = document.getElementById('ngViajeId');
   const viajeId = viajeSel ? viajeSel.value : '';
   const pedidoCliente = appState.pedidos.find(p => p.codigo === codigoCliente);
+  const tara = readTaraInputs('ng');
+  const esVivo = !!pedidoCliente && pedidoCliente.tipoProducto === 'VIVO';
 
   if (pesos.length === 0) {
     showToast('Ingresa al menos el peso de una bolsa.', 'error');
+    return;
+  }
+  if (esVivo && !(tara.pesoJabaKg > 0)) {
+    showToast('Pavo vivo: ingresa el peso manual de cada jaba (kg).', 'error');
     return;
   }
 
@@ -2783,6 +3145,10 @@ function saveNuevaGuiaChofer(e, carroKey) {
     bolsasX2,
     bolsasX1,
     pesos,
+    pesoJabaKg: esVivo ? tara.pesoJabaKg : null,
+    descuentoKg: esVivo ? 0 : tara.descuentoKg,
+    descuentoMotivo: esVivo ? '' : tara.descuentoMotivo,
+    descuentoNota: esVivo ? '' : tara.descuentoNota,
     estadoEntrega: 'ENTREGADO_OK',
     horaEntrega: hora,
     fotoGuiaChofer: true,
@@ -2791,6 +3157,7 @@ function saveNuevaGuiaChofer(e, carroKey) {
   });
 
   closeModal();
+  registrarLog('GUIA', `Guía #${guiaInterna} registrada — ${clienteObj.nombre} (${carroKey})`);
   showToast(`Guía #${guiaInterna} con foto registrada en Base General.`, 'success');
   renderApp();
 }
@@ -2806,9 +3173,15 @@ function saveChoferEditEntrega(e, despId) {
     .map(inp => parseFloat(inp.value))
     .filter(v => !isNaN(v) && v > 0);
   const obs = document.getElementById('edObs').value.trim();
+  const tara = readTaraInputs('ed');
+  const esVivo = getDespachoTipoProducto(d) === 'VIVO';
 
   if (pesos.length === 0) {
     showToast('Ingresa los pesos por bolsa antes de confirmar.', 'error');
+    return;
+  }
+  if (esVivo && !(tara.pesoJabaKg > 0)) {
+    showToast('Pavo vivo: ingresa el peso manual de cada jaba (kg).', 'error');
     return;
   }
 
@@ -2818,6 +3191,10 @@ function saveChoferEditEntrega(e, despId) {
   d.bolsasX2 = bolsasX2;
   d.bolsasX1 = bolsasX1;
   d.pesos = pesos;
+  d.pesoJabaKg = esVivo ? tara.pesoJabaKg : null;
+  d.descuentoKg = esVivo ? 0 : tara.descuentoKg;
+  d.descuentoMotivo = esVivo ? '' : tara.descuentoMotivo;
+  d.descuentoNota = esVivo ? '' : tara.descuentoNota;
   d.estadoEntrega = 'ENTREGADO_OK';
   d.horaEntrega = d.horaEntrega || hora;
   d.fotoGuiaChofer = true;
@@ -2825,60 +3202,152 @@ function saveChoferEditEntrega(e, despId) {
   d.observacionChofer = obs;
 
   closeModal();
+  registrarLog('GUIA', `Guía #${d.guiaInterna} actualizada — pesos / foto / tara`);
   showToast(`Guía #${d.guiaInterna} confirmada con foto y pesos actualizados.`, 'success');
   renderApp();
+}
+
+function buildGuiaTalonarioHTML(d) {
+  const m = getDespachoMetrics(d);
+  const info = getDespachoViajeInfo(d);
+  const ped = appState.pedidos.find(p => p.codigo === d.codigoCliente);
+  const liq = getGuiaLiquidacion(d);
+  const [dd = '--', mm = '--', yyyy = '----'] = String(d.fecha || '').split('/');
+  const nro = String(d.guiaInterna || '').padStart(6, '0');
+  const grupo = GRUPO_TALONARIO[d.canal] || getCanalLabel(d.canal);
+  const vendedor = (ped && ped.vendedor) || 'Administración';
+  const pesos = d.pesos || [];
+
+  const filas = Array.from({ length: 10 }).map((_, i) => {
+    const mk = (idx) => {
+      if (idx >= m.totalBolsas) return { cantd: '', peso: '' };
+      return { cantd: idx < (d.bolsasX2 || 0) ? '2' : '1', peso: Number(pesos[idx] || 0).toFixed(1) };
+    };
+    const izq = mk(i);
+    const der = mk(i + 10);
+    return `
+      <tr>
+        <td style="border:1px solid #0f172a;padding:3px 4px;text-align:center;font-family:monospace;font-size:11px;width:16%">${izq.cantd}</td>
+        <td style="border:1px solid #0f172a;padding:3px 4px;text-align:center;font-family:monospace;font-size:11px;width:34%">${izq.peso}</td>
+        <td style="border:1px solid #0f172a;border-left:2px solid #0f172a;padding:3px 4px;text-align:center;font-family:monospace;font-size:11px;width:16%">${der.cantd}</td>
+        <td style="border:1px solid #0f172a;padding:3px 4px;text-align:center;font-family:monospace;font-size:11px;width:34%">${der.peso}</td>
+      </tr>`;
+  }).join('');
+
+  return `
+    <div style="background:#fff;color:#0f172a;border:2px solid #0f172a;border-radius:10px;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:58px;height:58px;flex-shrink:0">${LOGO_7POLLITOS_SVG}</div>
+          <div>
+            <div style="font-family:'Bree Serif',Georgia,serif;font-size:21px;font-weight:800;color:#1d4ed8;letter-spacing:.5px;line-height:1">GUIA INTERNA PAVO</div>
+            <div style="font-size:9px;color:#475569;font-weight:700;letter-spacing:.6px;margin-top:3px">7POLLITOS - PAVO &bull; CONTROL INTERNO DE DESPACHO</div>
+          </div>
+        </div>
+        <table style="border-collapse:collapse;text-align:center;font-size:9px;flex-shrink:0">
+          <tr>
+            <td style="border:1px solid #0f172a;padding:2px 8px;font-weight:800;color:#1e3a8a;width:34px">DIA</td>
+            <td style="border:1px solid #0f172a;padding:2px 8px;font-weight:800;color:#1e3a8a;width:34px">MES</td>
+            <td style="border:1px solid #0f172a;padding:2px 8px;font-weight:800;color:#1e3a8a;width:46px">A&Ntilde;O</td>
+          </tr>
+          <tr>
+            <td style="border:1px solid #0f172a;padding:4px 8px;font-family:monospace;font-size:14px;font-weight:800">${dd}</td>
+            <td style="border:1px solid #0f172a;padding:4px 8px;font-family:monospace;font-size:14px;font-weight:800">${mm}</td>
+            <td style="border:1px solid #0f172a;padding:4px 8px;font-family:monospace;font-size:13px;font-weight:800">${yyyy}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding-bottom:4px;border-bottom:2px solid #1d4ed8">
+        <div style="font-size:15px;font-weight:900;color:#1d4ed8;letter-spacing:.5px">${grupo}</div>
+        <div style="font-size:15px;font-weight:900;color:#dc2626;font-family:monospace">N&deg; ${nro}</div>
+      </div>
+
+      <div style="margin-top:8px;font-size:11px">
+        <div style="border-bottom:1px dotted #94a3b8;padding:3px 0"><strong>CLIENTE:</strong> [${d.codigoCliente}] ${d.cliente}</div>
+        <div style="border-bottom:1px dotted #94a3b8;padding:3px 0"><strong>VENDEDOR:</strong> ${vendedor}</div>
+        <div style="border-bottom:1px dotted #94a3b8;padding:3px 0"><strong>CHOFER:</strong> ${info.chofer}${info.viajeNum ? ` &nbsp;&bull;&nbsp; N&deg; VIAJE: ${info.viajeNum}` : ''}</div>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;margin-top:8px">
+        <thead>
+          <tr>
+            <th style="border:1px solid #0f172a;background:#e0e7ff;color:#1e3a8a;font-size:9px;padding:3px;text-transform:uppercase">CANTD</th>
+            <th style="border:1px solid #0f172a;background:#e0e7ff;color:#1e3a8a;font-size:9px;padding:3px;text-transform:uppercase">PESO</th>
+            <th style="border:1px solid #0f172a;border-left:2px solid #0f172a;background:#e0e7ff;color:#1e3a8a;font-size:9px;padding:3px;text-transform:uppercase">CANTD</th>
+            <th style="border:1px solid #0f172a;background:#e0e7ff;color:#1e3a8a;font-size:9px;padding:3px;text-transform:uppercase">PESO</th>
+          </tr>
+        </thead>
+        <tbody>${filas}</tbody>
+      </table>
+
+      <div style="display:flex;gap:10px;margin-top:9px">
+        <div style="flex:1;border:2px solid #1d4ed8;background:#eff6ff;border-radius:7px;padding:4px;text-align:center">
+          <div style="font-size:8px;font-weight:900;color:#1e3a8a;letter-spacing:.6px">TOTAL DE JABAS</div>
+          <div style="font-family:monospace;font-size:16px;font-weight:900;color:#1d4ed8">${m.totalBolsas} B</div>
+        </div>
+        <div style="flex:1;border:2px solid #1d4ed8;background:#eff6ff;border-radius:7px;padding:4px;text-align:center">
+          <div style="font-size:8px;font-weight:900;color:#1e3a8a;letter-spacing:.6px">TOTAL DE PAVOS</div>
+          <div style="font-family:monospace;font-size:16px;font-weight:900;color:#1d4ed8">${m.totalPavos} P</div>
+        </div>
+      </div>
+
+      <div style="margin-top:9px;text-align:center;font-style:italic;font-size:10px;color:#334155">
+        &ldquo;Pon tu delicia en el Se&ntilde;or, y &Eacute;l te dar&aacute; las peticiones de tu coraz&oacute;n. Salmos&rdquo;
+      </div>
+
+      <div style="margin-top:6px;display:flex;justify-content:space-between;font-size:8.5px;color:#64748b;font-family:monospace">
+        <span>BRUTO ${liq.pesoBruto.toFixed(2)} kg</span>
+        <span>TARA JABAS ${liq.taraJabas.toFixed(2)} kg</span>
+        <span>DESC. ${liq.descuentoKg.toFixed(2)} kg</span>
+        <span style="font-weight:800;color:#1e3a8a">NETO ${liq.neto.toFixed(2)} kg</span>
+      </div>
+    </div>
+  `;
 }
 
 function openGuiaInternaModal(despId) {
   const d = appState.despachos.find(x => x.id === despId);
   if (!d) return;
-  const m = getDespachoMetrics(d);
   const info = getDespachoViajeInfo(d);
 
   openModal(
-    `GUÍA INTERNA PAVO — #${d.guiaInterna}`,
+    `GUÍA INTERNA PAVO — N° ${String(d.guiaInterna).padStart(6, '0')}`,
     `
-      <div class="bg-white border-2 border-slate-900 rounded-xl p-5 text-xs space-y-4">
-        <div class="flex items-start justify-between border-b-2 border-slate-900 pb-3">
-          <div class="flex items-center gap-3">
-            <div class="w-11 h-11 shrink-0">${LOGO_7POLLITOS_SVG}</div>
-            <div>
-              <div class="text-lg font-bree text-slate-900">7POLLITOS - PAVO</div>
-              <div class="text-[11px] font-bold text-slate-600">GUÍA INTERNA DE DESPACHO A CLIENTE</div>
-            </div>
-          </div>
-          <div class="text-right font-mono">
-            <div class="text-sm font-extrabold text-blue-900">N° #${d.guiaInterna} (${d.canal})</div>
-            <div>Fecha: ${d.fecha}</div>
-          </div>
-        </div>
-
-        <div class="bg-slate-100 p-3 rounded-lg border border-slate-300 space-y-1">
-          <div><strong>CLIENTE:</strong> [${d.codigoCliente}] ${d.cliente}</div>
-          <div><strong>BOLSAS:</strong> ${d.bolsasX2} bolsas x2 + ${d.bolsasX1} bolsas x1 (Total: ${m.totalBolsas} bolsas)</div>
-          <div><strong>ESTADO:</strong> ${d.estadoEntrega === 'ENTREGADO_OK' ? `ENTREGADO CONFORME (${d.horaEntrega})` : 'PENDIENTE DE CONFIRMACIÓN'}</div>
-          <div class="text-slate-600"><strong>CHOFER:</strong> ${info.chofer} &bull; <strong>AYUDANTE:</strong> ${info.colaborador || '—'} &bull; <strong>VIAJE:</strong> ${info.viajeNum ? `#${info.viajeNum}` : '—'}</div>
-        </div>
-
-        <div>
-          <div class="font-bold text-slate-900 uppercase text-[11px] mb-1.5">Pesos Registrados por Bolsa (kg):</div>
-          <div class="grid grid-cols-5 gap-1.5 font-mono">
-            ${(d.pesos || []).map((w, idx) => `
-              <div class="border border-slate-300 rounded p-1.5 text-center">
-                <span class="block text-[9px] text-slate-400">P${idx + 1}</span>
-                <strong>${Number(w).toFixed(2)}</strong>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="bg-slate-900 text-white p-3 rounded-lg flex items-center justify-between font-mono">
-          <span>CANT. PAVOS: <strong>${m.totalPavos} UND</strong></span>
-          <span class="text-sm text-emerald-400 font-extrabold">TOTAL BRUTO: ${m.pesoBruto.toFixed(2)} KG</span>
-        </div>
+      ${buildGuiaTalonarioHTML(d)}
+      <div class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+        Unidad: <strong>${getCanalLabel(d.canal)}</strong> &bull; Chofer: <strong>${info.chofer}</strong>
+        ${info.colaborador ? ` &bull; Ayudante: <strong>${info.colaborador}</strong>` : ''}
+        &bull; Estado: <strong>${d.estadoEntrega === 'ENTREGADO_OK' ? `entregado (${d.horaEntrega})` : 'pendiente'}</strong>
       </div>
-    `
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cerrar</button>
+     <button onclick="imprimirGuiaInterna('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow flex items-center gap-1.5">
+       <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+       <span>Imprimir / PDF</span>
+     </button>`
   );
+}
+
+function imprimirGuiaInterna(despId) {
+  const d = appState.despachos.find(x => x.id === despId);
+  if (!d) return;
+  const win = window.open('', '_blank');
+  if (!win) {
+    showToast('Habilita las ventanas emergentes para imprimir la guía.', 'error');
+    return;
+  }
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+    <title>GUIA INTERNA PAVO ${String(d.guiaInterna).padStart(6, '0')}</title>
+    <style>
+      *{box-sizing:border-box}
+      body{margin:8mm;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#0f172a}
+      table{border-collapse:collapse}
+      @page{size:A5 portrait;margin:8mm}
+    </style></head><body>${buildGuiaTalonarioHTML(d)}</body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { win.print(); }, 350);
 }
 
 // ============================================================================
@@ -2921,7 +3390,7 @@ function renderConsolidadoCampania() {
           </div>
 
           ${card('Peso bruto', `${total.bruto.toFixed(2)} <span class="text-xs font-normal text-slate-500">kg</span>`)}
-          ${card('Tara descontada', `<span class="text-red-600">-${total.tara.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`)}
+          ${card('Tara + descuentos', `<span class="text-red-600">-${total.tara.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`, 'Jabas (vivo) + merma (faenado)')}
           ${card('Peso neto', `<span class="text-blue-950">${total.neto.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`, 'Base de liquidación')}
           ${card('Venta total', `<span class="text-emerald-700">S/ ${fmtMoney(total.venta)}</span>`, 'Peso neto × precio x kg', 'text-xl')}
           ${card('Abonado / cobrado', `<span class="text-emerald-700">S/ ${fmtMoney(total.abonado)}</span>`, 'Registro de abonos Mód. 6', 'text-xl')}
@@ -2942,7 +3411,7 @@ function renderConsolidadoCampania() {
                 <th class="px-2 py-3 text-center">Pavos Vivo</th>
                 <th class="px-2 py-3 text-center bg-emerald-950 text-emerald-300">Pavos Total</th>
                 <th class="px-3 py-3 text-right">P. Bruto</th>
-                <th class="px-3 py-3 text-right">Tara</th>
+                <th class="px-3 py-3 text-right">Tara / Desc.</th>
                 <th class="px-3 py-3 text-right bg-blue-950 text-blue-200">P. Neto</th>
                 <th class="px-3 py-3 text-right">Venta S/</th>
                 <th class="px-3 py-3 text-right">Abonado S/</th>
@@ -3165,15 +3634,17 @@ function getConsolidadoM6() {
     .slice()
     .sort((a, b) => fechaKey(a.fecha).localeCompare(fechaKey(b.fecha)) || String(a.guiaInterna).localeCompare(String(b.guiaInterna)));
 
-  const total = { guias: guias.length, bolsas: 0, pavos: 0, pavosVivo: 0, pavosFaenado: 0, bruto: 0, tara: 0, neto: 0, monto: 0 };
+  const total = { guias: guias.length, bolsas: 0, pavos: 0, pavosVivo: 0, pavosFaenado: 0, bruto: 0, taraJabas: 0, descuento: 0, tara: 0, neto: 0, monto: 0 };
 
   const filas = guias.map(d => {
     const m = getDespachoMetrics(d);
     const cfg = getCuentaCfg(d.codigoCliente);
     const cliente = CLIENTES_CATALOGO.find(c => c.codigo === d.codigoCliente);
     const tipo = getDespachoTipoProducto(d);
-    const tara = tipo === 'VIVO' ? 0 : m.totalBolsas * cfg.taraPorBolsa;
-    const neto = Math.max(0, m.pesoBruto - tara);
+    const tar = getGuiaTaras(d);
+    const taraJabas = tar.taraJabas;
+    const descuento = tar.descuentoKg;
+    const neto = Math.max(0, m.pesoBruto - taraJabas - descuento);
     const monto = neto * cfg.precioKg;
 
     total.bolsas += m.totalBolsas;
@@ -3181,7 +3652,9 @@ function getConsolidadoM6() {
     if (tipo === 'VIVO') total.pavosVivo += m.totalPavos;
     else total.pavosFaenado += m.totalPavos;
     total.bruto += m.pesoBruto;
-    total.tara += tara;
+    total.taraJabas += taraJabas;
+    total.descuento += descuento;
+    total.tara += taraJabas + descuento;
     total.neto += neto;
     total.monto += monto;
 
@@ -3190,8 +3663,11 @@ function getConsolidadoM6() {
       m,
       cfg,
       tipo,
+      tar,
       nombre: (cliente && cliente.nombre) || d.cliente || '—',
-      tara,
+      taraJabas,
+      descuento,
+      tara: taraJabas + descuento,
       neto,
       monto
     };
@@ -3207,8 +3683,8 @@ function getExtractoM6(cod) {
   appState.despachos.filter(d => d.codigoCliente === cod).forEach(d => {
     const m = getDespachoMetrics(d);
     const tipo = getDespachoTipoProducto(d);
-    const tara = tipo === 'VIVO' ? 0 : m.totalBolsas * cfg.taraPorBolsa;
-    const neto = Math.max(0, m.pesoBruto - tara);
+    const tar = getGuiaTaras(d);
+    const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
     movs.push({
       tipo: 'CARGO',
       fecha: d.fecha,
@@ -3219,7 +3695,11 @@ function getExtractoM6(cod) {
       bolsas: m.totalBolsas,
       pavos: m.totalPavos,
       bruto: m.pesoBruto,
-      tara,
+      taraJabas: tar.taraJabas,
+      descuento: tar.descuentoKg,
+      descuentoMotivo: tar.descuentoMotivo,
+      pesoJabaKg: tar.pesoJabaKg,
+      tara: tar.taraJabas + tar.descuentoKg,
       neto,
       precio: cfg.precioKg,
       monto: neto * cfg.precioKg,
@@ -3331,7 +3811,14 @@ function renderM6Consolidado() {
       </td>
       <td class="px-3 py-2.5 text-center font-bold">${f.m.totalBolsas}</td>
       <td class="px-3 py-2.5 text-right font-mono">${f.m.pesoBruto.toFixed(2)} kg</td>
-      <td class="px-3 py-2.5 text-right font-mono ${f.tara > 0 ? 'text-red-600' : 'text-slate-400'}">${f.tara > 0 ? `-${f.tara.toFixed(2)} kg` : '0.00 kg'}</td>
+      <td class="px-3 py-2.5 text-right font-mono ${f.taraJabas > 0 ? 'text-red-600' : 'text-slate-400'}">
+        ${f.taraJabas > 0 ? `-${f.taraJabas.toFixed(2)} kg` : '0.00 kg'}
+        ${f.taraJabas > 0 ? `<div class="text-[9px] text-slate-400 font-sans">${f.m.totalBolsas} &times; ${f.tar.pesoJabaKg.toFixed(2)}</div>` : ''}
+      </td>
+      <td class="px-3 py-2.5 text-right font-mono ${f.descuento > 0 ? 'text-amber-700' : 'text-slate-400'}">
+        ${f.descuento > 0 ? `-${f.descuento.toFixed(2)} kg` : '0.00 kg'}
+        ${f.descuento > 0 ? `<div class="text-[9px] text-amber-700 font-sans">${f.tar.descuentoMotivo || 'Merma'}</div>` : ''}
+      </td>
       <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/50">${f.neto.toFixed(2)} kg</td>
       <td class="px-3 py-2.5 text-right font-mono">S/ ${f.cfg.precioKg.toFixed(2)}</td>
       <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/60">S/ ${fmtMoney(f.monto)}</td>
@@ -3343,7 +3830,7 @@ function renderM6Consolidado() {
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         ${m6Kpi('Total Guías / Bultos', `${total.guias}`, `${total.bolsas} bolsas / jabas`)}
         ${m6Kpi('Total Pavos', `${total.pavos} und`, `${total.pavosFaenado} faenado &bull; ${total.pavosVivo} vivo`, 'text-emerald-800')}
-        ${m6Kpi('Peso Bruto / Tara', `${total.bruto.toFixed(2)} kg`, `Tara descontada: ${total.tara.toFixed(2)} kg`)}
+        ${m6Kpi('Peso Bruto / Desc.', `${total.bruto.toFixed(2)} kg`, `Tara jabas: ${total.taraJabas.toFixed(2)} kg &bull; Merma: ${total.descuento.toFixed(2)} kg`)}
         ${m6Kpi('Peso Neto Total', `${total.neto.toFixed(2)} kg`, 'Base de liquidación', 'text-blue-950')}
         <div class="bg-slate-900 text-white rounded-2xl border border-slate-800 p-3.5 shadow-md">
           <span class="block text-[10px] font-bold uppercase tracking-wide text-emerald-400">Venta Total</span>
@@ -3357,7 +3844,7 @@ function renderM6Consolidado() {
           <div>
             <span class="text-[11px] font-mono text-emerald-400">CONSOLIDADO GENERAL &bull; ${m6DiaLabel(dia).toUpperCase()}</span>
             <h2 class="text-lg font-bree">Cuentas por Cobrar — Todos los Clientes</h2>
-            <p class="text-xs text-slate-300">${total.guias} guías registradas &bull; el pavo vivo no descuenta tara</p>
+            <p class="text-xs text-slate-300">${total.guias} guías registradas &bull; vivo: tara de jabas pesada &bull; faenado: descuento por merma / buche / agua</p>
           </div>
           <button onclick="m6ImprimirConsolidado()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5 shrink-0">
             <i data-lucide="printer" class="w-3.5 h-3.5"></i>
@@ -3375,21 +3862,23 @@ function renderM6Consolidado() {
                 <th class="px-3 py-2.5">Guía</th>
                 <th class="px-3 py-2.5 text-center">Bolsas / Jaba</th>
                 <th class="px-3 py-2.5 text-right">Peso Bruto</th>
-                <th class="px-3 py-2.5 text-right">Tara</th>
+                <th class="px-3 py-2.5 text-right">Tara Jabas</th>
+                <th class="px-3 py-2.5 text-right">Desc. Merma</th>
                 <th class="px-3 py-2.5 text-right bg-blue-950 text-blue-200">Peso Neto</th>
                 <th class="px-3 py-2.5 text-right">Precio</th>
                 <th class="px-3 py-2.5 text-right bg-emerald-950 text-emerald-300">Monto</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
-              ${rowsHtml || `<tr><td colspan="10" class="p-6 text-center text-slate-500">No hay guías registradas para el día seleccionado.</td></tr>`}
+              ${rowsHtml || `<tr><td colspan="11" class="p-6 text-center text-slate-500">No hay guías registradas para el día seleccionado.</td></tr>`}
             </tbody>
             <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
               <tr>
                 <td colspan="4" class="px-3 py-3 text-right uppercase">Totales Generales (${total.guias} guías):</td>
                 <td class="px-3 py-3 text-center">${total.bolsas}</td>
                 <td class="px-3 py-3 text-right font-mono">${total.bruto.toFixed(2)} kg</td>
-                <td class="px-3 py-3 text-right font-mono text-red-600">-${total.tara.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-red-600">-${total.taraJabas.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-amber-700">-${total.descuento.toFixed(2)} kg</td>
                 <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${total.neto.toFixed(2)} kg</td>
                 <td class="px-3 py-3"></td>
                 <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${fmtMoney(total.monto)}</td>
@@ -3399,7 +3888,7 @@ function renderM6Consolidado() {
         </div>
 
         <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500">
-          Cada guía liquida su peso neto (peso bruto − tara por bolsa) con el precio por kg configurado en el maestro de clientes.
+          Cada guía liquida su peso neto = peso bruto − tara de jabas (jabas &times; kg por jaba, pavo vivo) − descuento manual (merma / buche / agua, pavo faenado), con el precio por kg del maestro de clientes.
         </div>
       </div>
     </div>
@@ -3436,7 +3925,14 @@ function renderM6Extracto() {
           </td>
           <td class="px-3 py-2.5 text-center font-bold">${mv.bolsas}</td>
           <td class="px-3 py-2.5 text-right font-mono">${mv.bruto.toFixed(2)} kg</td>
-          <td class="px-3 py-2.5 text-right font-mono ${mv.tara > 0 ? 'text-red-600' : 'text-slate-400'}">${mv.tara > 0 ? `-${mv.tara.toFixed(2)} kg` : '0.00 kg'}</td>
+          <td class="px-3 py-2.5 text-right font-mono ${mv.taraJabas > 0 ? 'text-red-600' : 'text-slate-400'}">
+            ${mv.taraJabas > 0 ? `-${mv.taraJabas.toFixed(2)} kg` : '0.00 kg'}
+            ${mv.taraJabas > 0 ? `<div class="text-[9px] text-slate-400 font-sans">${mv.bolsas} &times; ${mv.pesoJabaKg.toFixed(2)}</div>` : ''}
+          </td>
+          <td class="px-3 py-2.5 text-right font-mono ${mv.descuento > 0 ? 'text-amber-700' : 'text-slate-400'}">
+            ${mv.descuento > 0 ? `-${mv.descuento.toFixed(2)} kg` : '0.00 kg'}
+            ${mv.descuento > 0 ? `<div class="text-[9px] text-amber-700 font-sans">${mv.descuentoMotivo || 'Merma'}</div>` : ''}
+          </td>
           <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/60">${mv.neto.toFixed(2)} kg</td>
           <td class="px-3 py-2.5 text-right font-mono">S/ ${mv.precio.toFixed(2)}</td>
           <td class="px-3 py-2.5 text-right font-mono font-extrabold text-blue-800 bg-blue-50/60">+ S/ ${fmtMoney(mv.monto)}</td>
@@ -3453,6 +3949,7 @@ function renderM6Extracto() {
           <div class="text-[10px] text-slate-500">${mv.operacion ? `Op. N° ${mv.operacion}` : (mv.nota || 'Sin N° de operación')}</div>
         </td>
         <td class="px-3 py-2.5 text-center text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
@@ -3475,6 +3972,8 @@ function renderM6Extracto() {
     if (mv.tipo === 'CARGO') {
       acc.bolsas += mv.bolsas;
       acc.bruto += mv.bruto;
+      acc.taraJabas += mv.taraJabas;
+      acc.descuento += mv.descuento;
       acc.tara += mv.tara;
       acc.neto += mv.neto;
       acc.consumo += mv.monto;
@@ -3482,7 +3981,7 @@ function renderM6Extracto() {
       acc.abonos += mv.monto;
     }
     return acc;
-  }, { bolsas: 0, bruto: 0, tara: 0, neto: 0, consumo: 0, abonos: 0 });
+  }, { bolsas: 0, bruto: 0, taraJabas: 0, descuento: 0, tara: 0, neto: 0, consumo: 0, abonos: 0 });
   const saldoVista = visibles.length ? visibles[visibles.length - 1].saldo : 0;
 
   return `
@@ -3499,14 +3998,15 @@ function renderM6Extracto() {
           <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
         </div>
         <div class="md:col-span-3">
-          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara por Bolsa (kg)</label>
-          <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'taraPorBolsa', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara Jabas por Bolsa (kg)</label>
+          <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'taraPorBolsa', this.value)" title="Peso de referencia por jaba para guías de pavo vivo sin peso manual registrado" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+          <span class="block text-[9px] text-slate-500 mt-1">Respaldo para guías de vivo sin peso manual de jaba</span>
         </div>
       </div>
 
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         ${m6Kpi('Total Pavos', `${kpis.pavos} und`, 'Campaña 20/12 al 24/12', 'text-emerald-800')}
-        ${m6Kpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Peso bruto − tara', 'text-blue-950')}
+        ${m6Kpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Bruto − tara jabas − merma', 'text-blue-950')}
         ${m6Kpi('Total Consumo (Guías)', `S/ ${fmtMoney(kpis.consumo)}`, `${kpis.guias} guías entregadas`)}
         ${m6Kpi('(-) Total Abonos', `S/ ${fmtMoney(kpis.abonos)}`, 'Adelantos registrados', 'text-emerald-700')}
         <div class="bg-slate-900 text-white rounded-2xl border border-slate-800 p-3.5 shadow-md">
@@ -3544,7 +4044,8 @@ function renderM6Extracto() {
                 <th class="px-3 py-2.5">Guía / Detalle</th>
                 <th class="px-3 py-2.5 text-center">Bolsas / Jaba</th>
                 <th class="px-3 py-2.5 text-right">Peso Bruto</th>
-                <th class="px-3 py-2.5 text-right">Tara</th>
+                <th class="px-3 py-2.5 text-right">Tara Jabas</th>
+                <th class="px-3 py-2.5 text-right">Desc. Merma</th>
                 <th class="px-3 py-2.5 text-right bg-blue-950 text-blue-200">Peso Neto</th>
                 <th class="px-3 py-2.5 text-right">Precio</th>
                 <th class="px-3 py-2.5 text-right bg-emerald-950 text-emerald-300">Monto / Abono</th>
@@ -3552,14 +4053,15 @@ function renderM6Extracto() {
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200">
-              ${rowsHtml || `<tr><td colspan="10" class="p-6 text-center text-slate-500">Este cliente no registra movimientos para el filtro seleccionado.</td></tr>`}
+              ${rowsHtml || `<tr><td colspan="11" class="p-6 text-center text-slate-500">Este cliente no registra movimientos para el filtro seleccionado.</td></tr>`}
             </tbody>
             <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
               <tr>
                 <td colspan="3" class="px-3 py-3 text-right uppercase">${dia === 'TODOS' ? 'Totales de la campaña:' : `Totales del ${dia}:`}</td>
                 <td class="px-3 py-3 text-center">${totalesVista.bolsas}</td>
                 <td class="px-3 py-3 text-right font-mono">${totalesVista.bruto.toFixed(2)} kg</td>
-                <td class="px-3 py-3 text-right font-mono text-red-600">-${totalesVista.tara.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-red-600">-${totalesVista.taraJabas.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-amber-700">-${totalesVista.descuento.toFixed(2)} kg</td>
                 <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${totalesVista.neto.toFixed(2)} kg</td>
                 <td class="px-3 py-3"></td>
                 <td class="px-3 py-3 text-right font-mono font-extrabold">S/ ${fmtMoney(totalesVista.consumo)}</td>
@@ -3661,6 +4163,7 @@ function m6RegistrarAbono(e) {
     nota: 'Registrado en Módulo 6'
   });
   syncAbonosConfig(cod);
+  registrarLog('ABONO', `Abono S/ ${fmtMoney(monto)} registrado — cliente [${cod}] (${formaPago})`);
   showToast(`Abono de S/ ${fmtMoney(monto)} registrado para [${cod}] (${formaPago}).`, 'success');
   renderModuleOnly();
 }
@@ -3672,6 +4175,7 @@ function m6EliminarAbono(id) {
   if (!confirm(`¿Eliminar el abono de S/ ${fmtMoney(ab.monto)} del ${ab.fecha}?`)) return;
   appState.abonos.splice(idx, 1);
   syncAbonosConfig(ab.codigo);
+  registrarLog('ABONO', `Abono S/ ${fmtMoney(ab.monto)} eliminado — cliente [${ab.codigo}]`);
   showToast('Abono eliminado.', 'success');
   renderModuleOnly();
 }
@@ -3733,7 +4237,8 @@ function m6ImprimirConsolidado() {
       <td>#${f.d.guiaInterna}</td>
       <td class="c">${f.m.totalBolsas}</td>
       <td class="r">${f.m.pesoBruto.toFixed(2)}</td>
-      <td class="r">${f.tara.toFixed(2)}</td>
+      <td class="r">${f.taraJabas.toFixed(2)}</td>
+      <td class="r">${f.descuento.toFixed(2)}${f.descuento > 0 ? ` <small>${f.tar.descuentoMotivo || 'Merma'}</small>` : ''}</td>
       <td class="r">${f.neto.toFixed(2)}</td>
       <td class="r">${f.cfg.precioKg.toFixed(2)}</td>
       <td class="r">${fmtMoney(f.monto)}</td>
@@ -3746,7 +4251,8 @@ function m6ImprimirConsolidado() {
       <div class="kpi"><span>Guías / Bultos</span><strong>${total.guias} / ${total.bolsas}</strong></div>
       <div class="kpi"><span>Pavos</span><strong>${total.pavos} und</strong></div>
       <div class="kpi"><span>Peso Bruto</span><strong>${total.bruto.toFixed(2)} kg</strong></div>
-      <div class="kpi"><span>Tara</span><strong>${total.tara.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Tara jabas</span><strong>${total.taraJabas.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Desc. merma</span><strong>${total.descuento.toFixed(2)} kg</strong></div>
       <div class="kpi"><span>Peso Neto</span><strong>${total.neto.toFixed(2)} kg</strong></div>
       <div class="kpi"><span>Venta Total</span><strong>S/ ${fmtMoney(total.monto)}</strong></div>
     </div>
@@ -3754,24 +4260,25 @@ function m6ImprimirConsolidado() {
       <thead>
         <tr>
           <th>Fecha</th><th>Cliente</th><th>Carro</th><th>Guía</th>
-          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara</th>
+          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara jabas</th><th class="r">Desc. merma</th>
           <th class="r">P. Neto</th><th class="r">Precio</th><th class="r">Monto</th>
         </tr>
       </thead>
-      <tbody>${cuerpo || '<tr><td colspan="10" class="c">Sin guías para el día seleccionado.</td></tr>'}</tbody>
+      <tbody>${cuerpo || '<tr><td colspan="11" class="c">Sin guías para el día seleccionado.</td></tr>'}</tbody>
       <tfoot>
         <tr>
           <td colspan="4">TOTALES GENERALES (${total.guias} guías)</td>
           <td class="c">${total.bolsas}</td>
           <td class="r">${total.bruto.toFixed(2)}</td>
-          <td class="r">${total.tara.toFixed(2)}</td>
+          <td class="r">${total.taraJabas.toFixed(2)}</td>
+          <td class="r">${total.descuento.toFixed(2)}</td>
           <td class="r">${total.neto.toFixed(2)}</td>
           <td></td>
           <td class="r">S/ ${fmtMoney(total.monto)}</td>
         </tr>
       </tfoot>
     </table>
-    <div class="foot">Peso neto = peso bruto − tara por bolsa. El pavo vivo no descuenta tara. Precios tomados del maestro de clientes (Módulo 7).</div>
+    <div class="foot">Peso neto = peso bruto − tara de jabas (jabas &times; kg por jaba, pavo vivo) − descuento manual por merma / buche / agua (pavo faenado). Precios del maestro de clientes (Módulo 7).</div>
   `);
 }
 
@@ -3791,7 +4298,8 @@ function m6ImprimirExtracto() {
           <td>#${mv.guia} (${mv.pavos} pavos)</td>
           <td class="c">${mv.bolsas}</td>
           <td class="r">${mv.bruto.toFixed(2)}</td>
-          <td class="r">${mv.tara.toFixed(2)}</td>
+          <td class="r">${mv.taraJabas.toFixed(2)}</td>
+          <td class="r">${mv.descuento.toFixed(2)}${mv.descuento > 0 ? ` <small>${mv.descuentoMotivo || 'Merma'}</small>` : ''}</td>
           <td class="r">${mv.neto.toFixed(2)}</td>
           <td class="r">${mv.precio.toFixed(2)}</td>
           <td class="r">+ ${fmtMoney(mv.monto)}</td>
@@ -3805,6 +4313,7 @@ function m6ImprimirExtracto() {
         <td>${mv.formaPago}</td>
         <td>Abono ${mv.operacion ? `Op. ${mv.operacion}` : ''}</td>
         <td class="c">—</td>
+        <td class="r">—</td>
         <td class="r">—</td>
         <td class="r">—</td>
         <td class="r">—</td>
@@ -3828,20 +4337,20 @@ function m6ImprimirExtracto() {
       <thead>
         <tr>
           <th>Fecha</th><th>Carro / Medio</th><th>Guía / Detalle</th>
-          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara</th>
+          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara jabas</th><th class="r">Desc. merma</th>
           <th class="r">P. Neto</th><th class="r">Precio</th><th class="r">Monto / Abono</th><th class="r">Saldo</th>
         </tr>
       </thead>
-      <tbody>${cuerpo || '<tr><td colspan="10" class="c">Sin movimientos.</td></tr>'}</tbody>
+      <tbody>${cuerpo || '<tr><td colspan="11" class="c">Sin movimientos.</td></tr>'}</tbody>
       <tfoot>
         <tr>
-          <td colspan="8">SALDO FINAL DEL EXTRACTO</td>
+          <td colspan="9">SALDO FINAL DEL EXTRACTO</td>
           <td class="r">S/ ${fmtMoney(kpis.saldo)}</td>
           <td></td>
         </tr>
       </tfoot>
     </table>
-    <div class="foot">Precio por kg: S/ ${cfg.precioKg.toFixed(2)} &bull; Tara por bolsa: ${cfg.taraPorBolsa.toFixed(2)} kg. Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+    <div class="foot">Precio por kg: S/ ${cfg.precioKg.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
   `);
 }
 
@@ -3851,7 +4360,9 @@ function exportCuentaWhatsApp(cod) {
 
   const lineas = movs.map(mv => {
     if (mv.tipo === 'CARGO') {
-      return `• ${mv.fecha.slice(0, 5)} Guía #${mv.guia} (${mv.canal}): ${mv.pavos} pavos | ${mv.neto.toFixed(2)} kg = S/ ${fmtMoney(mv.monto)}`;
+      const desc = mv.taraJabas > 0 ? ` - tara ${mv.taraJabas.toFixed(2)}kg` : '';
+      const merma = mv.descuento > 0 ? ` - ${(mv.descuentoMotivo || 'merma').toLowerCase()} ${mv.descuento.toFixed(2)}kg` : '';
+      return `• ${mv.fecha.slice(0, 5)} Guía #${mv.guia} (${mv.canal}): ${mv.pavos} pavos | ${mv.bruto.toFixed(2)}kg${desc}${merma} = ${mv.neto.toFixed(2)} kg = S/ ${fmtMoney(mv.monto)}`;
     }
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''}: -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
@@ -4792,6 +5303,27 @@ function renderM7Usuarios() {
                   </div>
                 </div>
 
+                <div class="flex flex-wrap items-center gap-2 bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2">
+                  <span class="text-[10px] font-bold uppercase text-emerald-900 flex items-center gap-1">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5"></i> Acceso al sistema
+                  </span>
+                  <label class="text-[10px] font-bold text-slate-600 uppercase">DNI</label>
+                  <input value="${escAttr(u.dni || '')}" maxlength="8" placeholder="8 dígitos" onchange="m7UpdateUsuario('${u.id}','dni',this.value)" class="w-24 px-2 py-1 rounded-lg border border-emerald-300 bg-white font-mono text-xs font-bold" />
+                  <label class="text-[10px] font-bold text-slate-600 uppercase">PIN</label>
+                  <input value="${escAttr(u.pin || '')}" maxlength="6" placeholder="4-6" onchange="m7UpdateUsuario('${u.id}','pin',this.value)" class="w-20 px-2 py-1 rounded-lg border border-emerald-300 bg-white font-mono text-xs font-bold tracking-widest" />
+                  <label class="text-[10px] font-bold text-slate-600 uppercase">WhatsApp</label>
+                  <input value="${escAttr(u.telefono || '')}" maxlength="9" placeholder="9 dígitos" onchange="m7UpdateUsuario('${u.id}','telefono',this.value)" class="w-24 px-2 py-1 rounded-lg border border-emerald-300 bg-white font-mono text-xs font-bold" />
+                  <button onclick="m7GenerarPin('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold flex items-center gap-1">
+                    🎲 Generar PIN Aleatorio
+                  </button>
+                  <button onclick="m7CopiarCredenciales('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-[10px] font-bold flex items-center gap-1">
+                    <i data-lucide="copy" class="w-3 h-3"></i> Copiar DNI + PIN
+                  </button>
+                  <button onclick="m7WhatsappCredenciales('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:brightness-95 text-white text-[10px] font-bold flex items-center gap-1">
+                    <i data-lucide="send" class="w-3 h-3"></i> WhatsApp
+                  </button>
+                </div>
+
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-[10px] font-bold uppercase text-slate-500">Módulos permitidos:</span>
                   ${M7_MODULOS.map(m => {
@@ -4834,10 +5366,18 @@ function renderM7Usuarios() {
         <div class="bg-slate-900 text-white px-4 py-3">
           <h3 class="text-sm font-bree flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Nuevo Usuario</h3>
         </div>
-        <form onsubmit="m7SaveUsuario(event)" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <form onsubmit="m7SaveUsuario(event)" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
           <div>
             <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre de Usuario *</label>
             <input id="m7UsUsername" required placeholder="jperez" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">DNI (ID de acceso) *</label>
+            <input id="m7UsDni" required maxlength="8" placeholder="40123456" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">WhatsApp</label>
+            <input id="m7UsTelefono" maxlength="9" placeholder="951234000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold" />
           </div>
           <div>
             <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Nombre Completo *</label>
@@ -4869,8 +5409,15 @@ function m7SaveUsuario(e) {
   const nombre = (document.getElementById('m7UsNombre').value || '').trim();
   const rol = document.getElementById('m7UsRol').value;
   const carro = document.getElementById('m7UsCarro').value;
+  const dni = (document.getElementById('m7UsDni').value || '').replace(/\D/g, '');
+  const telefono = (document.getElementById('m7UsTelefono').value || '').replace(/\D/g, '');
 
   if (!username || !nombre) { showToast('Usuario y nombre completo son obligatorios.', 'error'); return; }
+  if (dni.length !== 8) { showToast('El DNI debe tener 8 dígitos (será el ID de acceso).', 'error'); return; }
+  if (appState.usuarios.some(u => String(u.dni) === dni)) {
+    showToast(`El DNI ${dni} ya está registrado en otro usuario.`, 'error');
+    return;
+  }
   if (appState.usuarios.some(u => u.username.toLowerCase() === username)) {
     showToast(`El usuario "${username}" ya existe.`, 'error');
     return;
@@ -4885,9 +5432,13 @@ function m7SaveUsuario(e) {
     estado: 'ACTIVO',
     modulos: base.allowedModules.slice(),
     lockedCarro: rol === 'CHOFER' ? (carro || getCarrosReparto()[0] || null) : null,
-    soloIngreso: rol === 'VENDEDOR'
+    soloIngreso: rol === 'VENDEDOR',
+    dni,
+    pin: m7PinUnico(),
+    telefono
   });
-  showToast(`Usuario ${nombre} creado.`, 'success');
+  registrarLog('USUARIOS', `Usuario creado: ${nombre} (DNI ${dni})`);
+  showToast(`Usuario ${nombre} creado con DNI ${dni}. Genera su PIN para entregar credenciales.`, 'success');
   renderApp();
 }
 
@@ -4921,6 +5472,21 @@ function m7UpdateUsuario(id, field, val) {
     u.soloIngreso = !!val;
   } else if (field === 'lockedCarro') {
     u.lockedCarro = val || null;
+  } else if (field === 'dni') {
+    const dni = String(val || '').replace(/\D/g, '').slice(0, 8);
+    if (dni.length !== 8) { showToast('El DNI debe tener 8 dígitos.', 'error'); renderApp(); return; }
+    if (appState.usuarios.some(x => x.id !== id && String(x.dni) === dni)) {
+      showToast(`El DNI ${dni} ya pertenece a otro usuario.`, 'error');
+      renderApp();
+      return;
+    }
+    u.dni = dni;
+  } else if (field === 'pin') {
+    const pin = String(val || '').replace(/\D/g, '').slice(0, 6);
+    if (pin.length < 4) { showToast('El PIN debe tener entre 4 y 6 dígitos.', 'error'); renderApp(); return; }
+    u.pin = pin;
+  } else if (field === 'telefono') {
+    u.telefono = String(val || '').replace(/\D/g, '').slice(0, 9);
   } else {
     u[field] = (val || '').trim();
   }
@@ -4969,8 +5535,56 @@ function m7DeleteUsuario(id) {
   }
   if (!confirm(`¿Eliminar al usuario ${u.nombre}?`)) return;
   appState.usuarios.splice(appState.usuarios.indexOf(u), 1);
+  registrarLog('USUARIOS', `Usuario eliminado: ${u.nombre}`);
   showToast(`Usuario ${u.nombre} eliminado.`, 'success');
   renderApp();
+}
+
+function m7PinUnico() {
+  let pin;
+  let intentos = 0;
+  do {
+    pin = String(Math.floor(100000 + Math.random() * 900000));
+    intentos += 1;
+  } while (appState.usuarios.some(u => String(u.pin) === pin) && intentos < 500);
+  return pin;
+}
+
+function m7GenerarPin(id) {
+  const u = appState.usuarios.find(x => x.id === id);
+  if (!u) return;
+  u.pin = m7PinUnico();
+  registrarLog('USUARIOS', `PIN generado para ${u.nombre} (DNI ${u.dni || 'sin DNI'})`);
+  renderApp();
+  showToast(`PIN ${u.pin} generado para ${u.nombre}. Compártelo con el trabajador.`, 'success');
+}
+
+function m7CredencialesTexto(u) {
+  return `7POLLITOS - PAVO — Credenciales de acceso\nColaborador: ${u.nombre}\nID (DNI): ${u.dni || '—'}\nPIN: ${u.pin || '—'}\nIngresa en: ${location.href}`;
+}
+
+function m7CopiarCredenciales(id) {
+  const u = appState.usuarios.find(x => x.id === id);
+  if (!u) return;
+  if (!u.dni || !u.pin) {
+    showToast('Completa el DNI y genera el PIN antes de copiar las credenciales.', 'error');
+    return;
+  }
+  copyTextFallback(m7CredencialesTexto(u));
+  registrarLog('USUARIOS', `Credenciales copiadas de ${u.nombre}`);
+}
+
+function m7WhatsappCredenciales(id) {
+  const u = appState.usuarios.find(x => x.id === id);
+  if (!u) return;
+  if (!u.dni || !u.pin) {
+    showToast('Completa el DNI y genera el PIN antes de enviar por WhatsApp.', 'error');
+    return;
+  }
+  const tel = String(u.telefono || '').replace(/\D/g, '');
+  const msg = encodeURIComponent(`*7POLLITOS - PAVO*\nHola ${u.nombre}, tus credenciales de acceso:\nID (DNI): ${u.dni}\nPIN: ${u.pin}\nIngresa aquí: ${location.href}`);
+  window.open(`https://wa.me/${tel ? '51' + tel : ''}?text=${msg}`, '_blank');
+  registrarLog('USUARIOS', `Credenciales enviadas por WhatsApp a ${u.nombre}`);
 }
 
 // ============================================================================
@@ -4997,7 +5611,184 @@ function renderModuleOnly() {
   }
 }
 
+// ============================================================================
+// 12. SESIÓN: LOGIN DE COLABORADORES Y ACCESO DESARROLLADOR
+// ============================================================================
+
+const DEV_CREDENTIALS = { id: '00000000', pin: '202626' };
+
+function registrarLog(tipo, mensaje) {
+  appState.logs.unshift({
+    ts: new Date().toLocaleString('es-PE'),
+    tipo,
+    mensaje,
+    usuario: appState.sesion.activa ? appState.sesion.nombre : 'sin sesión'
+  });
+  if (appState.logs.length > 200) appState.logs.pop();
+}
+
+function showLoginScreen() {
+  const screen = document.getElementById('loginScreen');
+  if (screen) screen.classList.remove('hidden');
+  ['appHeader', 'appMain', 'appFooter'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  });
+}
+
+function hideLoginScreen() {
+  const screen = document.getElementById('loginScreen');
+  if (screen) screen.classList.add('hidden');
+  ['appHeader', 'appMain', 'appFooter'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('hidden');
+  });
+}
+
+function switchLoginTab(tab) {
+  const esDev = tab === 'DESARROLLADOR';
+  const formColab = document.getElementById('loginFormCOLAB');
+  const formDev = document.getElementById('loginFormDEV');
+  const tabColab = document.getElementById('loginTabCOLAB');
+  const tabDev = document.getElementById('loginTabDEV');
+  if (formColab) formColab.classList.toggle('hidden', esDev);
+  if (formDev) formDev.classList.toggle('hidden', !esDev);
+  if (tabColab) tabColab.className = `py-2 rounded-lg text-xs font-bold transition ${esDev ? 'text-slate-600 hover:bg-white' : 'bg-slate-900 text-white shadow'}`;
+  if (tabDev) tabDev.className = `py-2 rounded-lg text-xs font-bold transition ${esDev ? 'bg-slate-900 text-white shadow' : 'text-slate-600 hover:bg-white'}`;
+  loginError('');
+  const foco = esDev ? document.getElementById('loginDevId') : document.getElementById('loginDni');
+  if (foco) foco.focus();
+}
+
+function togglePinField(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const ver = input.type === 'password';
+  input.type = ver ? 'text' : 'password';
+  if (btn) btn.innerHTML = `<i data-lucide="${ver ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+  if (window.lucide) lucide.createIcons();
+}
+
+function loginError(msg) {
+  const box = document.getElementById('loginError');
+  if (!box) return;
+  if (!msg) {
+    box.classList.add('hidden');
+    box.textContent = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.textContent = msg;
+}
+
+function iniciarSesion(user, tipo) {
+  appState.sesion = { activa: true, userId: user.id, tipo, nombre: user.nombre, rol: user.rol };
+  if (tipo !== 'DESARROLLADOR') {
+    appState.currentUser = user.id;
+    appState.currentRole = user.rol;
+  } else {
+    appState.currentRole = 'ADMIN';
+  }
+  const perms = getPerms();
+  if (!perms.allowedModules.includes(appState.activeModule)) appState.activeModule = perms.defaultModule;
+  if (perms.lockedCarro) appState.ui.m4CarroFilter = perms.lockedCarro;
+
+  const dni = document.getElementById('loginDni');
+  const pin = document.getElementById('loginPin');
+  const devId = document.getElementById('loginDevId');
+  const devPin = document.getElementById('loginDevPin');
+  [dni, pin, devId, devPin].forEach(el => { if (el) el.value = ''; });
+  loginError('');
+
+  registrarLog('SESION', `Ingreso de ${user.nombre} (${tipo === 'DESARROLLADOR' ? 'desarrollador' : user.rol})`);
+  hideLoginScreen();
+  renderApp();
+  showToast(`Bienvenido: ${user.nombre}`, 'success');
+}
+
+function loginColaborador(e) {
+  e.preventDefault();
+  const dni = (document.getElementById('loginDni').value || '').trim();
+  const pin = (document.getElementById('loginPin').value || '').trim();
+
+  if (dni.length !== 8) { loginError('El ID debe tener 8 dígitos (número de DNI).'); return; }
+  if (pin.length < 4) { loginError('El PIN debe tener entre 4 y 6 dígitos.'); return; }
+
+  const user = appState.usuarios.find(u => String(u.dni) === dni);
+  if (!user) {
+    loginError('No existe un colaborador registrado con ese DNI. Solicita tus credenciales a Administración.');
+    registrarLog('SESION', `Intento fallido de ingreso con DNI ${dni} (no registrado)`);
+    return;
+  }
+  if (String(user.pin) !== pin) {
+    loginError('PIN incorrecto. Verifica tus credenciales o pide un PIN nuevo a Administración.');
+    registrarLog('SESION', `PIN incorrecto para ${user.nombre}`);
+    return;
+  }
+  if (user.estado !== 'ACTIVO') {
+    loginError('Tu usuario está inactivo. Comunícate con Administración.');
+    return;
+  }
+  iniciarSesion(user, 'COLABORADOR');
+}
+
+function loginDesarrollador(e) {
+  e.preventDefault();
+  const id = (document.getElementById('loginDevId').value || '').trim();
+  const pin = (document.getElementById('loginDevPin').value || '').trim();
+
+  if (id !== DEV_CREDENTIALS.id || pin !== DEV_CREDENTIALS.pin) {
+    loginError('Credenciales de desarrollador inválidas.');
+    registrarLog('SESION', `Intento fallido de acceso desarrollador (ID ${id || '—'})`);
+    return;
+  }
+  iniciarSesion(DEV_USER, 'DESARROLLADOR');
+}
+
+function cerrarSesion() {
+  if (!confirm('¿Cerrar la sesión actual?')) return;
+  registrarLog('SESION', `Salida de ${appState.sesion.nombre}`);
+  appState.sesion = { activa: false, userId: null, tipo: null, nombre: '', rol: '' };
+  switchLoginTab('COLABORADOR');
+  showLoginScreen();
+  showToast('Sesión cerrada.', 'info');
+}
+
+function openDevLogsModal() {
+  const filas = appState.logs.slice(0, 100).map(l => `
+    <tr class="border-b border-slate-200">
+      <td class="px-2 py-1.5 font-mono text-[10px] text-slate-500 whitespace-nowrap">${l.ts}</td>
+      <td class="px-2 py-1.5 text-[10px] font-bold text-blue-800">${l.tipo}</td>
+      <td class="px-2 py-1.5 text-[11px] text-slate-700">${l.mensaje}</td>
+      <td class="px-2 py-1.5 text-[10px] text-slate-500">${l.usuario}</td>
+    </tr>`).join('');
+
+  openModal(
+    'Bitácora del Sistema — Desarrollador',
+    `
+      <div class="bg-slate-900 text-slate-200 rounded-xl px-3 py-2 text-[11px] flex items-center justify-between gap-2">
+        <span>${appState.logs.length} eventos registrados en esta sesión de trabajo</span>
+        <button onclick="appState.logs=[]; openDevLogsModal(); renderApp()" class="px-2 py-1 rounded-lg bg-red-600 text-white text-[10px] font-bold">Limpiar</button>
+      </div>
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left">
+          <thead class="bg-slate-800 text-slate-200 text-[10px] uppercase">
+            <tr><th class="px-2 py-2">Fecha / hora</th><th class="px-2 py-2">Tipo</th><th class="px-2 py-2">Detalle</th><th class="px-2 py-2">Usuario</th></tr>
+          </thead>
+          <tbody>${filas || '<tr><td colspan="4" class="px-3 py-6 text-center text-slate-500 text-xs">Sin eventos registrados.</td></tr>'}</tbody>
+        </table>
+      </div>
+      <p class="text-[10px] text-slate-500">Acceso restringido al perfil Desarrollador. Los eventos se guardan solo en memoria de la sesión.</p>
+    `
+  );
+}
+
 function renderApp() {
+  if (!appState.sesion || !appState.sesion.activa) {
+    showLoginScreen();
+    return;
+  }
+  hideLoginScreen();
   renderNavigation();
   renderModuleOnly();
 }
