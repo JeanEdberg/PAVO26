@@ -59,3 +59,19 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   `nubeAplicarCambioRemoto()` aplica el documento remoto; el hash `nubeUltimoHash` evita
   reprocesar el eco del propio guardado. Requiere
   `alter publication supabase_realtime add table public.app_estado;` (incluido en `supabase/schema.sql`).
+
+## Seguridad del acceso: DNI + PIN o Supabase Auth
+
+- Por defecto el login valida en el navegador contra `appState.desarrollador.pin` y `appState.usuarios[].pin`
+  (`credencialesDev`, `loginColaborador`). Sirve para ordenar el trabajo del equipo, no como seguridad real:
+  la publishable key permite leer el documento y con el los PIN.
+- Modo opcional Supabase Auth, por dispositivo (`localStorage['pavo26_seguridad']`):
+  - `activarModoSeguridad('AUTH'|'PIN')`, `cargarModoSeguridad()`, `emailAuth(dni)` → `DNI@7pollitos.local`.
+  - `loginConAuth(dni, pin)` valida con `auth.signInWithPassword` y luego mapea el DNI a la cuenta del sistema.
+  - `actualizarClaveAuth(nueva)` usa `auth.updateUser` en los flujos de cambio de contraseña.
+  - `restaurarSesionAuth()` corre al final de `nubeInit` y reabre la sesión sin pedir credenciales.
+  - `cerrarSesion()` hace `auth.signOut()` en este modo.
+- M7 → panel "Seguridad del acceso" (`renderPanelSeguridad`, solo ADMIN) con la guía `abrirGuiaAuth()` y
+  `SQL_SEGURIDAD_AUTH` (revoke a anon + políticas `to authenticated`). El botón "Volver a DNI + PIN"
+  (`#loginAuthFallback` en la pantalla de login) es la salida de emergencia si Auth queda mal configurado.
+- Para activarlo de verdad: crear usuarios en Authentication con correo `DNI@7pollitos.local` y ejecutar el SQL.
