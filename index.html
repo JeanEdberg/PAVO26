@@ -658,13 +658,59 @@ function escHtml(t) {
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
+// CLIENTE VARIOS (código 012): el pedido/guía necesita el nombre real, que se
+// guarda como "CLIENTE VARIOS - LUIS CASTILLO" en el campo cliente. Los nombres
+// ya usados se ofrecen al escribir para no crear duplicados.
+const CODIGO_CLIENTE_VARIOS = '012';
+
+function esCodigoClienteVarios(codigo) {
+  const c = CLIENTES_CATALOGO.find(x => x.codigo === codigo);
+  if (!c) return false;
+  return c.codigo === CODIGO_CLIENTE_VARIOS || /varios/i.test(c.nombre);
+}
+
+function normalizarNombreVarios(texto) {
+  return String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
+function nombreDeVarios(v) {
+  return normalizarNombreVarios(typeof v === 'string' ? v : (v && v.nombre));
+}
+
+function clientesVariosRegistrados() {
+  const vistos = new Set();
+  const lista = [];
+  (appState.clientesVarios || []).forEach(v => {
+    const n = nombreDeVarios(v);
+    if (n && !vistos.has(n)) { vistos.add(n); lista.push(n); }
+  });
+  return lista.sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+function registrarClienteVarios(nombre) {
+  const n = normalizarNombreVarios(nombre);
+  if (!n) return '';
+  if (!Array.isArray(appState.clientesVarios)) appState.clientesVarios = [];
+  if (clientesVariosRegistrados().includes(n)) return n;
+  appState.clientesVarios.push({ nombre: n, creadoEn: appState.activeDay });
+  return n;
+}
+
+function nombreClienteRegistro(codigo, varios) {
+  const c = CLIENTES_CATALOGO.find(x => x.codigo === codigo);
+  const base = c ? c.nombre : (codigo || '');
+  const v = normalizarNombreVarios(varios);
+  return v ? `${base} - ${v}` : base;
+}
+
 // Buscador de clientes: se escribe código o nombre y la lista se filtra en vivo.
 // El código elegido queda en el input oculto con el id histórico (#m1ClienteCod,
 // #ngClienteCod, ...) para no tocar la lógica que ya lee ese valor.
 const CLI_AL_ELEGIR = {};
 
-function clientePickerHTML(base, valor, placeholder) {
+function clientePickerHTML(base, valor, placeholder, conVarios) {
   const c = CLIENTES_CATALOGO.find(x => x.codigo === valor);
+  const abrirVarios = !!(conVarios && esCodigoClienteVarios(valor));
   return `
     <div class="relative">
       <input type="text" id="${base}Buscar" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -676,14 +722,26 @@ function clientePickerHTML(base, valor, placeholder) {
              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[16px] sm:text-xs font-bold text-slate-900" />
       <input type="hidden" id="${base}Cod" value="${escHtml(valor || '')}" />
       <div id="${base}Lista" class="hidden fixed overflow-auto bg-white border border-slate-300 rounded-xl shadow-2xl z-[80]"></div>
+      ${conVarios ? `
+      <div id="${base}Varios" class="${abrirVarios ? '' : 'hidden'} mt-1.5">
+        <label class="block text-[10px] font-bold text-purple-800 uppercase mb-1">Nombre del cliente varios *</label>
+        <input type="text" id="${base}VariosTxt" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               placeholder="Ej. LUIS CASTILLO"
+               oninput="cliFiltrarVarios('${base}', this.value)"
+               onfocus="cliFiltrarVarios('${base}', this.value)"
+               onblur="setTimeout(function(){ cliCerrarVariosSiPerdioFoco('${base}'); }, 150)"
+               class="w-full px-3 py-2 rounded-xl border-2 border-purple-400 bg-purple-50/50 text-[16px] sm:text-xs font-bold text-slate-900" />
+        <div id="${base}VariosLista" class="hidden fixed overflow-auto bg-white border border-purple-300 rounded-xl shadow-2xl z-[80]"></div>
+        <p class="text-[10px] font-semibold text-purple-800 mt-1">Se guardará como: <span id="${base}VariosPreview">${escHtml(nombreClienteRegistro(valor, ''))}</span></p>
+      </div>` : ''}
     </div>`;
 }
 
 // La lista flota sobre el contenido, asi que hay que reubicarla cuando la
 // pagina se desplaza (el teclado del celular tambien desplaza).
-function cliUbicarLista(base) {
-  const input = document.getElementById(base + 'Buscar');
-  const lista = document.getElementById(base + 'Lista');
+function ubicarListaDe(idInput, idLista) {
+  const input = document.getElementById(idInput);
+  const lista = document.getElementById(idLista);
   if (!input || !lista) return;
   const r = input.getBoundingClientRect();
   lista.style.top = (r.bottom + 4) + 'px';
@@ -692,8 +750,14 @@ function cliUbicarLista(base) {
   lista.style.maxHeight = Math.max(140, Math.min(320, window.innerHeight - r.bottom - 20)) + 'px';
 }
 
+function cliUbicarLista(base) { ubicarListaDe(base + 'Buscar', base + 'Lista'); }
+function cliUbicarListaVarios(base) { ubicarListaDe(base + 'VariosTxt', base + 'VariosLista'); }
+
 function cliReposicionar() {
-  Object.keys(CLI_AL_ELEGIR).forEach(cliUbicarLista);
+  Object.keys(CLI_AL_ELEGIR).forEach(base => {
+    cliUbicarLista(base);
+    cliUbicarListaVarios(base);
+  });
 }
 
 function cliFiltrar(base, texto) {
@@ -704,6 +768,7 @@ function cliFiltrar(base, texto) {
   const elegido = CLIENTES_CATALOGO.find(c => c.codigo === (oculto ? oculto.value : ''));
   const etiqueta = elegido ? `[${elegido.codigo}] ${elegido.nombre}` : '';
   if (texto !== etiqueta && oculto) oculto.value = '';
+  cliActualizarVarios(base);
 
   const q = (texto || '').toLowerCase().trim();
   const todos = clientesPorCodigo();
@@ -736,8 +801,75 @@ function cliCerrar(base) {
   if (lista) lista.classList.add('hidden');
 }
 
+// Casilla "Nombre del cliente varios": aparece solo cuando el cliente elegido
+// es CLIENTE VARIOS (012) y ofrece los nombres ya usados para no duplicarlos.
+function cliActualizarVarios(base) {
+  const caja = document.getElementById(base + 'Varios');
+  if (!caja) return;
+  const cod = document.getElementById(base + 'Cod');
+  const esVarios = !!(cod && esCodigoClienteVarios(cod.value));
+  caja.classList.toggle('hidden', !esVarios);
+  const txt = document.getElementById(base + 'VariosTxt');
+  if (!esVarios) {
+    if (txt) txt.value = '';
+    cliCerrarVarios(base);
+  }
+  cliVariosPreview(base);
+}
+
+function cliVariosPreview(base) {
+  const cod = document.getElementById(base + 'Cod');
+  const txt = document.getElementById(base + 'VariosTxt');
+  const prev = document.getElementById(base + 'VariosPreview');
+  if (prev) prev.textContent = nombreClienteRegistro(cod ? cod.value : '', txt ? txt.value : '');
+}
+
+function cliFiltrarVarios(base, texto) {
+  const lista = document.getElementById(base + 'VariosLista');
+  const input = document.getElementById(base + 'VariosTxt');
+  if (!lista || !input) return;
+  cliVariosPreview(base);
+  const q = normalizarNombreVarios(texto).toLowerCase();
+  const coincidencias = clientesVariosRegistrados()
+    .map((nombre, indice) => ({ nombre, indice }))
+    .filter(x => !q || x.nombre.toLowerCase().includes(q));
+  lista.innerHTML = coincidencias.length
+    ? coincidencias.slice(0, 40).map(x => `
+        <button type="button" onmousedown="event.preventDefault()" onclick="cliElegirVarios('${base}',${x.indice})" class="w-full text-left px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-purple-50 active:bg-purple-100 border-b border-slate-100 last:border-0">
+          ${escHtml(x.nombre)}
+        </button>`).join('')
+    : `<div class="px-3 py-2 text-xs font-semibold text-slate-500">${q
+        ? 'Nombre nuevo: se agregará a la lista al registrar.'
+        : 'Aún no hay clientes varios registrados.'}</div>`;
+  cliUbicarListaVarios(base);
+  lista.classList.remove('hidden');
+}
+
+function cliElegirVarios(base, indice) {
+  const nombre = clientesVariosRegistrados()[indice];
+  if (!nombre) return;
+  const txt = document.getElementById(base + 'VariosTxt');
+  if (txt) txt.value = nombre;
+  cliVariosPreview(base);
+  cliCerrarVarios(base);
+}
+
+function cliCerrarVarios(base) {
+  const lista = document.getElementById(base + 'VariosLista');
+  if (lista) lista.classList.add('hidden');
+}
+
+function cliCerrarVariosSiPerdioFoco(base) {
+  const input = document.getElementById(base + 'VariosTxt');
+  if (input && document.activeElement === input) return;
+  cliCerrarVarios(base);
+}
+
 function cliCerrarTodos() {
-  Object.keys(CLI_AL_ELEGIR).forEach(cliCerrar);
+  Object.keys(CLI_AL_ELEGIR).forEach(base => {
+    cliCerrar(base);
+    cliCerrarVarios(base);
+  });
 }
 
 function cliElegir(base, codigo) {
@@ -746,6 +878,7 @@ function cliElegir(base, codigo) {
   const texto = document.getElementById(base + 'Buscar');
   if (oculto) oculto.value = codigo;
   if (texto) texto.value = c ? `[${c.codigo}] ${c.nombre}` : '';
+  cliActualizarVarios(base);
   cliCerrar(base);
   const alElegir = CLI_AL_ELEGIR[base];
   if (typeof alElegir === 'function') alElegir(codigo);
@@ -935,6 +1068,10 @@ let appState = {
   colaboradores: [],
   carros: {},
 
+  // CLIENTES VARIOS: nombres reales usados cuando se elige el cliente 012
+  // ("CLIENTE VARIOS"). Se sincroniza con la nube para no repetir nombres.
+  clientesVarios: [],
+
   // MÓDULO 6: PARÁMETROS ECONÓMICOS POR CLIENTE
   cuentasConfig: {},
 
@@ -983,6 +1120,7 @@ function sincronizarCatalogos() {
   if (!Array.isArray(appState.clientes)) appState.clientes = [];
   if (!Array.isArray(appState.choferes)) appState.choferes = [];
   if (!Array.isArray(appState.colaboradores)) appState.colaboradores = [];
+  if (!Array.isArray(appState.clientesVarios)) appState.clientesVarios = [];
   if (!appState.carros || typeof appState.carros !== 'object' || Array.isArray(appState.carros)
       || !Object.keys(appState.carros).length) {
     appState.carros = CARROS_SEED;
@@ -1439,7 +1577,7 @@ function renderModule1() {
       <form onsubmit="handleAddPedido(event)" class="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-12 gap-3 items-end">
         <div class="col-span-2 sm:col-span-4">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Código / Cliente *</label>
-          ${clientePickerHTML('m1Cliente', '', 'Escribe código o nombre…')}
+          ${clientePickerHTML('m1Cliente', '', 'Escribe código o nombre…', true)}
         </div>
 
         <div class="col-span-2 sm:col-span-2">
@@ -1664,7 +1802,13 @@ function handleAddPedido(e) {
   e.preventDefault();
   const codigo = document.getElementById('m1ClienteCod').value;
   if (!codigo) { showToast('Elige un cliente de la lista.', 'error'); return; }
-  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigo);
+  const variosTxt = document.getElementById('m1ClienteVariosTxt');
+  const esVarios = esCodigoClienteVarios(codigo);
+  const clienteVarios = esVarios ? normalizarNombreVarios(variosTxt ? variosTxt.value : '') : '';
+  if (esVarios && !clienteVarios) {
+    showToast('Cliente varios: escribe el nombre del cliente (ej. LUIS CASTILLO).', 'error');
+    return;
+  }
   const tipoProducto = document.getElementById('m1TipoProducto').value || 'FAENADO';
   const totalPedido = parseInt(document.getElementById('m1TotalPedido').value) || 0;
   const d20 = parseInt(document.getElementById('m1D20').value) || 0;
@@ -1673,10 +1817,18 @@ function handleAddPedido(e) {
   const d23 = parseInt(document.getElementById('m1D23').value) || 0;
   const d24 = parseInt(document.getElementById('m1D24').value) || 0;
 
+  if (esVarios && appState.pedidos.some(p => p.codigo === codigo
+      && normalizarNombreVarios(p.clienteVarios) === clienteVarios
+      && (p.fechaReg || '') === appState.activeDay)) {
+    showToast(`Ya hay un pedido de hoy para ${nombreClienteRegistro(codigo, clienteVarios)}.`, 'error');
+    return;
+  }
+
   const newPed = {
     id: 'PED-' + Date.now(),
     codigo,
-    cliente: clienteObj.nombre,
+    cliente: nombreClienteRegistro(codigo, clienteVarios),
+    clienteVarios: clienteVarios || null,
     tipoProducto,
     totalPedido,
     d20, d21, d22, d23, d24,
@@ -1685,11 +1837,12 @@ function handleAddPedido(e) {
   };
 
   appState.pedidos.unshift(newPed);
+  if (clienteVarios) registrarClienteVarios(clienteVarios);
   if (appState.currentRole === 'VENDEDOR') {
     appState.ui.m1LastVendedorReceipt = newPed;
   }
 
-  showToast(`Pedido de ${totalPedido} PAVO ${tipoProducto} registrado para ${clienteObj.nombre}.`, 'success');
+  showToast(`Pedido de ${totalPedido} PAVO ${tipoProducto} registrado para ${newPed.cliente}.`, 'success');
   renderApp();
 }
 
@@ -2841,7 +2994,7 @@ function renderModule4() {
                   <div class="mt-1">${getTipoProductoBadge(p.tipoProducto)}</div>
                   <div class="text-xs font-bold text-slate-900 mt-1 truncate" title="${p.cliente}">${p.cliente}</div>
                 </div>
-                <button onclick="openNuevaGuiaChoferModal('${carroKey}', '${p.codigo}')" class="w-full py-1.5 px-2.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white text-[11px] font-bold transition">
+                <button onclick="openNuevaGuiaChoferModal('${carroKey}', '${p.codigo}', '${jsq(p.clienteVarios || '')}')" class="w-full py-1.5 px-2.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white text-[11px] font-bold transition">
                   + Registrar Guía Cliente
                 </button>
               </div>
@@ -2923,7 +3076,7 @@ function renderModule4() {
   `;
 }
 
-function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
+function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios = '') {
   const cfg = CARROS_CONFIG[carroKey];
   const nextGuia = String(cfg.nextNum).padStart(6, '0');
   const defaultB2 = 4;
@@ -2938,7 +3091,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente *</label>
-            ${clientePickerHTML('ngCliente', preselectCod, 'Escribe código o nombre…')}
+            ${clientePickerHTML('ngCliente', preselectCod, 'Escribe código o nombre…', true)}
           </div>
           <div>
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">N° Guía Interna</label>
@@ -3043,6 +3196,11 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
   rebuildChoferPesosGrid('ng');
   updateNgViajeInfo(carroKey);
   updateNgTaraFields();
+  if (preselectVarios) {
+    const txtVarios = document.getElementById('ngClienteVariosTxt');
+    if (txtVarios) txtVarios.value = preselectVarios;
+    cliVariosPreview('ngCliente');
+  }
 }
 
 function updateNgViajeInfo(carroKey) {
@@ -3234,7 +3392,14 @@ function saveNuevaGuiaChofer(e, carroKey) {
   e.preventDefault();
   const codigoCliente = document.getElementById('ngClienteCod').value;
   if (!codigoCliente) { showToast('Elige un cliente de la lista.', 'error'); return; }
-  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigoCliente);
+  const variosTxt = document.getElementById('ngClienteVariosTxt');
+  const esVarios = esCodigoClienteVarios(codigoCliente);
+  const clienteVarios = esVarios ? normalizarNombreVarios(variosTxt ? variosTxt.value : '') : '';
+  if (esVarios && !clienteVarios) {
+    showToast('Cliente varios: escribe el nombre del cliente (ej. LUIS CASTILLO).', 'error');
+    return;
+  }
+  const nombreCliente = nombreClienteRegistro(codigoCliente, clienteVarios);
   const guiaInterna = document.getElementById('ngNumGuia').value.trim();
   const bolsasX2 = parseInt(document.getElementById('ngBolsasX2').value) || 0;
   const bolsasX1 = parseInt(document.getElementById('ngBolsasX1').value) || 0;
@@ -3244,7 +3409,8 @@ function saveNuevaGuiaChofer(e, carroKey) {
   const obs = document.getElementById('ngObs').value.trim();
   const viajeSel = document.getElementById('ngViajeId');
   const viajeId = viajeSel ? viajeSel.value : '';
-  const pedidoCliente = appState.pedidos.find(p => p.codigo === codigoCliente);
+  const pedidoCliente = appState.pedidos.find(p => p.codigo === codigoCliente
+    && (!clienteVarios || normalizarNombreVarios(p.clienteVarios) === clienteVarios));
   const tara = readTaraInputs('ng');
   const esVivo = !!pedidoCliente && pedidoCliente.tipoProducto === 'VIVO';
 
@@ -3268,7 +3434,8 @@ function saveNuevaGuiaChofer(e, carroKey) {
     canal: carroKey,
     guiaInterna,
     codigoCliente,
-    cliente: clienteObj.nombre,
+    cliente: nombreCliente,
+    clienteVarios: clienteVarios || null,
     tipoProducto: pedidoCliente ? pedidoCliente.tipoProducto : null,
     viajeId: viajeId || null,
     bolsasX2,
@@ -3285,8 +3452,9 @@ function saveNuevaGuiaChofer(e, carroKey) {
     observacionChofer: obs || 'Registrado por chofer en punto de entrega.'
   });
 
+  if (clienteVarios) registrarClienteVarios(clienteVarios);
   closeModal();
-  registrarLog('GUIA', `Guía #${guiaInterna} registrada — ${clienteObj.nombre} (${carroKey})`);
+  registrarLog('GUIA', `Guía #${guiaInterna} registrada — ${nombreCliente} (${carroKey})`);
   showToast(`Guía #${guiaInterna} con foto registrada en Base General.`, 'success');
   renderApp();
 }
@@ -3793,7 +3961,7 @@ function getConsolidadoM6() {
       cfg,
       tipo,
       tar,
-      nombre: (cliente && cliente.nombre) || d.cliente || '—',
+      nombre: d.cliente || (cliente && cliente.nombre) || '—',
       taraJabas,
       descuento,
       tara: taraJabas + descuento,
@@ -4708,9 +4876,44 @@ function renderM7Clientes() {
             <p class="text-[11px] text-slate-500 leading-snug">Columnas: <span class="font-mono font-bold">CODIGO, NOMBRE, ZONA, TELEFONO, PRECIO_KG</span>. Los códigos duplicados se omiten y verás una vista previa antes de confirmar.</p>
           </div>
         </div>
+
+        ${(() => {
+          const varios = clientesVariosRegistrados();
+          return `
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bree flex items-center gap-2">
+                <i data-lucide="users-round" class="w-4 h-4 text-purple-300"></i>
+                Clientes Varios <span class="text-[11px] font-mono text-purple-200">(${varios.length})</span>
+              </h3>
+              <span class="text-[10px] font-mono text-slate-400">cliente 012</span>
+            </div>
+            <div class="p-3 space-y-1 max-h-64 overflow-y-auto">
+              ${varios.length ? varios.map((n, i) => `
+                <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span class="text-xs font-bold text-slate-800 truncate">${escHtml(n)}</span>
+                  <button onclick="m7DeleteClienteVarios(${i})" title="Quitar de la lista" class="text-red-600 hover:text-red-800 shrink-0">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>`).join('')
+                : '<p class="text-xs text-slate-500">Aún no hay nombres. Se agregan solos al registrar un pedido o guía del cliente 012.</p>'}
+            </div>
+            <p class="px-3 pb-3 text-[10px] text-slate-500 leading-snug">Se ofrecen al escribir en la casilla "Nombre del cliente varios" para no repetir nombres.</p>
+          </div>`;
+        })()}
       </div>
     </div>
   `;
+}
+
+function m7DeleteClienteVarios(indice) {
+  const nombre = clientesVariosRegistrados()[indice];
+  if (!nombre) return;
+  appState.clientesVarios = (appState.clientesVarios || [])
+    .filter(v => nombreDeVarios(v) !== nombre);
+  registrarLog('CLIENTES', `Cliente varios "${nombre}" quitado de la lista.`);
+  showToast(`"${nombre}" quitado de la lista de clientes varios.`, 'success');
+  renderModuleOnly();
 }
 
 function m7AddCliente(e) {
@@ -6142,9 +6345,9 @@ const SUPABASE_CONFIG = {
   key: 'sb_publishable_x5H3sJdgTnnSzzi2qeqw-A_JQUpZh-n'
 };
 
-const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros'];
+const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios'];
 // Claves que no existían en documentos antiguos: si faltan, se sube la semilla local.
-const NUBE_CLAVES_CATALOGO = ['clientes', 'choferes', 'colaboradores', 'carros'];
+const NUBE_CLAVES_CATALOGO = ['clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios'];
 
 let supabaseClient = null;
 let nubeListo = false;

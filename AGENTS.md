@@ -64,9 +64,10 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 
 ## Buscador de clientes (typeahead)
 
-- `clientePickerHTML(base, valor, placeholder)` pinta un input visible (`#<base>Buscar`) y un
-  oculto (`#<base>Cod`) que es el que lee la lógica existente. Usado en M1 (`m1Cliente`),
-  M4 guía (`ngCliente`) y M6 extracto (`m6Cliente`).
+- `clientePickerHTML(base, valor, placeholder, conVarios)` pinta un input visible
+  (`#<base>Buscar`) y un oculto (`#<base>Cod`) que es el que lee la lógica existente. Usado en
+  M1 (`m1Cliente`), M4 guía (`ngCliente`) y M6 extracto (`m6Cliente`); `conVarios = true`
+  solo en M1 y M4 (ahí se escribe el nombre del cliente varios).
 - `cliFiltrar(base, texto)` filtra por código **y** nombre (hasta 60 filas + aviso de afinado),
   `cliElegir(base, codigo)` guarda el código, escribe `[cod] NOMBRE` y avisa a `CLI_AL_ELEGIR[base]`.
 - La lista es `position: fixed` (`z-[80]`), así que `cliUbicarLista()` la reubica en
@@ -74,6 +75,25 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - `cliCerrarSiPerdioFoco(base)` (blur con 150 ms) evita que la lista se cierre sola cuando
   el input pierde y recupera el foco (teclado móvil, tocar una opción).
 - El input visible usa `text-[16px] sm:text-xs` para que iOS no haga zoom al enfocar.
+
+## Cliente varios (código 012)
+
+- Al elegir el cliente `012` / "CLIENTE VARIOS" en M1 o en la guía de despacho (M4, camal o
+  carro) aparece la casilla `#<base>VariosTxt` para escribir el nombre real. Se guarda como
+  `cliente: "CLIENTE VARIOS - LUIS CASTILLO"` y además `clienteVarios: "LUIS CASTILLO"`, así
+  todos los listados, la guía interna y el extracto muestran el nombre sin tocar más código.
+- `esCodigoClienteVarios(codigo)`, `normalizarNombreVarios(texto)` (mayúsculas y espacios
+  colapsados), `nombreClienteRegistro(codigo, varios)` y `registrarClienteVarios(nombre)`.
+- `appState.clientesVarios` guarda `{ nombre, creadoEn }` y viaja a la nube (`NUBE_CLAVES`).
+  `clientesVariosRegistrados()` devuelve los nombres únicos ordenados; se ofrecen al escribir
+  (`cliFiltrarVarios`) para no crear duplicados ni variantes con otro espaciado.
+- `cliActualizarVarios(base)` muestra/oculta la casilla según el cliente elegido y la limpia al
+  cambiar de cliente; `cliVariosPreview(base)` pinta el "Se guardará como: …" en vivo.
+- El nombre es obligatorio para el cliente 012 y no se permiten dos pedidos del mismo nombre en
+  el mismo día (`handleAddPedido`). Al abrir la guía desde un pedido de cliente varios, el
+  nombre se prellena (`openNuevaGuiaChoferModal(carro, codigo, varios)`).
+- M7 → Clientes muestra la lista "Clientes Varios" con botón para borrar un nombre mal escrito
+  (`m7DeleteClienteVarios(indice)`).
 
 ## Copia local y reintento (no perder ingresos)
 
