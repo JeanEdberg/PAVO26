@@ -653,6 +653,104 @@ function clientesPorCodigo() {
     String(a.codigo).localeCompare(String(b.codigo), 'es', { numeric: true }));
 }
 
+function escHtml(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, ch =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+// Buscador de clientes: se escribe código o nombre y la lista se filtra en vivo.
+// El código elegido queda en el input oculto con el id histórico (#m1ClienteCod,
+// #ngClienteCod, ...) para no tocar la lógica que ya lee ese valor.
+const CLI_AL_ELEGIR = {};
+
+function clientePickerHTML(base, valor, placeholder) {
+  const c = CLIENTES_CATALOGO.find(x => x.codigo === valor);
+  return `
+    <div class="relative">
+      <input type="text" id="${base}Buscar" autocomplete="off" autocapitalize="off" spellcheck="false"
+             value="${escHtml(c ? `[${c.codigo}] ${c.nombre}` : '')}"
+             placeholder="${escHtml(placeholder || 'Escribe código o nombre…')}"
+             oninput="cliFiltrar('${base}', this.value)"
+             onfocus="this.select(); cliFiltrar('${base}', '')"
+             onblur="setTimeout(function(){ cliCerrarSiPerdioFoco('${base}'); }, 150)"
+             class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[16px] sm:text-xs font-bold text-slate-900" />
+      <input type="hidden" id="${base}Cod" value="${escHtml(valor || '')}" />
+      <div id="${base}Lista" class="hidden fixed overflow-auto bg-white border border-slate-300 rounded-xl shadow-2xl z-[80]"></div>
+    </div>`;
+}
+
+// La lista flota sobre el contenido, asi que hay que reubicarla cuando la
+// pagina se desplaza (el teclado del celular tambien desplaza).
+function cliUbicarLista(base) {
+  const input = document.getElementById(base + 'Buscar');
+  const lista = document.getElementById(base + 'Lista');
+  if (!input || !lista) return;
+  const r = input.getBoundingClientRect();
+  lista.style.top = (r.bottom + 4) + 'px';
+  lista.style.left = r.left + 'px';
+  lista.style.width = r.width + 'px';
+  lista.style.maxHeight = Math.max(140, Math.min(320, window.innerHeight - r.bottom - 20)) + 'px';
+}
+
+function cliReposicionar() {
+  Object.keys(CLI_AL_ELEGIR).forEach(cliUbicarLista);
+}
+
+function cliFiltrar(base, texto) {
+  const lista = document.getElementById(base + 'Lista');
+  const input = document.getElementById(base + 'Buscar');
+  if (!lista || !input) return;
+  const oculto = document.getElementById(base + 'Cod');
+  const elegido = CLIENTES_CATALOGO.find(c => c.codigo === (oculto ? oculto.value : ''));
+  const etiqueta = elegido ? `[${elegido.codigo}] ${elegido.nombre}` : '';
+  if (texto !== etiqueta && oculto) oculto.value = '';
+
+  const q = (texto || '').toLowerCase().trim();
+  const todos = clientesPorCodigo();
+  const coincidencias = q ? todos.filter(c => `${c.codigo} ${c.nombre}`.toLowerCase().includes(q)) : todos;
+  const max = 60;
+  lista.innerHTML = coincidencias.length
+    ? coincidencias.slice(0, max).map(c => `
+        <button type="button" onmousedown="event.preventDefault()" onclick="cliElegir('${base}','${c.codigo}')" class="w-full text-left px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-emerald-50 active:bg-emerald-100 border-b border-slate-100 last:border-0">
+          <span class="font-mono text-slate-500">[${c.codigo}]</span> ${escHtml(c.nombre)}
+        </button>`).join('')
+      + (coincidencias.length > max
+        ? `<div class="px-3 py-2 text-[10px] font-bold text-slate-500">${coincidencias.length} coincidencias: escribe más para afinar</div>`
+        : '')
+    : `<div class="px-3 py-2 text-xs font-semibold text-slate-500">Sin coincidencias para "${escHtml(texto)}"</div>`;
+
+  cliUbicarLista(base);
+  lista.classList.remove('hidden');
+}
+
+// Cerrar solo si de verdad se salio del campo: al abrir el teclado del celular
+// o al tocar la lista el input pierde y recupera el foco en milisegundos.
+function cliCerrarSiPerdioFoco(base) {
+  const input = document.getElementById(base + 'Buscar');
+  if (input && document.activeElement === input) return;
+  cliCerrar(base);
+}
+
+function cliCerrar(base) {
+  const lista = document.getElementById(base + 'Lista');
+  if (lista) lista.classList.add('hidden');
+}
+
+function cliCerrarTodos() {
+  Object.keys(CLI_AL_ELEGIR).forEach(cliCerrar);
+}
+
+function cliElegir(base, codigo) {
+  const c = CLIENTES_CATALOGO.find(x => x.codigo === codigo);
+  const oculto = document.getElementById(base + 'Cod');
+  const texto = document.getElementById(base + 'Buscar');
+  if (oculto) oculto.value = codigo;
+  if (texto) texto.value = c ? `[${c.codigo}] ${c.nombre}` : '';
+  cliCerrar(base);
+  const alElegir = CLI_AL_ELEGIR[base];
+  if (typeof alElegir === 'function') alElegir(codigo);
+}
+
 // Unidades de despacho (semilla). Vive en appState.carros y se sincroniza con la nube.
 const CARROS_SEED = {
   CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, nextNumPluma: 9001, chofer: '', colaborador: '', placa: 'PLANTA-01', color: '#0f766e', badgeClass: 'badge-CAMAL', esPlanta: true },
@@ -1341,10 +1439,7 @@ function renderModule1() {
       <form onsubmit="handleAddPedido(event)" class="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-12 gap-3 items-end">
         <div class="col-span-2 sm:col-span-4">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Código / Cliente *</label>
-          <select id="m1ClienteCod" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900">
-            <option value="">-- Seleccionar Cliente --</option>
-            ${clientesPorCodigo().map(c => `<option value="${c.codigo}">[${c.codigo}] ${c.nombre}</option>`).join('')}
-          </select>
+          ${clientePickerHTML('m1Cliente', '', 'Escribe código o nombre…')}
         </div>
 
         <div class="col-span-2 sm:col-span-2">
@@ -1568,7 +1663,7 @@ function updateM1PreviewTotal() {
 function handleAddPedido(e) {
   e.preventDefault();
   const codigo = document.getElementById('m1ClienteCod').value;
-  if (!codigo) return;
+  if (!codigo) { showToast('Elige un cliente de la lista.', 'error'); return; }
   const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigo);
   const tipoProducto = document.getElementById('m1TipoProducto').value || 'FAENADO';
   const totalPedido = parseInt(document.getElementById('m1TotalPedido').value) || 0;
@@ -2843,10 +2938,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '') {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente *</label>
-            <select id="ngClienteCod" required onchange="updateNgTaraFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs font-bold">
-              <option value="">-- Seleccionar Cliente --</option>
-              ${clientesPorCodigo().map(c => `<option value="${c.codigo}" ${c.codigo===preselectCod?'selected':''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
-            </select>
+            ${clientePickerHTML('ngCliente', preselectCod, 'Escribe código o nombre…')}
           </div>
           <div>
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">N° Guía Interna</label>
@@ -3141,7 +3233,7 @@ function readTaraInputs(prefix) {
 function saveNuevaGuiaChofer(e, carroKey) {
   e.preventDefault();
   const codigoCliente = document.getElementById('ngClienteCod').value;
-  if (!codigoCliente) return;
+  if (!codigoCliente) { showToast('Elige un cliente de la lista.', 'error'); return; }
   const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigoCliente);
   const guiaInterna = document.getElementById('ngNumGuia').value.trim();
   const bolsasX2 = parseInt(document.getElementById('ngBolsasX2').value) || 0;
@@ -4026,9 +4118,7 @@ function renderM6Extracto() {
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
         <div class="md:col-span-6">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente</label>
-          <select onchange="appState.ui.m6CodigoCliente=this.value; renderModuleOnly()" class="w-full px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50/30 text-xs font-extrabold text-slate-900">
-            ${clientesPorCodigo().map(c => `<option value="${c.codigo}" ${c.codigo === cod ? 'selected' : ''}>[${c.codigo}] ${c.nombre}</option>`).join('')}
-          </select>
+          ${clientePickerHTML('m6Cliente', cod, 'Escribe código o nombre…')}
         </div>
         <div class="md:col-span-3">
           <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio Venta x Kg (S/)</label>
@@ -6063,6 +6153,47 @@ let nubeUltimaSync = null;
 let nubeUltimoHash = '';
 let nubeTimer = null;
 let nubeMsgError = '';
+let nubeReintentoTimer = null;
+let nubeVigilanciaTimer = null;
+let nubeErrorAvisado = false;
+
+// Copia local del estado: si el equipo queda sin internet (o el guardado falla),
+// los datos no se pierden al recargar y se suben solos cuando vuelve la conexión.
+const LOCAL_ESTADO_KEY = 'pavo26_estado';
+const LOCAL_PENDIENTE_KEY = 'pavo26_pendiente';
+
+function guardarEstadoLocal() {
+  try {
+    localStorage.setItem(LOCAL_ESTADO_KEY, JSON.stringify(nubeSnapshot()));
+  } catch (e) { /* sin espacio o modo privado: se ignora */ }
+}
+
+function cargarEstadoLocal() {
+  try {
+    const s = localStorage.getItem(LOCAL_ESTADO_KEY);
+    if (!s) return false;
+    const doc = JSON.parse(s);
+    NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
+    sincronizarCatalogos();
+    return true;
+  } catch (e) { return false; }
+}
+
+function marcarPendienteNube(valor) {
+  try { localStorage.setItem(LOCAL_PENDIENTE_KEY, valor ? '1' : '0'); } catch (e) {}
+}
+
+function hayCambiosPendientes() {
+  try { return localStorage.getItem(LOCAL_PENDIENTE_KEY) === '1'; } catch (e) { return false; }
+}
+
+function programarReintentoNube() {
+  if (nubeReintentoTimer) return;
+  nubeReintentoTimer = setTimeout(() => {
+    nubeReintentoTimer = null;
+    if (hayCambiosPendientes()) nubeGuardar();
+  }, 15000);
+}
 let nubeCanalRealtime = null;
 
 function nubeConfigurada() {
@@ -6099,6 +6230,7 @@ async function nubeInit() {
     });
     await nubeCargar(true);
     nubeSuscribirRealtime();
+    nubeVigilarCambios();
     await restaurarSesionAuth();
   } catch (e) {
     nubeEstado = 'error';
@@ -6107,7 +6239,7 @@ async function nubeInit() {
   }
 }
 
-async function nubeCargar(silencioso) {
+async function nubeCargar(silencioso, forzado) {
   if (!supabaseClient) return false;
   nubeEstado = 'cargando';
   actualizarChipNube();
@@ -6128,6 +6260,19 @@ async function nubeCargar(silencioso) {
 
   const doc = data && data.data ? data.data : null;
   const tieneDatos = !!doc && Object.keys(doc).length > 0;
+
+  // Si este equipo tiene cambios que no llegaron a la nube, no se pisan: se suben.
+  if (tieneDatos && hayCambiosPendientes() && !forzado) {
+    nubeListo = true;
+    nubeUltimoHash = '';
+    nubeEstado = 'ok';
+    actualizarChipNube();
+    await nubeGuardar();
+    renderApp();
+    if (!silencioso) showToast('Se subieron los cambios que este equipo tenía sin guardar.', 'success');
+    return true;
+  }
+
   let migrarCatalogos = false;
   if (tieneDatos) {
     NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
@@ -6135,6 +6280,7 @@ async function nubeCargar(silencioso) {
     nubeUltimaSync = data.actualizado_en;
   }
   sincronizarCatalogos();
+  guardarEstadoLocal();
 
   nubeListo = true;
   nubeUltimoHash = nubeHash(JSON.stringify(nubeSnapshot()));
@@ -6152,34 +6298,48 @@ async function nubeCargar(silencioso) {
 async function nubeGuardar(serializado) {
   if (!supabaseClient || !nubeListo) return;
   const data = serializado || JSON.stringify(nubeSnapshot());
+  const marca = new Date().toISOString();
   nubeEstado = 'guardando';
   actualizarChipNube();
 
   const { error } = await supabaseClient.from('app_estado').upsert({
     id: 'principal',
     data: JSON.parse(data),
-    actualizado_en: new Date().toISOString(),
+    actualizado_en: marca,
     actualizado_por: (appState.sesion && appState.sesion.nombre) || null
   }, { onConflict: 'id' });
 
   if (error) {
     nubeEstado = 'error';
     nubeMsgError = error.message;
+    marcarPendienteNube(true);
+    guardarEstadoLocal();
+    programarReintentoNube();
+    if (!nubeErrorAvisado) {
+      nubeErrorAvisado = true;
+      showToast('No se pudo guardar en la nube. Los datos quedan guardados en este equipo y se reintentará solo.', 'error');
+    }
   } else {
     nubeEstado = 'ok';
     nubeMsgError = '';
-    nubeUltimaSync = new Date().toISOString();
+    nubeErrorAvisado = false;
+    nubeUltimaSync = marca;
     nubeUltimoHash = nubeHash(data);
+    marcarPendienteNube(false);
+    clearTimeout(nubeReintentoTimer);
+    nubeReintentoTimer = null;
   }
   actualizarChipNube();
   if (appState.activeModule === 7) renderModuleOnly();
 }
 
 function nubeAutoGuardar() {
+  guardarEstadoLocal();
   if (!supabaseClient || !nubeListo) return;
   const s = JSON.stringify(nubeSnapshot());
   const h = nubeHash(s);
   if (h === nubeUltimoHash) return;
+  marcarPendienteNube(true);
   clearTimeout(nubeTimer);
   nubeTimer = setTimeout(() => nubeGuardar(s), 1200);
 }
@@ -6203,10 +6363,11 @@ function nubeRegistrarBitacora(tipo, mensaje) {
 }
 
 function nubeEtiqueta() {
+  if (nubeEstado === 'ok' && hayCambiosPendientes()) return 'Nube: sin guardar';
   if (nubeEstado === 'ok') return 'Nube: conectada';
   if (nubeEstado === 'guardando') return 'Nube: guardando…';
   if (nubeEstado === 'cargando') return 'Nube: leyendo…';
-  if (nubeEstado === 'error') return 'Nube: sin conexión';
+  if (nubeEstado === 'error') return hayCambiosPendientes() ? 'Nube: reintentando…' : 'Nube: sin conexión';
   if (nubeEstado === 'sin-config') return 'Nube: sin configurar';
   return 'Nube…';
 }
@@ -6216,10 +6377,12 @@ function actualizarChipNube() {
   const txt = document.getElementById('nubeChipText');
   if (!chip || !txt) return;
   txt.textContent = nubeEtiqueta();
+  const pendiente = hayCambiosPendientes();
   const color =
+    nubeEstado === 'error' ? 'bg-red-600/20 border-red-500 text-red-300' :
+    pendiente ? 'bg-amber-500/20 border-amber-500 text-amber-300' :
     nubeEstado === 'ok' ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300' :
     nubeEstado === 'guardando' || nubeEstado === 'cargando' ? 'bg-amber-500/20 border-amber-500 text-amber-300' :
-    nubeEstado === 'error' ? 'bg-red-600/20 border-red-500 text-red-300' :
     'bg-slate-900 border-slate-700 text-slate-300';
   chip.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ' + color;
 }
@@ -6280,11 +6443,17 @@ function renderNubePanel() {
         </div>
       </div>
       ${nubeEstado === 'error' && nubeMsgError ? `<div class="mx-4 mb-3 bg-red-50 border border-red-200 rounded-xl px-3 py-2 text-[11px] text-red-800 font-semibold">${nubeMsgError}</div>` : ''}
+      ${hayCambiosPendientes() ? `<div class="mx-4 mb-3 bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 text-[11px] text-amber-900 font-semibold">Hay cambios guardados solo en este equipo. Se subirán solos al volver la conexión (o pulsa "Sincronizar ahora"). No borres los datos del navegador hasta que el chip diga "Nube: conectada".</div>` : ''}
+      <div class="mx-4 mb-3 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-[11px] text-slate-700 font-semibold">
+        Datos en este equipo:
+        ${[['pedidos', 'Pedidos'], ['faenadoLotes', 'Guías'], ['matadasLog', 'Matadas'], ['cargasViajes', 'Salidas'], ['despachos', 'Despachos'], ['abonos', 'Abonos']]
+          .map(([k, etiqueta]) => `${etiqueta}: <b>${(appState[k] || []).length}</b>`).join(' · ')}
+      </div>
       <div class="px-4 pb-3 flex flex-wrap gap-2">
         <button onclick="nubeForzarGuardado()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
           <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i> Sincronizar ahora
         </button>
-        <button onclick="nubeCargar(false)" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
+        <button onclick="nubeCargar(false, true)" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
           <i data-lucide="cloud-download" class="w-3.5 h-3.5"></i> Recargar desde la nube
         </button>
         <button onclick="nubeProbarConexion()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold flex items-center gap-1.5">
@@ -6564,11 +6733,41 @@ function nubeSuscribirRealtime() {
     nubeCanalRealtime = supabaseClient
       .channel('app_estado_principal')
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'app_estado', filter: 'id=eq.principal' },
-        payload => nubeAplicarCambioRemoto(payload && payload.new ? payload.new.data : null))
+        payload => {
+          const fila = payload && payload.new ? payload.new : null;
+          if (fila && fila.actualizado_en) nubeUltimaSync = fila.actualizado_en;
+          nubeAplicarCambioRemoto(fila ? fila.data : null);
+        })
       .subscribe();
   } catch (e) {
     nubeCanalRealtime = null;
   }
+}
+
+function nubeMismaMarca(a, b) {
+  const ta = Date.parse(a), tb = Date.parse(b);
+  if (!isNaN(ta) && !isNaN(tb)) return Math.abs(ta - tb) < 1500;
+  return a === b;
+}
+
+// Respaldo del tiempo real: cada 20 s se pregunta si otro equipo guardó algo.
+// Si el usuario está escribiendo o hay cambios sin subir, no se toca nada.
+function nubeVigilarCambios() {
+  if (nubeVigilanciaTimer) return;
+  nubeVigilanciaTimer = setInterval(async () => {
+    if (!supabaseClient || !nubeListo) return;
+    if (nubeEstado === 'guardando' || nubeEstado === 'cargando') return;
+    if (hayCambiosPendientes()) return;
+    if (!appState.sesion) return;
+    const activo = document.activeElement;
+    if (activo && /^(INPUT|SELECT|TEXTAREA)$/.test(activo.tagName)) return;
+    const { data, error } = await supabaseClient
+      .from('app_estado').select('data, actualizado_en').eq('id', 'principal').maybeSingle();
+    if (error || !data || !data.data) return;
+    if (nubeMismaMarca(data.actualizado_en, nubeUltimaSync)) return;
+    nubeUltimaSync = data.actualizado_en;
+    nubeAplicarCambioRemoto(data.data);
+  }, 20000);
 }
 
 function nubeAplicarCambioRemoto(doc) {
@@ -6580,7 +6779,6 @@ function nubeAplicarCambioRemoto(doc) {
   NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
   sincronizarCatalogos();
   nubeUltimoHash = nubeHash(JSON.stringify(nubeSnapshot()));
-  nubeUltimaSync = new Date().toISOString();
   nubeEstado = 'ok';
   actualizarChipNube();
   renderApp();
@@ -6698,6 +6896,17 @@ if (pwaEsIOS() && !pwaEsStandalone()) {
 pwaRegistrarServiceWorker();
 
 cargarModoSeguridad();
+
+// Se pinta de inmediato con la copia local (si existe) para que un equipo sin
+// internet siga viendo sus datos; luego nubeCargar trae lo último de Supabase.
+cargarEstadoLocal();
+
+CLI_AL_ELEGIR.m1Cliente = () => updateM1PreviewTotal();
+CLI_AL_ELEGIR.ngCliente = () => updateNgTaraFields();
+CLI_AL_ELEGIR.m6Cliente = cod => { appState.ui.m6CodigoCliente = cod; renderModuleOnly(); };
+
+window.addEventListener('scroll', cliReposicionar, true);
+window.addEventListener('resize', cliReposicionar);
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', renderApp);

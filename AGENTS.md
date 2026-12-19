@@ -62,6 +62,36 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   pero le faltan `clientes/choferes/colaboradores/carros` (`NUBE_CLAVES_CATALOGO`), también sube
   el estado local para migrar el documento viejo.
 
+## Buscador de clientes (typeahead)
+
+- `clientePickerHTML(base, valor, placeholder)` pinta un input visible (`#<base>Buscar`) y un
+  oculto (`#<base>Cod`) que es el que lee la lógica existente. Usado en M1 (`m1Cliente`),
+  M4 guía (`ngCliente`) y M6 extracto (`m6Cliente`).
+- `cliFiltrar(base, texto)` filtra por código **y** nombre (hasta 60 filas + aviso de afinado),
+  `cliElegir(base, codigo)` guarda el código, escribe `[cod] NOMBRE` y avisa a `CLI_AL_ELEGIR[base]`.
+- La lista es `position: fixed` (`z-[80]`), así que `cliUbicarLista()` la reubica en
+  `scroll`/`resize` (el teclado del celular también desplaza). No cerrar en scroll.
+- `cliCerrarSiPerdioFoco(base)` (blur con 150 ms) evita que la lista se cierre sola cuando
+  el input pierde y recupera el foco (teclado móvil, tocar una opción).
+- El input visible usa `text-[16px] sm:text-xs` para que iOS no haga zoom al enfocar.
+
+## Copia local y reintento (no perder ingresos)
+
+- Cada cambio deja el estado completo en `localStorage['pavo26_estado']`
+  (`guardarEstadoLocal`, se llama en `nubeAutoGuardar` y al fallar el guardado) y marca
+  `localStorage['pavo26_pendiente'] = '1'` (`marcarPendienteNube`).
+- Al arrancar, `cargarEstadoLocal()` pinta de inmediato con esa copia; luego `nubeCargar`
+  trae la nube. Si hay cambios pendientes, `nubeCargar(silencioso, forzado)` **sube lo local**
+  en vez de pisarlo (el botón "Recargar desde la nube" pasa `forzado = true`).
+- Si el `upsert` falla: chip ámbar/rojo, aviso único y reintento a los 15 s
+  (`programarReintentoNube`). `nubeMismaMarca()` compara `actualizado_en` con tolerancia de 1,5 s
+  porque Postgres devuelve `+00:00` y nosotros enviamos `Z`.
+- `nubeVigilarCambios()` (cada 20 s) es el respaldo del tiempo real: si otro equipo guardó y no
+  hay cambios pendientes ni un input enfocado, aplica el documento remoto. Así los ingresos
+  aparecen en los demás equipos aunque la publicación realtime no esté activa.
+- M7 → panel Supabase muestra "Datos en este equipo" (conteo de cada colección) para
+  comparar contra la nube.
+
 ## Respaldo y tiempo real
 
 - M7 → "Respaldo y restauración" (`renderPanelRespaldo`, solo ADMIN): descarga el estado
