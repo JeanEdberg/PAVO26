@@ -1767,6 +1767,26 @@ function renderModule1() {
 
       ${formCardHtml}
 
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-2.5">
+          <i data-lucide="file-spreadsheet" class="w-5 h-5 text-emerald-700 shrink-0 mt-0.5"></i>
+          <div>
+            <h3 class="text-sm font-bree text-slate-900">Reporte de Pedidos para Gerencia</h3>
+            <p class="text-[11px] text-slate-500">Descarga el listado con el filtro actual: ${tFilter === 'TODOS' ? 'todos los productos' : 'solo pavo ' + tFilter.toLowerCase()}${appState.ui.m1Search ? ' (búsqueda: ' + escHtml(appState.ui.m1Search) + ')' : ''}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="descargarReportePedidosExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Excel</span>
+          </button>
+          <button onclick="m1ImprimirReportePedidos()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span>PDF</span>
+          </button>
+        </div>
+      </div>
+
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -1929,6 +1949,415 @@ function updatePedidoField(pedId, field, value) {
   p[field] = Math.max(0, parseInt(value) || 0);
   showToast('Distribución actualizada por Administración.', 'success');
   renderModuleOnly();
+}
+
+// ============================================================================
+// 5B. REPORTE DE PEDIDOS PARA GERENCIA (EXCEL .XLSX Y PDF)
+// ============================================================================
+
+function reportePedidosDatos() {
+  const tipoFiltro = appState.ui.m1TipoFilter || 'TODOS';
+  const q = (appState.ui.m1Search || '').toLowerCase().trim();
+  const pedidos = appState.pedidos.filter(p => {
+    const texto = `${p.codigo} ${p.cliente}`.toLowerCase();
+    const matchTexto = !q || texto.includes(q);
+    const matchTipo = tipoFiltro === 'TODOS' || (p.tipoProducto || 'FAENADO') === tipoFiltro;
+    return matchTexto && matchTipo;
+  });
+
+  const filas = pedidos.map(p => {
+    const dias = { d20: p.d20 || 0, d21: p.d21 || 0, d22: p.d22 || 0, d23: p.d23 || 0, d24: p.d24 || 0 };
+    const asignado = dias.d20 + dias.d21 + dias.d22 + dias.d23 + dias.d24;
+    const total = p.totalPedido !== undefined ? p.totalPedido : asignado;
+    return {
+      codigo: p.codigo,
+      cliente: p.cliente,
+      tipo: p.tipoProducto || 'FAENADO',
+      total,
+      ...dias,
+      asignado,
+      saldo: total - asignado,
+      vendedor: p.vendedor || '—',
+      fechaReg: p.fechaReg || '—'
+    };
+  }).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'es') || a.cliente.localeCompare(b.cliente, 'es'));
+
+  const totales = filas.reduce((acc, f) => {
+    acc.total += f.total;
+    acc.d20 += f.d20; acc.d21 += f.d21; acc.d22 += f.d22; acc.d23 += f.d23; acc.d24 += f.d24;
+    acc.asignado += f.asignado;
+    acc.saldo += f.saldo;
+    if (f.tipo === 'VIVO') acc.vivo += f.total; else acc.faenado += f.total;
+    return acc;
+  }, { total: 0, d20: 0, d21: 0, d22: 0, d23: 0, d24: 0, asignado: 0, saldo: 0, vivo: 0, faenado: 0 });
+
+  return {
+    filas,
+    totales,
+    tipoFiltro,
+    busqueda: q,
+    generadoEn: new Date(),
+    usuario: (getPerms() && getPerms().name) || 'Sistema'
+  };
+}
+
+function reportePedidosEstado(f) {
+  if (f.saldo <= 0) return 'COMPLETO';
+  return f.asignado > 0 ? 'PARCIAL' : 'PENDIENTE';
+}
+
+function reportePedidosFiltroTexto(datos) {
+  const tipo = datos.tipoFiltro === 'TODOS' ? 'Todos los productos' : `Solo pavo ${datos.tipoFiltro.toLowerCase()}`;
+  return datos.busqueda ? `${tipo} • Búsqueda: "${datos.busqueda}"` : tipo;
+}
+
+function reportePedidosFechaHora(fecha) {
+  return fecha.toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function reportePedidosNombreArchivo(extension) {
+  const f = new Date();
+  const sello = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+  return `reporte_pedidos_7pollitos_${sello}.${extension}`;
+}
+
+// --- ZIP sin compresión: suficiente para armar un .xlsx válido sin librerías ---
+const CRC32_TABLA = (() => {
+  const tabla = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    tabla[i] = c >>> 0;
+  }
+  return tabla;
+})();
+
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC32_TABLA[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function zipSinCompresion(archivos) {
+  const enc = new TextEncoder();
+  const partes = [];
+  const centrales = [];
+  let offset = 0;
+  const fechaDos = 0x0021;
+  const horaDos = 0;
+
+  archivos.forEach(a => {
+    const nombre = enc.encode(a.nombre);
+    const datos = a.datos;
+    const crc = crc32(datos);
+
+    const local = new Uint8Array(30 + nombre.length);
+    const dl = new DataView(local.buffer);
+    dl.setUint32(0, 0x04034b50, true);
+    dl.setUint16(4, 20, true);
+    dl.setUint16(6, 0, true);
+    dl.setUint16(8, 0, true);
+    dl.setUint16(10, horaDos, true);
+    dl.setUint16(12, fechaDos, true);
+    dl.setUint32(14, crc, true);
+    dl.setUint32(18, datos.length, true);
+    dl.setUint32(22, datos.length, true);
+    dl.setUint16(26, nombre.length, true);
+    dl.setUint16(28, 0, true);
+    local.set(nombre, 30);
+
+    const cen = new Uint8Array(46 + nombre.length);
+    const dc = new DataView(cen.buffer);
+    dc.setUint32(0, 0x02014b50, true);
+    dc.setUint16(4, 20, true);
+    dc.setUint16(6, 20, true);
+    dc.setUint16(8, 0, true);
+    dc.setUint16(10, 0, true);
+    dc.setUint16(12, horaDos, true);
+    dc.setUint16(14, fechaDos, true);
+    dc.setUint32(16, crc, true);
+    dc.setUint32(20, datos.length, true);
+    dc.setUint32(24, datos.length, true);
+    dc.setUint16(28, nombre.length, true);
+    dc.setUint16(30, 0, true);
+    dc.setUint16(32, 0, true);
+    dc.setUint16(34, 0, true);
+    dc.setUint16(36, 0, true);
+    dc.setUint32(38, 0, true);
+    dc.setUint32(42, offset, true);
+    cen.set(nombre, 46);
+
+    partes.push(local, datos);
+    centrales.push(cen);
+    offset += local.length + datos.length;
+  });
+
+  const tamCentral = centrales.reduce((s, c) => s + c.length, 0);
+  const fin = new Uint8Array(22);
+  const df = new DataView(fin.buffer);
+  df.setUint32(0, 0x06054b50, true);
+  df.setUint16(8, archivos.length, true);
+  df.setUint16(10, archivos.length, true);
+  df.setUint32(12, tamCentral, true);
+  df.setUint32(16, offset, true);
+
+  return [...partes, ...centrales, fin];
+}
+
+const XLSX_ESTILO = { normal: 0, titulo: 1, encabezado: 2, entero: 3, dinero: 4, negrita: 5, subtitulo: 6 };
+
+const XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="4">
+<font><sz val="11"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><name val="Calibri"/></font>
+<font><b/><sz val="14"/><name val="Calibri"/></font>
+<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+</fonts>
+<fills count="3">
+<fill><patternFill patternType="none"/></fill>
+<fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/><bgColor indexed="64"/></patternFill></fill>
+</fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="7">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment horizontal="right"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+function xlsxEsc(texto) {
+  return String(texto === undefined || texto === null ? '' : texto)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+}
+
+function xlsxColumna(n) {
+  let s = '';
+  while (n > 0) {
+    const m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function xlsxHojaXml(hoja) {
+  const filas = hoja.filas.map((fila, i) => {
+    const num = i + 1;
+    const celdas = fila.map((celda, j) => {
+      if (celda === null || celda === undefined || celda === '') return '';
+      const ref = xlsxColumna(j + 1) + num;
+      const estilo = (celda && typeof celda === 'object') ? celda.s : undefined;
+      const s = estilo ? ` s="${estilo}"` : '';
+      if (celda && typeof celda === 'object') {
+        if (celda.t === 'n') return `<c r="${ref}"${s}><v>${Number(celda.v) || 0}</v></c>`;
+        return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xlsxEsc(celda.v)}</t></is></c>`;
+      }
+      if (typeof celda === 'number') return `<c r="${ref}"${s}><v>${celda}</v></c>`;
+      return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xlsxEsc(celda)}</t></is></c>`;
+    }).join('');
+    return `<row r="${num}">${celdas}</row>`;
+  }).join('');
+
+  const cols = (hoja.anchos || [])
+    .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${filas}</sheetData></worksheet>`;
+}
+
+function xlsxCrear(hojas) {
+  const enc = new TextEncoder();
+  const archivos = [];
+  const agregar = (nombre, texto) => archivos.push({ nombre, datos: enc.encode(texto) });
+
+  const overrides = hojas.map((h, i) =>
+    `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('');
+
+  agregar('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`);
+
+  agregar('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+
+  const hojasXml = hojas.map((h, i) => `<sheet name="${xlsxEsc(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('');
+  agregar('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojasXml}</sheets></workbook>`);
+
+  const relHojas = hojas.map((h, i) =>
+    `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
+  agregar('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relHojas}<Relationship Id="rId${hojas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
+
+  agregar('xl/styles.xml', XLSX_STYLES);
+  hojas.forEach((h, i) => agregar(`xl/worksheets/sheet${i + 1}.xml`, xlsxHojaXml(h)));
+
+  return zipSinCompresion(archivos);
+}
+
+function reportePedidosXlsxPartes(datos) {
+  const E = XLSX_ESTILO;
+  const encabezado = ['CÓDIGO', 'CLIENTE', 'PRODUCTO', 'TOTAL PEDIDO', '20/12', '21/12', '22/12', '23/12', '24/12', 'ASIGNADO', 'SALDO X ASIGNAR', 'ESTADO', 'REGISTRADO POR'];
+
+  const filasPedidos = [
+    [{ v: '7POLLITOS - PAVO — REPORTE DE PEDIDOS', s: E.titulo }],
+    [{ v: `Campaña 20/12 al 24/12 • Generado: ${reportePedidosFechaHora(datos.generadoEn)} • Usuario: ${datos.usuario}`, s: E.normal }],
+    [{ v: `Filtro: ${reportePedidosFiltroTexto(datos)}`, s: E.normal }],
+    [],
+    encabezado.map(t => ({ v: t, s: E.encabezado })),
+    ...datos.filas.map(f => [
+      { v: f.codigo, s: E.normal },
+      { v: f.cliente, s: E.normal },
+      { v: f.tipo, s: E.normal },
+      { v: f.total, t: 'n', s: E.entero },
+      { v: f.d20, t: 'n', s: E.entero },
+      { v: f.d21, t: 'n', s: E.entero },
+      { v: f.d22, t: 'n', s: E.entero },
+      { v: f.d23, t: 'n', s: E.entero },
+      { v: f.d24, t: 'n', s: E.entero },
+      { v: f.asignado, t: 'n', s: E.entero },
+      { v: f.saldo, t: 'n', s: E.entero },
+      { v: reportePedidosEstado(f), s: E.normal },
+      { v: `${f.vendedor} (${f.fechaReg})`, s: E.normal }
+    ]),
+    [
+      { v: `TOTALES (${datos.filas.length} pedidos)`, s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: datos.totales.total, t: 'n', s: E.negrita },
+      { v: datos.totales.d20, t: 'n', s: E.negrita },
+      { v: datos.totales.d21, t: 'n', s: E.negrita },
+      { v: datos.totales.d22, t: 'n', s: E.negrita },
+      { v: datos.totales.d23, t: 'n', s: E.negrita },
+      { v: datos.totales.d24, t: 'n', s: E.negrita },
+      { v: datos.totales.asignado, t: 'n', s: E.negrita },
+      { v: datos.totales.saldo, t: 'n', s: E.negrita }
+    ]
+  ];
+
+  const filasResumen = [
+    [{ v: '7POLLITOS - PAVO — RESUMEN DE PEDIDOS', s: E.titulo }],
+    [{ v: `Generado: ${reportePedidosFechaHora(datos.generadoEn)} • Usuario: ${datos.usuario}`, s: E.normal }],
+    [],
+    [{ v: 'CONCEPTO', s: E.encabezado }, { v: 'PAVOS', s: E.encabezado }],
+    [{ v: 'Pedidos registrados', s: E.normal }, { v: datos.filas.length, t: 'n', s: E.entero }],
+    [{ v: 'Pavo vivo', s: E.normal }, { v: datos.totales.vivo, t: 'n', s: E.entero }],
+    [{ v: 'Pavo faenado', s: E.normal }, { v: datos.totales.faenado, t: 'n', s: E.entero }],
+    [{ v: 'Total pedido', s: E.negrita }, { v: datos.totales.total, t: 'n', s: E.negrita }],
+    [{ v: 'Programado / asignado', s: E.normal }, { v: datos.totales.asignado, t: 'n', s: E.entero }],
+    [{ v: 'Saldo x asignar', s: E.negrita }, { v: datos.totales.saldo, t: 'n', s: E.negrita }],
+    [],
+    [{ v: 'REPARTO POR DÍA', s: E.encabezado }, { v: 'PAVOS', s: E.encabezado }],
+    ...CAMPAIGN_DAYS.map(d => {
+      const clave = `d${d.date.slice(0, 2)}`;
+      return [{ v: d.label, s: E.normal }, { v: datos.totales[clave] || 0, t: 'n', s: E.entero }];
+    })
+  ];
+
+  return xlsxCrear([
+    { nombre: 'Pedidos', filas: filasPedidos, anchos: [10, 40, 12, 14, 8, 8, 8, 8, 8, 11, 15, 12, 34] },
+    { nombre: 'Resumen', filas: filasResumen, anchos: [34, 14] }
+  ]);
+}
+
+function descargarReportePedidosExcel() {
+  const datos = reportePedidosDatos();
+  if (!datos.filas.length) {
+    showToast('No hay pedidos para exportar con el filtro actual.', 'error');
+    return;
+  }
+  const partes = reportePedidosXlsxPartes(datos);
+  descargarBinario(reportePedidosNombreArchivo('xlsx'), partes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  registrarLog('REPORTE', `Reporte de pedidos descargado en Excel (${datos.filas.length} pedidos)`);
+  showToast(`Reporte Excel descargado (${datos.filas.length} pedidos).`, 'success');
+}
+
+function m1ImprimirReportePedidos() {
+  const datos = reportePedidosDatos();
+  const t = datos.totales;
+
+  const filas = datos.filas.map(f => `
+    <tr>
+      <td class="mono">${escHtml(f.codigo)}</td>
+      <td>${escHtml(f.cliente)}</td>
+      <td class="c">${f.tipo === 'VIVO' ? 'VIVO' : 'FAENADO'}</td>
+      <td class="r b">${f.total}</td>
+      <td class="c">${f.d20}</td>
+      <td class="c">${f.d21}</td>
+      <td class="c">${f.d22}</td>
+      <td class="c">${f.d23}</td>
+      <td class="c">${f.d24}</td>
+      <td class="c">${f.asignado}</td>
+      <td class="r ${f.saldo > 0 ? 'alerta' : ''}">${f.saldo}</td>
+      <td class="c">${reportePedidosEstado(f)}</td>
+    </tr>
+  `).join('');
+
+  abrirVentanaImpresion('Reporte de Pedidos', `
+    <div class="brand">
+      <div>
+        <h1>7POLLITOS - PAVO</h1>
+        <div class="sub">REPORTE DE PEDIDOS — PROYECCIÓN Y DESPACHO (VIVO / FAENADO)</div>
+        <div class="sub">Campaña 20/12 al 24/12 • ${escHtml(reportePedidosFiltroTexto(datos))}</div>
+      </div>
+      <div class="tag">CAMPAÑA 20 - 24/12</div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span>Pedidos</span><strong>${datos.filas.length}</strong></div>
+      <div class="kpi"><span>Pavo vivo</span><strong>${t.vivo} und</strong></div>
+      <div class="kpi"><span>Pavo faenado</span><strong>${t.faenado} und</strong></div>
+      <div class="kpi"><span>Total pedido</span><strong>${t.total} und</strong></div>
+      <div class="kpi"><span>Asignado</span><strong>${t.asignado} und</strong></div>
+      <div class="kpi"><span>Saldo x asignar</span><strong>${t.saldo} und</strong></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Cód.</th><th>Cliente</th><th class="c">Producto</th><th class="r">Total</th>
+          <th class="c">20/12</th><th class="c">21/12</th><th class="c">22/12</th><th class="c">23/12</th><th class="c">24/12</th>
+          <th class="c">Asignado</th><th class="r">Saldo</th><th class="c">Estado</th>
+        </tr>
+      </thead>
+      <tbody>${filas || '<tr><td colspan="12" class="c">Sin pedidos para el filtro seleccionado.</td></tr>'}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3">TOTALES (${datos.filas.length} pedidos)</td>
+          <td class="r">${t.total}</td>
+          <td class="c">${t.d20}</td>
+          <td class="c">${t.d21}</td>
+          <td class="c">${t.d22}</td>
+          <td class="c">${t.d23}</td>
+          <td class="c">${t.d24}</td>
+          <td class="c">${t.asignado}</td>
+          <td class="r">${t.saldo}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="foot">
+      Total pedido = cantidad comprometida por cliente. Asignado = reparto ya cargado en los días 20 al 24/12.
+      Saldo x asignar = total pedido − asignado. Estado: PENDIENTE (sin reparto), PARCIAL (reparto incompleto) o COMPLETO.
+    </div>
+
+    <div class="firmas">
+      <div>Elaborado por<div class="linea">${escHtml(datos.usuario)}</div></div>
+      <div>Revisado por Gerencia<div class="linea">&nbsp;</div></div>
+      <div>Fecha de emisión<div class="linea">${reportePedidosFechaHora(datos.generadoEn)}</div></div>
+    </div>
+  `, 'landscape');
+
+  registrarLog('REPORTE', `Reporte de pedidos impreso / PDF (${datos.filas.length} pedidos)`);
 }
 
 // ============================================================================
@@ -4570,7 +4999,7 @@ function m6EliminarAbono(id) {
 }
 
 // ------------------------------------------------------------- IMPRESIÓN
-function m6AbrirImpresion(titulo, contenidoHtml) {
+function abrirVentanaImpresion(titulo, contenidoHtml, orientacion) {
   const win = window.open('', '_blank');
   if (!win) {
     showToast('Habilita las ventanas emergentes para imprimir.', 'error');
@@ -4595,11 +5024,21 @@ function m6AbrirImpresion(titulo, contenidoHtml) {
       .kpi span{display:block;font-size:7.5px;text-transform:uppercase;color:#64748b;font-weight:700}
       .kpi strong{font-size:12px}
       .foot{margin-top:12px;font-size:8.5px;color:#64748b}
-      @page{size:portrait;margin:10mm}
+      .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+      .b{font-weight:800}
+      .alerta{color:#b91c1c;font-weight:800}
+      .firmas{display:flex;gap:18px;margin-top:30px}
+      .firmas>div{flex:1;font-size:8px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+      .linea{margin-top:26px;border-top:1px solid #94a3b8;padding-top:3px;font-size:9px;color:#0f172a;font-weight:600;text-transform:none}
+      @page{size:${orientacion === 'landscape' ? 'landscape' : 'portrait'};margin:10mm}
     </style></head><body>${contenidoHtml}</body></html>`);
   win.document.close();
   win.focus();
   setTimeout(() => { win.print(); }, 350);
+}
+
+function m6AbrirImpresion(titulo, contenidoHtml) {
+  abrirVentanaImpresion(titulo, contenidoHtml);
 }
 
 function m6EncabezadoImpresion(titulo, subtitulo) {
@@ -5233,6 +5672,18 @@ function m7ConfirmImport() {
 
 function descargarArchivo(nombre, contenido, mime) {
   const blob = new Blob([contenido], { type: mime || 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function descargarBinario(nombre, partes, mime) {
+  const blob = new Blob(partes, { type: mime || 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

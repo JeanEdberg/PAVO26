@@ -97,6 +97,21 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - M7 → Clientes muestra la lista "Clientes Varios" con botón para borrar un nombre mal escrito
   (`m7DeleteClienteVarios(indice)`).
 
+## Reporte de pedidos para gerencia (Excel / PDF)
+
+- Panel en M1 "Reporte de Pedidos para Gerencia": `descargarReportePedidosExcel()` y
+  `m1ImprimirReportePedidos()`. Ambos usan `reportePedidosDatos()`, que respeta los filtros
+  de pantalla (`appState.ui.m1TipoFilter`, `m1Search`) y calcula total, reparto por día,
+  asignado, saldo y estado (PENDIENTE / PARCIAL / COMPLETO).
+- El Excel es un `.xlsx` real, sin librerías: `zipSinCompresion` (ZIP con método store y
+  `crc32`) + `xlsxCrear` (Content_Types, workbook, styles, hojas) + `xlsxHojaXml` (celdas
+  `inlineStr` y números). Dos hojas: `Pedidos` y `Resumen`. La descarga binaria usa
+  `descargarBinario(nombre, partes, mime)`.
+- El PDF es la ventana de impresión `abrirVentanaImpresion(titulo, html, orientacion)`
+  (antes `m6AbrirImpresion`, que sigue existiendo como alias para M6). El reporte sale en
+  `landscape` con firmas de "Elaborado por" y "Revisado por Gerencia".
+- Si se toca el XML del xlsx, validar con `zipfile` + `openpyxl` antes de publicar.
+
 ## Cuentas del cliente varios en M6 (una por nombre)
 
 - `m6CuentaKey(codigo, clienteVarios)` arma la clave de cuenta: `018` para un cliente normal y
