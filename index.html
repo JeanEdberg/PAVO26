@@ -687,13 +687,78 @@ function clientesVariosRegistrados() {
   return lista.sort((a, b) => a.localeCompare(b, 'es'));
 }
 
+function claveNombreVarios(texto) {
+  return normalizarNombreVarios(texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// Devuelve el nombre ya registrado que corresponde a lo escrito (sin tildes ni
+// espacios de diferencia) para no crear dos clientes con el mismo nombre.
+function clienteVariosCanonico(nombre) {
+  const clave = claveNombreVarios(nombre);
+  if (!clave) return '';
+  const found = (appState.clientesVarios || []).find(v => claveNombreVarios(nombreDeVarios(v)) === clave);
+  return found ? nombreDeVarios(found) : '';
+}
+
 function registrarClienteVarios(nombre) {
   const n = normalizarNombreVarios(nombre);
   if (!n) return '';
   if (!Array.isArray(appState.clientesVarios)) appState.clientesVarios = [];
-  if (clientesVariosRegistrados().includes(n)) return n;
+  const existente = clienteVariosCanonico(n);
+  if (existente) return existente;
   appState.clientesVarios.push({ nombre: n, creadoEn: appState.activeDay });
   return n;
+}
+
+// Cuentas de M6: cada cliente varios lleva su propia cuenta por nombre, asi que
+// la clave interna es "012::LUIS CASTILLO" (012::* = todos los clientes varios).
+const SEP_CUENTA_VARIOS = '::';
+
+function m6CuentaKey(codigo, clienteVarios) {
+  const v = normalizarNombreVarios(clienteVarios);
+  return esCodigoClienteVarios(codigo) && v ? `${codigo}${SEP_CUENTA_VARIOS}${v}` : codigo;
+}
+
+function m6SplitCuentaKey(cuentaKey) {
+  const k = String(cuentaKey == null ? '' : cuentaKey);
+  const i = k.indexOf(SEP_CUENTA_VARIOS);
+  if (i < 0) return { codigo: k, varios: '' };
+  return { codigo: k.slice(0, i), varios: k.slice(i + SEP_CUENTA_VARIOS.length) };
+}
+
+function m6CoincideCuenta(cuentaKey, codigo, clienteVarios) {
+  if (esCodigoClienteVarios(codigo)) {
+    if (cuentaKey === `${codigo}${SEP_CUENTA_VARIOS}*`) return true;
+    return m6CuentaKey(codigo, clienteVarios) === cuentaKey;
+  }
+  return cuentaKey === codigo;
+}
+
+function m6NombreCuenta(cuentaKey) {
+  const { codigo, varios } = m6SplitCuentaKey(cuentaKey);
+  const c = CLIENTES_CATALOGO.find(x => x.codigo === codigo);
+  const base = c ? c.nombre : codigo;
+  if (varios === '*') return `${base} — Todos los clientes varios`;
+  return varios ? `${base} - ${varios}` : base;
+}
+
+// Nombres que se pueden elegir en M6: los registrados y los que ya tienen
+// movimientos (guias o abonos), para que no se pierda ningun cliente historico.
+function m6NombresVariosDisponibles() {
+  const set = new Set(clientesVariosRegistrados());
+  appState.despachos.forEach(d => {
+    if (esCodigoClienteVarios(d.codigoCliente)) {
+      const n = normalizarNombreVarios(d.clienteVarios);
+      if (n) set.add(n);
+    }
+  });
+  appState.abonos.forEach(a => {
+    if (esCodigoClienteVarios(a.codigo)) {
+      const n = normalizarNombreVarios(a.clienteVarios);
+      if (n) set.add(n);
+    }
+  });
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
 }
 
 function nombreClienteRegistro(codigo, varios) {
@@ -1206,9 +1271,11 @@ function getCanalLabel(canal) {
   return (CARROS_CONFIG[canal] && CARROS_CONFIG[canal].label) || canal;
 }
 
-function getCuentaCfg(codigo) {
+function getCuentaCfg(cuentaKey) {
+  const { codigo } = m6SplitCuentaKey(cuentaKey);
   const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigo);
-  return appState.cuentasConfig[codigo]
+  return appState.cuentasConfig[cuentaKey]
+    || appState.cuentasConfig[codigo]
     || { precioKg: (clienteObj && clienteObj.precioKg) || 17.50, taraPorBolsa: 0.15, abonos: 0 };
 }
 
@@ -1250,9 +1317,9 @@ function getGuiaLiquidacion(d) {
   };
 }
 
-function getAbonosCliente(codigo) {
+function getAbonosCliente(cuentaKey) {
   return appState.abonos
-    .filter(a => a.codigo === codigo)
+    .filter(a => m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios))
     .reduce((s, a) => s + a.monto, 0);
 }
 
@@ -1804,11 +1871,12 @@ function handleAddPedido(e) {
   if (!codigo) { showToast('Elige un cliente de la lista.', 'error'); return; }
   const variosTxt = document.getElementById('m1ClienteVariosTxt');
   const esVarios = esCodigoClienteVarios(codigo);
-  const clienteVarios = esVarios ? normalizarNombreVarios(variosTxt ? variosTxt.value : '') : '';
-  if (esVarios && !clienteVarios) {
+  const variosRaw = esVarios ? normalizarNombreVarios(variosTxt ? variosTxt.value : '') : '';
+  if (esVarios && !variosRaw) {
     showToast('Cliente varios: escribe el nombre del cliente (ej. LUIS CASTILLO).', 'error');
     return;
   }
+  const clienteVarios = esVarios ? (clienteVariosCanonico(variosRaw) || variosRaw) : '';
   const tipoProducto = document.getElementById('m1TipoProducto').value || 'FAENADO';
   const totalPedido = parseInt(document.getElementById('m1TotalPedido').value) || 0;
   const d20 = parseInt(document.getElementById('m1D20').value) || 0;
@@ -1816,13 +1884,6 @@ function handleAddPedido(e) {
   const d22 = parseInt(document.getElementById('m1D22').value) || 0;
   const d23 = parseInt(document.getElementById('m1D23').value) || 0;
   const d24 = parseInt(document.getElementById('m1D24').value) || 0;
-
-  if (esVarios && appState.pedidos.some(p => p.codigo === codigo
-      && normalizarNombreVarios(p.clienteVarios) === clienteVarios
-      && (p.fechaReg || '') === appState.activeDay)) {
-    showToast(`Ya hay un pedido de hoy para ${nombreClienteRegistro(codigo, clienteVarios)}.`, 'error');
-    return;
-  }
 
   const newPed = {
     id: 'PED-' + Date.now(),
@@ -3394,11 +3455,12 @@ function saveNuevaGuiaChofer(e, carroKey) {
   if (!codigoCliente) { showToast('Elige un cliente de la lista.', 'error'); return; }
   const variosTxt = document.getElementById('ngClienteVariosTxt');
   const esVarios = esCodigoClienteVarios(codigoCliente);
-  const clienteVarios = esVarios ? normalizarNombreVarios(variosTxt ? variosTxt.value : '') : '';
-  if (esVarios && !clienteVarios) {
+  const variosRaw = esVarios ? normalizarNombreVarios(variosTxt ? variosTxt.value : '') : '';
+  if (esVarios && !variosRaw) {
     showToast('Cliente varios: escribe el nombre del cliente (ej. LUIS CASTILLO).', 'error');
     return;
   }
+  const clienteVarios = esVarios ? (clienteVariosCanonico(variosRaw) || variosRaw) : '';
   const nombreCliente = nombreClienteRegistro(codigoCliente, clienteVarios);
   const guiaInterna = document.getElementById('ngNumGuia').value.trim();
   const bolsasX2 = parseInt(document.getElementById('ngBolsasX2').value) || 0;
@@ -3973,11 +4035,12 @@ function getConsolidadoM6() {
   return { dia, filas, total };
 }
 
-function getExtractoM6(cod) {
-  const cfg = getCuentaCfg(cod);
+function getExtractoM6(cuentaKey) {
+  const cfg = getCuentaCfg(cuentaKey);
   const movs = [];
 
-  appState.despachos.filter(d => d.codigoCliente === cod).forEach(d => {
+  appState.despachos.filter(d => m6CoincideCuenta(cuentaKey, d.codigoCliente, d.clienteVarios)).forEach(d => {
+    const cfgGuia = getCuentaCfg(m6CuentaKey(d.codigoCliente, d.clienteVarios));
     const m = getDespachoMetrics(d);
     const tipo = getDespachoTipoProducto(d);
     const tar = getGuiaTaras(d);
@@ -3998,13 +4061,13 @@ function getExtractoM6(cod) {
       pesoJabaKg: tar.pesoJabaKg,
       tara: tar.taraJabas + tar.descuentoKg,
       neto,
-      precio: cfg.precioKg,
-      monto: neto * cfg.precioKg,
+      precio: cfgGuia.precioKg,
+      monto: neto * cfgGuia.precioKg,
       tipoProducto: tipo
     });
   });
 
-  appState.abonos.filter(a => a.codigo === cod).forEach(a => {
+  appState.abonos.filter(a => m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios)).forEach(a => {
     movs.push({
       tipo: 'ABONO',
       fecha: a.fecha,
@@ -4194,11 +4257,15 @@ function renderM6Consolidado() {
 
 // ---------------------------------------------------- VISTA 2: EXTRACTO
 function renderM6Extracto() {
-  const cod = appState.ui.m6CodigoCliente;
-  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === cod) || CLIENTES_CATALOGO[0];
-  const { cfg, movs, kpis } = getExtractoM6(cod);
+  const cuentaKey = appState.ui.m6CodigoCliente;
+  const { codigo: codBase, varios: variosSel } = m6SplitCuentaKey(cuentaKey);
+  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codBase) || CLIENTES_CATALOGO[0];
+  const { cfg, movs, kpis } = getExtractoM6(cuentaKey);
   const dia = appState.ui.m6DiaFiltro || 'TODOS';
   const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
+
+  const esBaseVarios = esCodigoClienteVarios(codBase);
+  const nombresVarios = esBaseVarios ? m6NombresVariosDisponibles() : [];
 
   const formaPagoBadge = (fp) => {
     const estilos = {
@@ -4286,15 +4353,25 @@ function renderM6Extracto() {
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
         <div class="md:col-span-6">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente</label>
-          ${clientePickerHTML('m6Cliente', cod, 'Escribe código o nombre…')}
+          ${clientePickerHTML('m6Cliente', cuentaKey, 'Escribe código o nombre…')}
         </div>
+        ${esBaseVarios ? `
+        <div class="md:col-span-6">
+          <label class="block text-[10px] font-bold text-purple-800 uppercase mb-1">Nombre del cliente varios (cuenta propia)</label>
+          <select id="m6ClienteVarios" onchange="m6SetClienteVarios(this.value)" class="w-full px-3 py-2 rounded-xl border-2 border-purple-400 bg-purple-50/50 text-xs font-bold">
+            <option value="">— Elige el nombre —</option>
+            ${nombresVarios.map(n => `<option value="${escAttr(n)}" ${n === variosSel ? 'selected' : ''}>${escHtml(n)}</option>`).join('')}
+            <option value="*" ${variosSel === '*' ? 'selected' : ''}>Todos los clientes varios (012)</option>
+          </select>
+          <span class="block text-[9px] text-purple-800 mt-1">Cada nombre lleva su cuenta y su saldo por separado.</span>
+        </div>` : ''}
         <div class="md:col-span-3">
           <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio Venta x Kg (S/)</label>
-          <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+          <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
         </div>
         <div class="md:col-span-3">
           <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara Jabas por Bolsa (kg)</label>
-          <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cod}', 'taraPorBolsa', this.value)" title="Peso de referencia por jaba para guías de pavo vivo sin peso manual registrado" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+          <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'taraPorBolsa', this.value)" title="Peso de referencia por jaba para guías de pavo vivo sin peso manual registrado" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
           <span class="block text-[9px] text-slate-500 mt-1">Respaldo para guías de vivo sin peso manual de jaba</span>
         </div>
       </div>
@@ -4314,8 +4391,8 @@ function renderM6Extracto() {
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span class="text-[11px] font-mono text-emerald-400">EXTRACTO DE CUENTA &bull; CÓD. ${cod} &bull; ${m6DiaLabel(dia).toUpperCase()}</span>
-            <h2 class="text-lg font-bree">${clienteObj.nombre}</h2>
+            <span class="text-[11px] font-mono text-emerald-400">EXTRACTO DE CUENTA &bull; CÓD. ${codBase} &bull; ${m6DiaLabel(dia).toUpperCase()}</span>
+            <h2 class="text-lg font-bree">${m6NombreCuenta(cuentaKey)}</h2>
             <p class="text-xs text-slate-300">Movimientos cronológicos: cargos por guía y abonos recibidos</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -4323,7 +4400,7 @@ function renderM6Extracto() {
               <i data-lucide="printer" class="w-3.5 h-3.5"></i>
               <span>PDF Estado Cuenta</span>
             </button>
-            <button onclick="exportCuentaWhatsApp('${cod}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <button onclick="exportCuentaWhatsApp('${cuentaKey}')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
               <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
               <span>Copiar WhatsApp</span>
             </button>
@@ -4407,21 +4484,25 @@ function renderM6Extracto() {
   `;
 }
 
-function updateCuentaParam(cod, field, val) {
-  if (!appState.cuentasConfig[cod]) {
-    appState.cuentasConfig[cod] = { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0 };
+function updateCuentaParam(cuentaKey, field, val) {
+  // "Todos los clientes varios" edita la configuración base del código 012.
+  const split = m6SplitCuentaKey(cuentaKey);
+  const key = split.varios === '*' ? split.codigo : cuentaKey;
+  if (!appState.cuentasConfig[key]) {
+    appState.cuentasConfig[key] = { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0 };
   }
   const parsed = parseFloat(val);
   if (isNaN(parsed)) return;
   const nuevo = Math.max(0, parsed);
 
   if (field === 'abonos') {
-    const delta = +(nuevo - getAbonosCliente(cod)).toFixed(2);
+    const delta = +(nuevo - getAbonosCliente(key)).toFixed(2);
     if (Math.abs(delta) > 0.001) {
       appState.abonos.push({
         id: 'AB-' + Date.now(),
         fecha: appState.activeDay,
-        codigo: cod,
+        codigo: m6SplitCuentaKey(key).codigo,
+        clienteVarios: m6SplitCuentaKey(key).varios || null,
         monto: delta,
         formaPago: 'EFECTIVO',
         operacion: '',
@@ -4430,19 +4511,30 @@ function updateCuentaParam(cod, field, val) {
     }
   }
 
-  appState.cuentasConfig[cod][field] = nuevo;
-  if (field === 'abonos') syncAbonosConfig(cod);
+  appState.cuentasConfig[key][field] = nuevo;
+  if (field === 'abonos') syncAbonosConfig(key);
+  renderModuleOnly();
+}
+
+function m6SetClienteVarios(valor) {
+  const v = String(valor || '');
+  appState.ui.m6CodigoCliente = v ? m6CuentaKey(CODIGO_CLIENTE_VARIOS, v) : CODIGO_CLIENTE_VARIOS;
   renderModuleOnly();
 }
 
 function m6RegistrarAbono(e) {
   e.preventDefault();
-  const cod = appState.ui.m6CodigoCliente;
+  const cuentaKey = appState.ui.m6CodigoCliente;
+  const { codigo, varios } = m6SplitCuentaKey(cuentaKey);
   const fecha = document.getElementById('m6AbFecha').value;
   const monto = parseFloat(document.getElementById('m6AbMonto').value);
   const formaPago = document.getElementById('m6AbForma').value;
   const operacion = (document.getElementById('m6AbOperacion').value || '').trim();
 
+  if (varios === '*') {
+    showToast('Elige el nombre del cliente varios para registrar su abono.', 'error');
+    return;
+  }
   if (isNaN(monto) || monto <= 0) {
     showToast('Ingresa un monto válido mayor a 0.', 'error');
     return;
@@ -4451,15 +4543,17 @@ function m6RegistrarAbono(e) {
   appState.abonos.push({
     id: 'AB-' + Date.now(),
     fecha,
-    codigo: cod,
+    codigo,
+    clienteVarios: varios || null,
     monto: +monto.toFixed(2),
     formaPago,
     operacion,
     nota: 'Registrado en Módulo 6'
   });
-  syncAbonosConfig(cod);
-  registrarLog('ABONO', `Abono S/ ${fmtMoney(monto)} registrado — cliente [${cod}] (${formaPago})`);
-  showToast(`Abono de S/ ${fmtMoney(monto)} registrado para [${cod}] (${formaPago}).`, 'success');
+  syncAbonosConfig(cuentaKey);
+  const nombre = m6NombreCuenta(cuentaKey);
+  registrarLog('ABONO', `Abono S/ ${fmtMoney(monto)} registrado — ${nombre} (${formaPago})`);
+  showToast(`Abono de S/ ${fmtMoney(monto)} registrado para ${nombre} (${formaPago}).`, 'success');
   renderModuleOnly();
 }
 
@@ -4578,9 +4672,9 @@ function m6ImprimirConsolidado() {
 }
 
 function m6ImprimirExtracto() {
-  const cod = appState.ui.m6CodigoCliente;
-  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === cod) || CLIENTES_CATALOGO[0];
-  const { cfg, movs, kpis } = getExtractoM6(cod);
+  const cuentaKey = appState.ui.m6CodigoCliente;
+  const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
+  const { cfg, movs, kpis } = getExtractoM6(cuentaKey);
   const dia = appState.ui.m6DiaFiltro || 'TODOS';
   const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
 
@@ -4620,7 +4714,7 @@ function m6ImprimirExtracto() {
   }).join('');
 
   m6AbrirImpresion('Estado de Cuenta', `
-    ${m6EncabezadoImpresion('ESTADO DE CUENTA — EXTRACTO POR CLIENTE', `Cliente: [${cod}] ${clienteObj.nombre} &bull; ${m6DiaLabel(dia)}`)}
+    ${m6EncabezadoImpresion('ESTADO DE CUENTA — EXTRACTO POR CLIENTE', `Cliente: [${codBase}] ${m6NombreCuenta(cuentaKey)} &bull; ${m6DiaLabel(dia)}`)}
     <div class="kpis">
       <div class="kpi"><span>Total Pavos</span><strong>${kpis.pavos} und</strong></div>
       <div class="kpi"><span>Peso Neto</span><strong>${kpis.neto.toFixed(2)} kg</strong></div>
@@ -4649,9 +4743,9 @@ function m6ImprimirExtracto() {
   `);
 }
 
-function exportCuentaWhatsApp(cod) {
-  const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === cod) || CLIENTES_CATALOGO[0];
-  const { cfg, movs, kpis } = getExtractoM6(cod);
+function exportCuentaWhatsApp(cuentaKey) {
+  const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
+  const { cfg, movs, kpis } = getExtractoM6(cuentaKey);
 
   const lineas = movs.map(mv => {
     if (mv.tipo === 'CARGO') {
@@ -4662,7 +4756,7 @@ function exportCuentaWhatsApp(cod) {
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''}: -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${cod}] ${clienteObj.nombre}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg (S/ ${cfg.precioKg.toFixed(2)}/kg)\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg (S/ ${cfg.precioKg.toFixed(2)}/kg)\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }
@@ -4953,7 +5047,8 @@ function m7UpdateCliente(codViejo, field, val) {
     appState.pedidos.forEach(p => { if (p.codigo === codViejo) p.codigo = nuevo; });
     appState.despachos.forEach(d => { if (d.codigoCliente === codViejo) d.codigoCliente = nuevo; });
     appState.abonos.forEach(a => { if (a.codigo === codViejo) a.codigo = nuevo; });
-    if (appState.ui.m6CodigoCliente === codViejo) appState.ui.m6CodigoCliente = nuevo;
+    const cuentaActual = m6SplitCuentaKey(appState.ui.m6CodigoCliente);
+    if (cuentaActual.codigo === codViejo) appState.ui.m6CodigoCliente = m6CuentaKey(nuevo, cuentaActual.varios);
     showToast(`Código actualizado a ${nuevo}.`, 'success');
     renderModuleOnly();
     return;
@@ -7106,7 +7201,17 @@ cargarEstadoLocal();
 
 CLI_AL_ELEGIR.m1Cliente = () => updateM1PreviewTotal();
 CLI_AL_ELEGIR.ngCliente = () => updateNgTaraFields();
-CLI_AL_ELEGIR.m6Cliente = cod => { appState.ui.m6CodigoCliente = cod; renderModuleOnly(); };
+CLI_AL_ELEGIR.m6Cliente = cod => {
+  const previo = m6SplitCuentaKey(appState.ui.m6CodigoCliente);
+  if (esCodigoClienteVarios(cod)) {
+    const nombres = m6NombresVariosDisponibles();
+    const varios = previo.varios && previo.varios !== '*' ? previo.varios : (nombres[0] || '');
+    appState.ui.m6CodigoCliente = varios ? m6CuentaKey(cod, varios) : cod;
+  } else {
+    appState.ui.m6CodigoCliente = cod;
+  }
+  renderModuleOnly();
+};
 
 window.addEventListener('scroll', cliReposicionar, true);
 window.addEventListener('resize', cliReposicionar);

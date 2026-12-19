@@ -89,11 +89,29 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   (`cliFiltrarVarios`) para no crear duplicados ni variantes con otro espaciado.
 - `cliActualizarVarios(base)` muestra/oculta la casilla según el cliente elegido y la limpia al
   cambiar de cliente; `cliVariosPreview(base)` pinta el "Se guardará como: …" en vivo.
-- El nombre es obligatorio para el cliente 012 y no se permiten dos pedidos del mismo nombre en
-  el mismo día (`handleAddPedido`). Al abrir la guía desde un pedido de cliente varios, el
-  nombre se prellena (`openNuevaGuiaChoferModal(carro, codigo, varios)`).
+- El nombre es obligatorio para el cliente 012. Un mismo cliente varios puede llevar pavos
+  varias veces el mismo día (cada pedido o guía es un registro aparte); lo que no se duplica es
+  el cliente: `clienteVariosCanonico` compara sin tildes ni espacios y reutiliza el nombre ya
+  registrado. Al abrir la guía desde un pedido de cliente varios, el nombre se prellena
+  (`openNuevaGuiaChoferModal(carro, codigo, varios)`).
 - M7 → Clientes muestra la lista "Clientes Varios" con botón para borrar un nombre mal escrito
   (`m7DeleteClienteVarios(indice)`).
+
+## Cuentas del cliente varios en M6 (una por nombre)
+
+- `m6CuentaKey(codigo, clienteVarios)` arma la clave de cuenta: `018` para un cliente normal y
+  `012::LUIS CASTILLO` para un cliente varios. `012::*` es la vista "todos los clientes varios".
+  `m6SplitCuentaKey`, `m6CoincideCuenta` y `m6NombreCuenta` son sus auxiliares.
+- `getExtractoM6`, `getCuentaCfg`, `getAbonosCliente`, `updateCuentaParam`, `m6RegistrarAbono`,
+  `m6ImprimirExtracto` y `exportCuentaWhatsApp` trabajan con esa clave, no con el código suelto.
+  El precio por kg y la tara se guardan en `cuentasConfig['012::NOMBRE']`; si el nombre no tiene
+  configuración propia se usa la del código `012` y luego la del maestro de clientes.
+- Los abonos guardan `codigo` y `clienteVarios`, así cada abono cae en la cuenta del nombre.
+  La vista `012::*` no permite registrar abonos (no se sabría a quién asignarlo).
+- `appState.ui.m6CodigoCliente` guarda la clave completa. En la vista de extracto, al elegir 012
+  aparece el selector "Nombre del cliente varios" (`m6SetClienteVarios`) con los nombres
+  registrados y los que ya tienen guías o abonos (`m6NombresVariosDisponibles`).
+- Los registros viejos del 012 sin nombre siguen existiendo y se ven en la vista `012::*`.
 
 ## Copia local y reintento (no perder ingresos)
 
