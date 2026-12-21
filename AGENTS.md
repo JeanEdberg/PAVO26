@@ -156,6 +156,8 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   multimodal, `response_format` con JSON Schema y `store: false`, la nueva). Orden por defecto:
   `gemini-3.5-flash-lite, gemini-3.8-flash, gemini-2.5-flash`; se cambia con el secreto
   `GEMINI_MODELO` (lista separada por comas). El modelo que respondió se recuerda en memoria.
+- Estado verificado (dic/2026): la función está publicada en el proyecto y lee bien con
+  `gemini-3.5-flash-lite`; ignora filas tachadas y convierte "147" en 14.7.
 - La respuesta incluye `modelo` para saber cuál se usó. Se publica con
   `supabase functions deploy leer-pesos`; la guía paso a paso (con la alternativa de pegarla desde
   el panel de Supabase) está en `abrirGuiaIaLectura()`.
