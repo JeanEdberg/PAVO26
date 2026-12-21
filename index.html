@@ -951,10 +951,10 @@ function cliElegir(base, codigo) {
 
 // Unidades de despacho (semilla). Vive en appState.carros y se sincroniza con la nube.
 const CARROS_SEED = {
-  CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, nextNumPluma: 9001, chofer: '', colaborador: '', placa: 'PLANTA-01', color: '#0f766e', badgeClass: 'badge-CAMAL', esPlanta: true },
-  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, nextNumPluma: 2001, chofer: '', colaborador: '', placa: 'V4B-812', color: '#f8fafc', badgeClass: 'badge-BLANCO' },
-  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      badgeLabel: 'PLOMO',        prefijo: 'PLM', nextNum: 55,  nextNumPluma: 3001, chofer: '', colaborador: '', placa: 'Z2P-409', color: '#94a3b8', badgeClass: 'badge-PLOMO' },
-  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       badgeLabel: 'AZUL',         prefijo: 'AZL', nextNum: 5,   nextNumPluma: 4001, chofer: '', colaborador: '', placa: 'A9Z-771', color: '#1d4ed8', badgeClass: 'badge-AZUL' }
+  CAMAL:  { key: 'CAMAL',  label: 'PLANTA DE FAENAMIENTO', badgeLabel: 'PLANTA FAEN.', prefijo: 'CML', nextNum: 162, chofer: '', colaborador: '', placa: 'PLANTA-01', color: '#0f766e', badgeClass: 'badge-CAMAL', esPlanta: true },
+  BLANCO: { key: 'BLANCO', label: 'BLANCO (GRUPO 1)',     badgeLabel: 'BLANCO',       prefijo: 'BCO', nextNum: 106, chofer: '', colaborador: '', placa: 'V4B-812', color: '#f8fafc', badgeClass: 'badge-BLANCO' },
+  PLOMO:  { key: 'PLOMO',  label: 'PLOMO (GRUPO 2)',      badgeLabel: 'PLOMO',        prefijo: 'PLM', nextNum: 55, chofer: '', colaborador: '', placa: 'Z2P-409', color: '#94a3b8', badgeClass: 'badge-PLOMO' },
+  AZUL:   { key: 'AZUL',   label: 'AZUL (GRUPO 3)',       badgeLabel: 'AZUL',         prefijo: 'AZL', nextNum: 5, chofer: '', colaborador: '', placa: 'A9Z-771', color: '#1d4ed8', badgeClass: 'badge-AZUL' }
 };
 let CARROS_CONFIG = CARROS_SEED;
 
@@ -1139,6 +1139,9 @@ let appState = {
 
   // MÓDULO 6: PARÁMETROS ECONÓMICOS POR CLIENTE
   cuentasConfig: {},
+
+  // LECTURA DE FOTOS CON IA (opcional): dirección de la función en Supabase
+  iaLectura: { activa: false, url: '' },
 
   ui: {
     m1Search: '',
@@ -2692,25 +2695,6 @@ function refreshM2FormTotals() {
 }
 
 // --- Foto opcional de la Guía Pluma + escaneo automático de pesos ---
-let tesseractLoader = null;
-
-function loadTesseract() {
-  if (window.Tesseract) return Promise.resolve(window.Tesseract);
-  if (!tesseractLoader) {
-    tesseractLoader = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-      script.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('OCR no disponible')));
-      script.onerror = () => {
-        tesseractLoader = null;
-        reject(new Error('No se pudo cargar el lector OCR'));
-      };
-      document.head.appendChild(script);
-    });
-  }
-  return tesseractLoader;
-}
-
 function extraerPesosDeTexto(texto) {
   const tokens = (texto || '').replace(/\s+/g, ' ').split(' ');
   const conDecimal = [];
@@ -2819,16 +2803,9 @@ async function escanearGuiaPluma() {
   renderModuleOnly();
 
   try {
-    const Tesseract = await loadTesseract();
-    const worker = await Tesseract.createWorker('eng');
-    await worker.setParameters({
-      tessedit_char_whitelist: '0123456789.,',
-      tessedit_pageseg_mode: '11'
-    });
-    const { data } = await worker.recognize(foto);
-    await worker.terminate();
-
-    const pesos = extraerPesosDeTexto(data && data.text);
+    const canvas = await m3PrepararImagenParaOcr(foto, 'contraste');
+    const texto = await ocrLeerTexto(canvas, 11);
+    const pesos = extraerPesosDeTexto(texto);
     appState.ui.m2ScanPesos = pesos;
 
     if (pesos.length === 0) {
@@ -3311,24 +3288,52 @@ function m3CargarOcr() {
   return m3OcrPromesa;
 }
 
+// Si la mano se comió el punto decimal ("147" por 14.7) se recompone cuando el
+// número no cabe como peso de bolsa de ese tipo.
+function m3AjustarPesoLeido(peso, cantidad) {
+  const minimo = cantidad === '1' ? 3 : 8;
+  const maximo = cantidad === '1' ? 16 : 32;
+  if (peso >= minimo && peso <= maximo) return +peso.toFixed(2);
+  const reducido = +(peso / 10).toFixed(2);
+  if (reducido >= minimo && reducido <= maximo) return reducido;
+  return +peso.toFixed(2);
+}
+
 // La hoja de faenado se escribe "14.5 x2" o "7.5 x1": el peso y cuántos pavos
 // lleva la bolsa. Se leen las dos listas por separado, en el orden de la hoja.
 function m3ParsearListaPesos(texto) {
   const normalizado = String(texto || '')
-    .replace(/[\u00d7\u2715\u2716]/g, 'x')
+    .replace(/[\u00d7\u2715\u2716*]/g, 'x')
     .replace(/,/g, '.')
     .replace(/\r/g, '\n');
   const x2 = [];
   const x1 = [];
-  const patron = /(\d{1,2}(?:\.\d{1,2})?)\s*x\s*([12])(?!\d)/gi;
+  let descartados = 0;
+  const patron = /(\d{1,4}(?:\.\d{1,2})?)[ \t\n]{0,3}x[ \t\n]{0,3}(\d{1,2})(?!\d)/gi;
   let m;
   while ((m = patron.exec(normalizado)) !== null) {
-    const peso = parseFloat(m[1]);
-    if (isNaN(peso) || peso < 1 || peso > 30) continue;
-    (m[2] === '2' ? x2 : x1).push(+peso.toFixed(2));
+    const cantidad = parseInt(m[2], 10);
+    const peso = m3AjustarPesoLeido(parseFloat(m[1]), String(cantidad));
+    if (isNaN(peso) || peso < 1 || peso > 32) { descartados++; continue; }
+    if (cantidad === 2) x2.push(peso);
+    else if (cantidad === 1) x1.push(peso);
+    else descartados++;
   }
   const conMarcas = x2.length + x1.length > 0;
-  return { x2, x1, conMarcas, sueltos: conMarcas ? [] : m3ExtraerPesosDeTexto(normalizado) };
+  return { x2, x1, conMarcas, descartados, sueltos: conMarcas ? [] : m3ExtraerPesosDeTexto(normalizado) };
+}
+
+// Marca los pesos que se salen de lo normal para que el operador los revise.
+function m3MarcarDudosos(lista, cantidad) {
+  const minimo = cantidad === '1' ? 4 : 9;
+  const maximo = cantidad === '1' ? 16 : 32;
+  const orden = lista.slice().sort((a, b) => a - b);
+  const mediana = orden.length ? orden[Math.floor(orden.length / 2)] : 0;
+  return lista.map(v => {
+    const fueraDeRango = v < minimo || v > maximo;
+    const lejosDelPromedio = mediana > 0 && Math.abs(v - mediana) / mediana > 0.3;
+    return fueraDeRango || lejosDelPromedio;
+  });
 }
 
 // Convierte los números del texto reconocido en pesos plausibles (1 a 30 kg).
@@ -3399,8 +3404,64 @@ function m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo) {
   return { x2, x1, usados, modo: usar, sobrantes: Math.max(0, pesos.length - consumidos) };
 }
 
-async function m3PrepararImagenParaOcr(file) {
-  const url = URL.createObjectURL(file);
+function ocrEstirarContraste(datos) {
+  const px = datos.data;
+  let min = 255;
+  let max = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const gris = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+    px[i] = px[i + 1] = px[i + 2] = gris;
+    if (gris < min) min = gris;
+    if (gris > max) max = gris;
+  }
+  const rango = Math.max(1, max - min);
+  for (let i = 0; i < px.length; i += 4) {
+    const estirado = (px[i] - min) * 255 / rango;
+    const final = estirado > 150 ? 255 : (estirado < 90 ? 0 : estirado);
+    px[i] = px[i + 1] = px[i + 2] = final;
+  }
+  return datos;
+}
+
+// Umbral adaptativo por ventana (imagen integral): separa tinta de papel aunque
+// la foto tenga sombras o la hoja esté torcida bajo la luz.
+function ocrBinarizarAdaptativo(datos, ancho, alto) {
+  const px = datos.data;
+  const gris = new Uint8ClampedArray(ancho * alto);
+  for (let i = 0, j = 0; i < px.length; i += 4, j++) {
+    gris[j] = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+  }
+  const integral = new Float64Array((ancho + 1) * (alto + 1));
+  for (let y = 0; y < alto; y++) {
+    let acumulado = 0;
+    for (let x = 0; x < ancho; x++) {
+      acumulado += gris[y * ancho + x];
+      integral[(y + 1) * (ancho + 1) + (x + 1)] = integral[y * (ancho + 1) + (x + 1)] + acumulado;
+    }
+  }
+  const radio = Math.max(8, Math.round(ancho / 24));
+  const margen = 12;
+  for (let y = 0; y < alto; y++) {
+    const y0 = Math.max(0, y - radio);
+    const y1 = Math.min(alto - 1, y + radio);
+    for (let x = 0; x < ancho; x++) {
+      const x0 = Math.max(0, x - radio);
+      const x1 = Math.min(ancho - 1, x + radio);
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const suma = integral[(y1 + 1) * (ancho + 1) + (x1 + 1)] - integral[y0 * (ancho + 1) + (x1 + 1)]
+        - integral[(y1 + 1) * (ancho + 1) + x0] + integral[y0 * (ancho + 1) + x0];
+      const valor = gris[y * ancho + x] > (suma / area) - margen ? 255 : 0;
+      const k = (y * ancho + x) * 4;
+      px[k] = px[k + 1] = px[k + 2] = valor;
+    }
+  }
+  return datos;
+}
+
+// Acepta un File/Blob o una dataURL. 'contraste' suaviza; 'binarizada' separa tinta.
+async function m3PrepararImagenParaOcr(entrada, modo) {
+  const esTexto = typeof entrada === 'string';
+  const url = esTexto ? entrada : URL.createObjectURL(entrada);
   try {
     const img = new Image();
     img.src = url;
@@ -3410,47 +3471,74 @@ async function m3PrepararImagenParaOcr(file) {
     if (!img.width) {
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
     }
-    const escala = Math.min(1, 1600 / (img.width || 1600));
+    // Tesseract lee mejor con letras grandes: se agranda la foto si viene chica.
+    const anchoOriginal = img.width || 1600;
+    let escala = 1;
+    if (anchoOriginal < 1800) escala = Math.min(2.5, 1800 / anchoOriginal);
+    else if (anchoOriginal > 2400) escala = 2400 / anchoOriginal;
+
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.width * escala));
-    canvas.height = Math.max(1, Math.round(img.height * escala));
+    canvas.width = Math.max(1, Math.round(anchoOriginal * escala));
+    canvas.height = Math.max(1, Math.round((img.height || anchoOriginal) * escala));
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
     const datos = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const px = datos.data;
-    let min = 255;
-    let max = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      const gris = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
-      px[i] = px[i + 1] = px[i + 2] = gris;
-      if (gris < min) min = gris;
-      if (gris > max) max = gris;
-    }
-    const rango = Math.max(1, max - min);
-    for (let i = 0; i < px.length; i += 4) {
-      const estirado = (px[i] - min) * 255 / rango;
-      const final = estirado > 150 ? 255 : (estirado < 90 ? 0 : estirado);
-      px[i] = px[i + 1] = px[i + 2] = final;
-    }
+    if (modo === 'binarizada') ocrBinarizarAdaptativo(datos, canvas.width, canvas.height);
+    else ocrEstirarContraste(datos);
     ctx.putImageData(datos, 0, 0);
     return canvas;
   } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    if (!esTexto) setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 }
 
-async function m3LeerPesosDeImagen(file) {
+async function ocrLeerTexto(canvas, psm) {
   const Tesseract = await m3CargarOcr();
-  const canvas = await m3PrepararImagenParaOcr(file);
   const { data } = await Tesseract.recognize(canvas, 'eng', {
     tessedit_char_whitelist: '0123456789.,xX',
+    tessedit_pageseg_mode: String(psm || 6),
     preserve_interword_spaces: '1',
     logger: m => {
       if (m.status === 'recognizing text') m3OcrProgreso(m.progress || 0);
     }
   });
-  return m3ParsearListaPesos(data.text);
+  return (data && data.text) || '';
+}
+
+// Se prueban varios preparados y modos de página y se queda con el que más filas
+// válidas devuelve. Si ya alcanzó las bolsas esperadas, no sigue gastando tiempo.
+async function m3LeerPesosDeImagen(entrada, esperados) {
+  const intentos = [
+    { modo: 'contraste', psm: 6 },
+    { modo: 'binarizada', psm: 6 },
+    { modo: 'contraste', psm: 4 }
+  ];
+  let mejor = null;
+  for (let i = 0; i < intentos.length; i++) {
+    const intento = intentos[i];
+    m3OcrPaso(i + 1, intentos.length);
+    let texto = '';
+    try {
+      const canvas = await m3PrepararImagenParaOcr(entrada, intento.modo);
+      texto = await ocrLeerTexto(canvas, intento.psm);
+    } catch (error) {
+      if (!mejor) throw error;
+      break;
+    }
+    const leidos = m3ParsearListaPesos(texto);
+    const filas = leidos.x2.length + leidos.x1.length + leidos.sueltos.length;
+    if (!mejor || filas > mejor.filas) mejor = { leidos, filas };
+    if (esperados && filas >= esperados) break;
+  }
+  return mejor.leidos;
+}
+
+function m3OcrPaso(numero, total) {
+  const el = document.getElementById('m3OcrPaso');
+  if (el) el.textContent = total > 1 ? `intento ${numero}/${total}` : '';
 }
 
 function m3OcrProgreso(fraccion) {
@@ -3470,16 +3558,31 @@ async function m3ProcesarFotoPesos(input) {
     preview.innerHTML = `<img src="${url}" alt="Lista de pesos" class="w-full max-h-52 object-contain rounded-xl border border-slate-200 bg-slate-50" />`;
     setTimeout(() => URL.revokeObjectURL(url), 20000);
   }
-  if (estado) estado.innerHTML = 'Leyendo la lista… <span id="m3OcrPct" class="font-mono font-bold">0%</span>';
+  const conIA = iaLecturaActiva();
+  if (estado) {
+    estado.innerHTML = conIA
+      ? 'Leyendo la foto con IA… <span id="m3OcrPct" class="font-mono font-bold"></span>'
+      : 'Leyendo la lista… <span id="m3OcrPct" class="font-mono font-bold">0%</span> <span id="m3OcrPaso" class="text-slate-400"></span>';
+  }
 
   try {
-    const leidos = await m3LeerPesosDeImagen(file);
+    const esperados = (appState.ui.m3CantX2 || 0) + (appState.ui.m3CantX1 || 0);
+    let leidos = null;
+    let avisoIA = '';
+    if (conIA) {
+      try {
+        leidos = await iaLeerPesos(file);
+      } catch (errorIA) {
+        avisoIA = 'La lectura con IA no respondió; se usó el lector del celular. ';
+      }
+    }
+    if (!leidos) leidos = await m3LeerPesosDeImagen(file, esperados);
     if (!(leidos.x2.length + leidos.x1.length + leidos.sueltos.length)) {
       if (estado) estado.innerHTML = '<span class="text-red-700 font-bold">No se reconocieron pesos.</span> Prueba con más luz, la hoja plana y la cámara recta; o pega los números abajo.';
       return;
     }
-    if (estado) estado.innerHTML = '';
-    m3RenderPesosLeidos(leidos);
+    if (estado) estado.innerHTML = avisoIA ? `<span class="text-amber-700 font-bold">${avisoIA}</span>` : '';
+    m3RenderPesosLeidos(leidos, leidos.origen === 'ia' ? 'Leído con IA. Revisa y corrige antes de aplicar.' : null);
   } catch (error) {
     const motivo = error && error.message === 'sin-conexion'
       ? 'El lector de fotos necesita internet la primera vez. Revisa tu conexión o ingresa los pesos a mano.'
@@ -3496,10 +3599,12 @@ function m3RenderPesosLeidos(leidos, nota) {
   const cont = document.getElementById('m3OcrResultado');
   if (!cont) return;
 
-  const campo = (valor, color) => `<input type="number" step="0.01" value="${valor}" class="w-full px-1 py-1 rounded-lg border border-${color}-300 bg-white text-center font-mono text-xs font-bold" />`;
+  const campo = (valor, color, dudoso) => `<input type="number" step="0.01" value="${valor}"${dudoso ? ' title="Revisa este peso"' : ''} class="w-full px-1 py-1 rounded-lg border ${dudoso ? 'border-amber-500 bg-amber-50' : `border-${color}-300 bg-white`} text-center font-mono text-xs font-bold" />`;
 
   if (datos.conMarcas) {
-    const total = datos.x2.length + datos.x1.length;
+    const dudososX2 = m3MarcarDudosos(datos.x2, '2');
+    const dudososX1 = m3MarcarDudosos(datos.x1, '1');
+    const totalDudosos = dudososX2.filter(Boolean).length + dudososX1.filter(Boolean).length;
     cont.innerHTML = `
       <div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
@@ -3510,16 +3615,18 @@ function m3RenderPesosLeidos(leidos, nota) {
           <div>
             <div class="text-[10px] font-bold text-blue-800 uppercase mb-1">Bolsas x2 pavos (${datos.x2.length})</div>
             <div id="m3OcrListaX2" class="grid grid-cols-3 gap-1.5">
-              ${datos.x2.length ? datos.x2.map(p => campo(p, 'blue')).join('') : '<span class="text-[11px] text-slate-500">Sin bolsas x2 en la hoja.</span>'}
+              ${datos.x2.length ? datos.x2.map((p, i) => campo(p, 'blue', dudososX2[i])).join('') : '<span class="text-[11px] text-slate-500">Sin bolsas x2 en la hoja.</span>'}
             </div>
           </div>
           <div>
             <div class="text-[10px] font-bold text-amber-800 uppercase mb-1">Bolsas x1 pavo (${datos.x1.length})</div>
             <div id="m3OcrListaX1" class="grid grid-cols-3 gap-1.5">
-              ${datos.x1.length ? datos.x1.map(p => campo(p, 'amber')).join('') : '<span class="text-[11px] text-slate-500">Sin bolsas x1 en la hoja.</span>'}
+              ${datos.x1.length ? datos.x1.map((p, i) => campo(p, 'amber', dudososX1[i])).join('') : '<span class="text-[11px] text-slate-500">Sin bolsas x1 en la hoja.</span>'}
             </div>
           </div>
         </div>
+        ${totalDudosos ? `<div class="text-[11px] font-bold text-amber-800">⚠ ${totalDudosos} peso(s) marcados en amarillo: revisa si se leyeron bien antes de aplicar.</div>` : ''}
+        ${datos.descartados ? `<div class="text-[11px] text-slate-600">Se ignoraron ${datos.descartados} línea(s) que no eran peso x1 / x2.</div>` : ''}
         <label class="flex items-center gap-2 text-[11px] font-bold text-emerald-900">
           <input type="checkbox" id="m3OcrAjustarCant" checked class="w-3.5 h-3.5" />
           <span>Ajustar las cantidades del viaje a lo leído (${datos.x2.length} x2 y ${datos.x1.length} x1)</span>
@@ -3691,6 +3798,149 @@ function m3AbrirModalFotoPesos() {
   `, `
     <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
     <button onclick="m3AplicarPesosDetectados()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Aplicar a las casillas</button>
+  `);
+}
+
+
+// ============================================================================
+// 7C. LECTURA DE FOTOS CON IA (OPCIONAL): FUNCIÓN EN SUPABASE CON UN MODELO DE VISIÓN
+// ============================================================================
+
+function iaLecturaActiva() {
+  const cfg = appState.iaLectura || {};
+  return !!(cfg.activa && cfg.url && /^https:\/\//i.test(cfg.url));
+}
+
+function m7GuardarIaLectura(campo, valor) {
+  if (!appState.iaLectura) appState.iaLectura = { activa: false, url: '' };
+  if (campo === 'activa') appState.iaLectura.activa = !!valor;
+  else appState.iaLectura[campo] = String(valor || '').trim();
+  renderModuleOnly();
+  if (campo === 'activa') {
+    showToast(appState.iaLectura.activa ? 'Lectura con IA activada.' : 'Lectura con IA desactivada: se usa el lector del celular.', 'success');
+  }
+}
+
+function iaArchivoADataURL(file) {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(String(lector.result || ''));
+    lector.onerror = () => reject(new Error('no-se-pudo-leer-la-foto'));
+    lector.readAsDataURL(file);
+  });
+}
+
+// La función devuelve { filas: [{ peso, cantidad }] }. La cantidad indica si la
+// bolsa lleva dos pavos (x2) o uno (x1).
+function iaMapearRespuesta(datos) {
+  const fuente = datos && datos.resultado ? datos.resultado : datos;
+  const filas = Array.isArray(fuente && fuente.filas) ? fuente.filas : [];
+  const x2 = [];
+  const x1 = [];
+  let descartados = 0;
+  filas.forEach(fila => {
+    const peso = parseFloat(String((fila && fila.peso) || '').replace(',', '.'));
+    const cantidad = parseInt(fila && fila.cantidad, 10) || 2;
+    if (isNaN(peso) || peso < 1 || peso > 32) { descartados++; return; }
+    if (cantidad === 1) x1.push(+peso.toFixed(2));
+    else if (cantidad === 2) x2.push(+peso.toFixed(2));
+    else descartados++;
+  });
+  const conMarcas = x2.length + x1.length > 0;
+  return { x2, x1, conMarcas, descartados, sueltos: [], origen: 'ia' };
+}
+
+async function iaLeerPesos(file) {
+  const cfg = appState.iaLectura || {};
+  const imagen = await iaArchivoADataURL(file);
+  const respuesta = await fetch(cfg.url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${SUPABASE_CONFIG.key}`,
+      'apikey': SUPABASE_CONFIG.key
+    },
+    body: JSON.stringify({ imagen })
+  });
+  if (!respuesta.ok) throw new Error(`ia-${respuesta.status}`);
+  const datos = await respuesta.json();
+  const leidos = iaMapearRespuesta(datos);
+  if (!leidos.x2.length && !leidos.x1.length) throw new Error('ia-sin-datos');
+  return leidos;
+}
+
+function renderM7Lectura() {
+  const cfg = appState.iaLectura || { activa: false, url: '' };
+  const activa = iaLecturaActiva();
+  return `
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between gap-2">
+        <h3 class="text-sm font-bree flex items-center gap-2">
+          <i data-lucide="scan-line" class="w-4 h-4 text-emerald-400"></i>
+          Lectura de fotos con IA (opcional)
+        </h3>
+        <span class="text-[10px] px-2 py-0.5 rounded-full ${activa ? 'bg-emerald-600' : 'bg-slate-600'} text-white font-bold">${activa ? 'ACTIVA' : 'APAGADA'}</span>
+      </div>
+      <div class="p-4 space-y-3">
+        <p class="text-xs text-slate-600">
+          Sirve para hojas escritas a mano, donde el lector del celular se queda corto.
+          La app manda la foto a una función tuya en Supabase (<span class="font-mono">leer-pesos</span>), que la lee con un
+          modelo de visión a temperatura 0 y devuelve las filas <span class="font-mono">peso / cantidad</span>.
+          Si está apagada o falla, se usa el lector del celular y el repaso manual.
+        </p>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Dirección de la función</label>
+          <input id="m7IaUrl" value="${escAttr(cfg.url || '')}" placeholder="https://${'<proyecto>'}.supabase.co/functions/v1/leer-pesos"
+            onchange="m7GuardarIaLectura('url', this.value)"
+            class="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono text-[11px]" />
+        </div>
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-700">
+          <input type="checkbox" ${cfg.activa ? 'checked' : ''} onchange="m7GuardarIaLectura('activa', this.checked)" class="w-4 h-4" />
+          <span>Usar la IA para leer las fotos de pesos (M3 y Guía Pluma)</span>
+        </label>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="abrirGuiaIaLectura()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold">Cómo activarla (paso a paso)</button>
+        </div>
+        <div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-[11px] text-amber-900">
+          La clave del modelo vive en Supabase (secreto de la función), nunca en la app. El código de la función
+          está en <span class="font-mono">supabase/functions/leer-pesos/index.ts</span> del repositorio.
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function abrirGuiaIaLectura() {
+  openModal('Activar la lectura con IA', `
+    <div class="space-y-3 text-xs text-slate-700">
+      <p>La lectura con IA necesita tres cosas: una cuenta de OpenAI (o el proveedor que uses), la función publicada
+      en tu proyecto de Supabase y la dirección pegada en la pestaña <strong>Lectura de fotos</strong>.</p>
+      <ol class="list-decimal ml-5 space-y-2">
+        <li>Instala la CLI de Supabase en tu computadora y entra a tu cuenta:
+          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase login</pre>
+        </li>
+        <li>Enlaza el proyecto (el mismo de la base de datos):
+          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase link --project-ref qjrsichilftorxpdjqrc</pre>
+        </li>
+        <li>Guarda la clave del modelo como secreto (no se ve desde la app):
+          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase secrets set OPENAI_API_KEY=sk-...</pre>
+        </li>
+        <li>Publica la función que ya está en el repositorio:
+          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase functions deploy leer-pesos</pre>
+        </li>
+        <li>Copia la dirección que te devuelve (termina en <span class="font-mono">/functions/v1/leer-pesos</span>),
+        pégala en el campo de la pestaña y marca la casilla.</li>
+      </ol>
+      <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
+        <strong>Costo aproximado:</strong> cada foto es una sola consulta corta. Con <span class="font-mono">gpt-4o-mini</span>
+        sale en fracciones de céntimo por hoja; puedes cambiar el modelo con el secreto
+        <span class="font-mono">OPENAI_MODELO</span>.
+      </div>
+      <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
+        <strong>Si algo falla:</strong> la app no se queda colgada, vuelve sola al lector del celular y te avisa.
+        Para apagarla, desmarca la casilla.
+      </div>
+    </div>
   `);
 }
 
@@ -5621,7 +5871,8 @@ const M7_TABS = [
   { key: 'CHOFERES',      label: 'Choferes',             icon: 'car' },
   { key: 'COLABORADORES', label: 'Colaboradores',        icon: 'user-check' },
   { key: 'CARROS',        label: 'Carros y Planta',      icon: 'truck' },
-  { key: 'USUARIOS',      label: 'Usuarios y Permisos',  icon: 'shield-check' }
+  { key: 'USUARIOS',      label: 'Usuarios y Permisos',  icon: 'shield-check' },
+  { key: 'LECTURA',       label: 'Lectura de fotos',     icon: 'scan-line' }
 ];
 
 const M7_MODULOS = [
@@ -5682,6 +5933,7 @@ function renderModule7() {
   else if (tab === 'COLABORADORES') body = renderM7Colaboradores();
   else if (tab === 'CARROS') body = renderM7Carros();
   else if (tab === 'USUARIOS') body = renderM7Usuarios();
+  else if (tab === 'LECTURA') body = renderM7Lectura();
   else body = renderM7Clientes();
 
   return `
@@ -6417,13 +6669,8 @@ function renderM7Carros() {
                   <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Correlativo inicio guía</label>
                   <input type="number" min="1" value="${c.nextNum}" onchange="m7UpdateCarro('${k}','nextNum',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono font-bold text-right text-xs" />
                 </div>
-                <div>
-                  <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Correlativo guía pluma</label>
-                  <input type="number" min="1" value="${c.nextNumPluma || 1}" onchange="m7UpdateCarro('${k}','nextNumPluma',this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono font-bold text-right text-xs" />
-                </div>
                 <div class="col-span-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-[11px] text-slate-600">
                   Próxima guía de despacho: <strong class="font-mono text-slate-900">#${String(c.nextNum).padStart(6, '0')}</strong>
-                  &bull; Guía pluma: <strong class="font-mono text-slate-900">GP-${String(c.nextNumPluma || 1).padStart(5, '0')}</strong>
                 </div>
               </div>
             </div>
@@ -6486,7 +6733,7 @@ function renderM7Carros() {
 function m7UpdateCarro(key, field, val) {
   const c = CARROS_CONFIG[key];
   if (!c) return;
-  if (field === 'nextNum' || field === 'nextNumPluma') {
+  if (field === 'nextNum') {
     const n = parseInt(val, 10);
     if (isNaN(n) || n < 1) { showToast('El correlativo debe ser un número mayor a 0.', 'error'); renderModuleOnly(); return; }
     c[field] = n;
@@ -6529,7 +6776,6 @@ function m7AddCarro(e) {
     badgeLabel: (label || key).split('(')[0].trim().slice(0, 12).toUpperCase(),
     prefijo: prefijo || key.slice(0, 3),
     nextNum,
-    nextNumPluma: 5001,
     chofer,
     colaborador,
     placa,
@@ -7303,7 +7549,7 @@ const SUPABASE_CONFIG = {
   key: 'sb_publishable_x5H3sJdgTnnSzzi2qeqw-A_JQUpZh-n'
 };
 
-const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios'];
+const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios', 'iaLectura'];
 // Claves que no existían en documentos antiguos: si faltan, se sube la semilla local.
 const NUBE_CLAVES_CATALOGO = ['clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios'];
 

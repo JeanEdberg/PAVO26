@@ -47,6 +47,8 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   - `sincronizarCatalogos()` restaura `CARROS_SEED` si la nube trae `carros` vacío.
 - Clientes always listed in ascending code order: use `clientesPorCodigo()` (returns a sorted
   copy, numeric-aware `localeCompare`) for lists and `<select>` options; never mutate `CLIENTES_CATALOGO`.
+- M7 → "Carros y Planta" no longer asks for "Correlativo guía pluma": `nextNumPluma` was removed
+  from the car panel, from `m7AddCarro` and from the seeds. Only the despatch guide counter remains.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
 ## Base de datos en la nube (Supabase)
@@ -99,23 +101,41 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 
 ## Pesos por foto en M3 (OCR de la hoja de faenado)
 
-- Botón "Foto de la lista" en M3 → `m3AbrirModalFotoPesos()`: cámara (`capture="environment"`)
-  o galería, más un respaldo para pegar el texto (`m3LeerPesosPegados`).
+- Botón "Foto de la lista" en M3 → `m3AbrirModalFotoPesos()`: cámara (`capture="environment"`),
+  galería y un respaldo para pegar el texto (`m3LeerPesosPegados`).
 - **Formato de la hoja**: un peso por línea con su marca, `14.5 x2` o `7.5 x1` (x2 = bolsa de dos
-  pavos, x1 = bolsa de un pavo). `m3ParsearListaPesos` separa las dos listas en el orden de la hoja
-  y acepta `x2` pegado, `x 2`, `×2`, `X2` y coma decimal; descarta fuera de 1–30 kg.
-- OCR en el navegador con Tesseract.js cargado bajo demanda desde jsDelivr (`M3_OCR_SCRIPT`,
-  `m3CargarOcr`) con `tessedit_char_whitelist: '0123456789.,xX'` (la x es imprescindible para leer
-  la marca). La primera vez necesita internet; después el service worker lo deja en caché.
-- `m3PrepararImagenParaOcr` escala a 1600 px, pasa a gris y estira el contraste.
-  `m3LeerPesosDeImagen(file)` devuelve `{ x2, x1, conMarcas, sueltos }`.
-- `m3RenderPesosLeidos(datos)` muestra dos grupos editables (x2 / x1) y la casilla
-  `m3OcrAjustarCant` para que el viaje tome la cantidad de bolsas de la hoja. Si la hoja no trae
-  marcas, cae al modo antiguo: lista simple + selector bolsa/pavo (`m3ModoAutoPesos`,
-  `m3DistribuirPesosEnBolsas`).
-- `m3AplicarPesosDetectados` escribe `appState.ui.m3PesosX2Grid` / `m3PesosX1Grid` y, si el ajuste
-  está activo, `m3CantX2` / `m3CantX1`. El usuario revisa y corrige los números en el modal antes
-  de aplicarlos.
+  pavos, x1 = bolsa de un pavo). `m3ParsearListaPesos` separa las dos listas en el orden de la hoja,
+  acepta `x2` pegado, `x 2`, `×2`, `X2`, `*` y coma decimal, y devuelve `descartados` con las líneas
+  que no eran peso x1/x2.
+- `m3AjustarPesoLeido` recompone el punto decimal perdido a mano (`147` → 14.7, `205` → 20.5)
+  cuando el número no cabe como peso de bolsa de ese tipo.
+- Motor OCR compartido (M3 y el escáner de Guía Pluma de M2):
+  - `m3PrepararImagenParaOcr(entrada, modo)` acepta `File`/`Blob` o dataURL, agranda la foto hasta
+    1800 px y aplica `ocrEstirarContraste` o `ocrBinarizarAdaptativo` (umbral por ventana con imagen
+    integral, aguanta sombras).
+  - `ocrLeerTexto(canvas, psm)` usa Tesseract.js (jsDelivr, bajo demanda) con
+    `tessedit_char_whitelist: '0123456789.,xX'` — la x es imprescindible para leer la marca.
+  - `m3LeerPesosDeImagen(entrada, esperados)` prueba contraste/PSM 6, binarizada/PSM 6 y
+    contraste/PSM 4, se queda con la lectura con más filas y corta si ya alcanzó las bolsas esperadas.
+- `m3RenderPesosLeidos(datos, nota)` muestra dos grupos editables (x2 / x1), pinta en amarillo los
+  pesos raros (`m3MarcarDudosos`: fuera de rango o muy lejos de la mediana), avisa de las líneas
+  ignoradas y ofrece `m3OcrAjustarCant` para que el viaje tome la cantidad de bolsas de la hoja.
+- Si la hoja no trae marcas, cae al modo antiguo: lista simple + selector bolsa/pavo
+  (`m3ModoAutoPesos`, `m3DistribuirPesosEnBolsas`).
+
+## Lectura de fotos con IA (opcional)
+
+- Sirve para hojas manuscritas, donde Tesseract se queda corto. Se configura en
+  M7 → "Lectura de fotos" (`renderM7Lectura`, solo ADMIN) y viaja en el snapshot (`iaLectura`).
+- `iaLecturaActiva()` exige `activa: true` y una URL `https://`. `iaLeerPesos(file)` manda la foto en
+  dataURL (con la clave publishable como `Authorization`) y espera `{ filas: [{ peso, cantidad }] }`.
+  `iaMapearRespuesta` reparte por `cantidad`: 2 → bolsa x2, 1 → bolsa x1.
+- Si la función falla, `m3ProcesarFotoPesos` sigue sola con el lector del celular y avisa.
+- La función vive en `supabase/functions/leer-pesos/index.ts` (Deno): prompt de digitalización de
+  hojas de pesaje, `temperature: 0`, `response_format: json_object`, y la clave del modelo en el
+  secreto `OPENAI_API_KEY` (modelo configurable con `OPENAI_MODELO`, por defecto `gpt-4o-mini`).
+  Se publica con `supabase functions deploy leer-pesos`; la guía paso a paso está en
+  `abrirGuiaIaLectura()`.
 
 ## Reporte de pedidos para gerencia (Excel / PDF)
 

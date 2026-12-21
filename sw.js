@@ -2,7 +2,7 @@
 // Habilita la instalación como app y permite abrirla sin conexión.
 // La API de Supabase nunca se cachea: los datos siempre vienen de la nube.
 
-const CACHE = 'pavo26-v8';
+const CACHE = 'pavo26-v9';
 const SHELL = [
   './',
   './index.html',
