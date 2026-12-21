@@ -97,22 +97,25 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - M7 → Clientes muestra la lista "Clientes Varios" con botón para borrar un nombre mal escrito
   (`m7DeleteClienteVarios(indice)`).
 
-## Pesos por foto en M3 (OCR de la lista de faenado)
+## Pesos por foto en M3 (OCR de la hoja de faenado)
 
 - Botón "Foto de la lista" en M3 → `m3AbrirModalFotoPesos()`: cámara (`capture="environment"`)
-  o galería, más un respaldo para pegar números (`m3LeerPesosPegados`).
-- OCR en el navegador con Tesseract.js cargado bajo demanda desde jsDelivr
-  (`M3_OCR_SCRIPT`, `m3CargarOcr`). La primera vez necesita internet; después el service worker
-  deja el script y los datos en caché. Si falla, el modal lo explica y queda el pegado manual.
-- `m3PrepararImagenParaOcr` escala a 1600 px, pasa a gris y estira el contraste antes de leer.
-  `m3LeerPesosDeImagen(file)` devuelve la lista de pesos; `m3ExtraerPesosDeTexto` acepta coma o
-  punto, descarta fuera de 1–30 kg y, si hay 3 o más decimales, ignora los enteros (fechas y
-  números de guía).
-- `m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo)`: `bolsa` asigna directo, `pavo` suma de
-  dos en dos para las bolsas X2. `m3ModoAutoPesos` decide: igual a bolsas → bolsa, igual a pavos →
-  pavo, y entre ambos → pavo (lectura incompleta).
-- `m3AplicarPesosDetectados` escribe `appState.ui.m3PesosX2Grid` / `m3PesosX1Grid`; el usuario
-  revisa y corrige los números en el modal antes de aplicarlos.
+  o galería, más un respaldo para pegar el texto (`m3LeerPesosPegados`).
+- **Formato de la hoja**: un peso por línea con su marca, `14.5 x2` o `7.5 x1` (x2 = bolsa de dos
+  pavos, x1 = bolsa de un pavo). `m3ParsearListaPesos` separa las dos listas en el orden de la hoja
+  y acepta `x2` pegado, `x 2`, `×2`, `X2` y coma decimal; descarta fuera de 1–30 kg.
+- OCR en el navegador con Tesseract.js cargado bajo demanda desde jsDelivr (`M3_OCR_SCRIPT`,
+  `m3CargarOcr`) con `tessedit_char_whitelist: '0123456789.,xX'` (la x es imprescindible para leer
+  la marca). La primera vez necesita internet; después el service worker lo deja en caché.
+- `m3PrepararImagenParaOcr` escala a 1600 px, pasa a gris y estira el contraste.
+  `m3LeerPesosDeImagen(file)` devuelve `{ x2, x1, conMarcas, sueltos }`.
+- `m3RenderPesosLeidos(datos)` muestra dos grupos editables (x2 / x1) y la casilla
+  `m3OcrAjustarCant` para que el viaje tome la cantidad de bolsas de la hoja. Si la hoja no trae
+  marcas, cae al modo antiguo: lista simple + selector bolsa/pavo (`m3ModoAutoPesos`,
+  `m3DistribuirPesosEnBolsas`).
+- `m3AplicarPesosDetectados` escribe `appState.ui.m3PesosX2Grid` / `m3PesosX1Grid` y, si el ajuste
+  está activo, `m3CantX2` / `m3CantX1`. El usuario revisa y corrige los números en el modal antes
+  de aplicarlos.
 
 ## Reporte de pedidos para gerencia (Excel / PDF)
 
