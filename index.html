@@ -3899,8 +3899,10 @@ function renderM7Lectura() {
           <span>Usar la IA para leer las fotos de pesos (M3 y Guía Pluma)</span>
         </label>
         <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="m7ProbarIaLectura()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold">Probar la función</button>
           <button type="button" onclick="abrirGuiaIaLectura()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold">Cómo activarla (paso a paso)</button>
         </div>
+        <div id="m7IaResultado" class="text-[11px]"></div>
         <div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-[11px] text-amber-900">
           La clave del modelo vive en Supabase (secreto de la función), nunca en la app. El código de la función
           está en <span class="font-mono">supabase/functions/leer-pesos/index.ts</span> del repositorio.
@@ -3908,6 +3910,46 @@ function renderM7Lectura() {
       </div>
     </div>
   `;
+}
+
+// Prueba en vivo: distingue "no publicada", "sin la clave del modelo" y "lista".
+async function m7ProbarIaLectura() {
+  const cfg = appState.iaLectura || {};
+  const caja = document.getElementById('m7IaResultado');
+  const pintar = (html, color) => { if (caja) caja.innerHTML = `<div class="rounded-lg border px-3 py-2 ${color}">${html}</div>`; };
+  if (!cfg.url) {
+    pintar('Primero pega la dirección de la función.', 'bg-slate-100 border-slate-300 text-slate-700');
+    return;
+  }
+  pintar('Probando la función…', 'bg-slate-100 border-slate-300 text-slate-700');
+  try {
+    const respuesta = await fetch(cfg.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${SUPABASE_CONFIG.key}`,
+        'apikey': SUPABASE_CONFIG.key
+      },
+      body: JSON.stringify({ imagen: 'prueba' })
+    });
+    const cuerpo = await respuesta.text();
+    if (respuesta.status === 404) {
+      pintar('La función no está publicada en Supabase (404). Publícala con <span class="font-mono">supabase functions deploy leer-pesos</span> y vuelve a probar.', 'bg-red-50 border-red-300 text-red-800');
+    } else if (respuesta.status === 401 || respuesta.status === 403) {
+      pintar('La función rechazó la clave (401/403). Revisa que la clave publishable siga activa.', 'bg-red-50 border-red-300 text-red-800');
+    } else if (cuerpo.includes('OPENAI_API_KEY')) {
+      pintar('La función está publicada pero le falta la clave del modelo: <span class="font-mono">supabase secrets set OPENAI_API_KEY=sk-...</span>', 'bg-amber-50 border-amber-300 text-amber-900');
+    } else if (respuesta.status === 400 || respuesta.ok) {
+      pintar('La función responde. Toma una foto en el Módulo 3 para confirmar la lectura completa.', 'bg-emerald-50 border-emerald-300 text-emerald-900');
+    } else {
+      pintar(`La función respondió ${respuesta.status}: ${escAttr(cuerpo.slice(0, 160))}`, 'bg-amber-50 border-amber-300 text-amber-900');
+    }
+  } catch (error) {
+    pintar('La función no respondió. Lo más probable es que todavía no esté publicada: ejecuta '
+      + '<span class="font-mono">supabase functions deploy leer-pesos</span> y vuelve a probar. '
+      + 'Si ya la publicaste, revisa que la dirección termine exactamente en <span class="font-mono">/functions/v1/leer-pesos</span>.',
+      'bg-red-50 border-red-300 text-red-800');
+  }
 }
 
 function abrirGuiaIaLectura() {

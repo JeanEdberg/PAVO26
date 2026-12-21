@@ -136,6 +136,9 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   secreto `OPENAI_API_KEY` (modelo configurable con `OPENAI_MODELO`, por defecto `gpt-4o-mini`).
   Se publica con `supabase functions deploy leer-pesos`; la guía paso a paso está en
   `abrirGuiaIaLectura()`.
+- `m7ProbarIaLectura()` (botón "Probar la función") manda `{ imagen: 'prueba' }` y traduce la
+  respuesta: 404 o error de red → falta publicar, `OPENAI_API_KEY` en el cuerpo → falta el secreto,
+  400 → la función está viva. Sirve para diagnosticar sin abrir la consola del navegador.
 
 ## Reporte de pedidos para gerencia (Excel / PDF)
 
