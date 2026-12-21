@@ -97,6 +97,23 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - M7 → Clientes muestra la lista "Clientes Varios" con botón para borrar un nombre mal escrito
   (`m7DeleteClienteVarios(indice)`).
 
+## Pesos por foto en M3 (OCR de la lista de faenado)
+
+- Botón "Foto de la lista" en M3 → `m3AbrirModalFotoPesos()`: cámara (`capture="environment"`)
+  o galería, más un respaldo para pegar números (`m3LeerPesosPegados`).
+- OCR en el navegador con Tesseract.js cargado bajo demanda desde jsDelivr
+  (`M3_OCR_SCRIPT`, `m3CargarOcr`). La primera vez necesita internet; después el service worker
+  deja el script y los datos en caché. Si falla, el modal lo explica y queda el pegado manual.
+- `m3PrepararImagenParaOcr` escala a 1600 px, pasa a gris y estira el contraste antes de leer.
+  `m3LeerPesosDeImagen(file)` devuelve la lista de pesos; `m3ExtraerPesosDeTexto` acepta coma o
+  punto, descarta fuera de 1–30 kg y, si hay 3 o más decimales, ignora los enteros (fechas y
+  números de guía).
+- `m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo)`: `bolsa` asigna directo, `pavo` suma de
+  dos en dos para las bolsas X2. `m3ModoAutoPesos` decide: igual a bolsas → bolsa, igual a pavos →
+  pavo, y entre ambos → pavo (lectura incompleta).
+- `m3AplicarPesosDetectados` escribe `appState.ui.m3PesosX2Grid` / `m3PesosX1Grid`; el usuario
+  revisa y corrige los números en el modal antes de aplicarlos.
+
 ## Reporte de pedidos para gerencia (Excel / PDF)
 
 - Panel en M1 "Reporte de Pedidos para Gerencia": `descargarReportePedidosExcel()` y

@@ -3061,7 +3061,7 @@ function renderModule3() {
               <i data-lucide="scale" class="w-4 h-4 text-emerald-400 shrink-0"></i>
               Salida de Faenado por Carro y Viaje (${appState.activeDay})
             </h2>
-            <p class="text-xs text-slate-300">Registra los pesos individuales por bolsa (x2 y x1) y emite constancia PDF para el chofer</p>
+            <p class="text-xs text-slate-300">Registra los pesos por bolsa (x2 y x1) a mano o con una foto de la lista de faenado, y emite la constancia PDF del chofer</p>
           </div>
           <div class="text-right shrink-0">
             <span class="text-[10px] uppercase text-slate-400 block">Guía de Carga</span>
@@ -3122,6 +3122,10 @@ function renderModule3() {
               <span class="text-base font-extrabold text-slate-900">${totalPavosForm} und</span>
             </div>
             <div class="flex flex-col gap-1.5">
+              <button type="button" onclick="m3AbrirModalFotoPesos()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition flex items-center justify-center gap-1.5 shadow">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                <span>Foto de la lista</span>
+              </button>
               <button type="button" onclick="autoFillM3PesosDemo()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold transition">
                 ⚡ Autocompletar Pesos
               </button>
@@ -3280,6 +3284,314 @@ function clearM3Pesos() {
   appState.ui.m3PesosX2Grid = Array(appState.ui.m3CantX2).fill('');
   appState.ui.m3PesosX1Grid = Array(appState.ui.m3CantX1).fill('');
   renderModuleOnly();
+}
+
+// ============================================================================
+// 7B. LECTURA DE PESOS POR FOTO (LISTA DE FAENADO) — OCR EN EL NAVEGADOR
+// ============================================================================
+
+const M3_OCR_SCRIPT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js';
+let m3OcrPromesa = null;
+let m3OcrPesos = [];
+
+function m3CargarOcr() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (m3OcrPromesa) return m3OcrPromesa;
+  m3OcrPromesa = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = M3_OCR_SCRIPT;
+    script.async = true;
+    script.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('lector-no-disponible')));
+    script.onerror = () => reject(new Error('sin-conexion'));
+    document.head.appendChild(script);
+  }).catch(error => {
+    m3OcrPromesa = null;
+    throw error;
+  });
+  return m3OcrPromesa;
+}
+
+// Convierte los números del texto reconocido en pesos plausibles (1 a 30 kg).
+// Si hay suficientes números con decimales se queda solo con esos: las fechas y
+// los números de guía suelen ser enteros y así no ensucian la lista.
+function m3ExtraerPesosDeTexto(texto) {
+  const tokens = String(texto || '').replace(/\r/g, '\n').split(/[^0-9.,]+/).filter(Boolean);
+  const conDecimal = [];
+  const todos = [];
+  tokens.forEach(token => {
+    const limpio = token.replace(/,/g, '.').replace(/^\.+/, '').replace(/\.+$/, '');
+    if (!limpio || (limpio.match(/\./g) || []).length > 1) return;
+    const valor = parseFloat(limpio);
+    if (isNaN(valor) || valor < 1 || valor > 30) return;
+    todos.push(+valor.toFixed(2));
+    if (limpio.includes('.')) conDecimal.push(+valor.toFixed(2));
+  });
+  return conDecimal.length >= 3 ? conDecimal : todos;
+}
+
+// Si la cantidad leída no coincide exactamente, una lista entre el número de
+// bolsas y el de pavos se toma como lista por pavo (lectura incompleta).
+function m3ModoAutoPesos(cantidad, cantX2, cantX1) {
+  const totalBolsas = cantX2 + cantX1;
+  const totalPavos = cantX2 * 2 + cantX1;
+  if (cantidad === totalBolsas) return 'bolsa';
+  if (cantidad === totalPavos) return 'pavo';
+  return (cantidad > totalBolsas && cantidad <= totalPavos) ? 'pavo' : 'bolsa';
+}
+
+// Reparte los pesos en las casillas del viaje. En modo "pavo" se agrupan de dos
+// en dos para las bolsas X2 (cada bolsa x2 lleva dos pavos).
+function m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo) {
+  const totalBolsas = cantX2 + cantX1;
+  const totalPavos = cantX2 * 2 + cantX1;
+  let usar = modo || 'auto';
+  if (usar === 'auto') {
+    usar = m3ModoAutoPesos(pesos.length, cantX2, cantX1);
+  }
+
+  const x2 = [];
+  const x1 = [];
+
+  if (usar === 'pavo') {
+    for (let i = 0; i < cantX2; i++) {
+      const a = pesos[i * 2];
+      const b = pesos[i * 2 + 1];
+      if (a === undefined && b === undefined) break;
+      x2.push(+(((a || 0) + (b || 0))).toFixed(2));
+    }
+    for (let i = cantX2 * 2; i < cantX2 * 2 + cantX1; i++) {
+      if (pesos[i] === undefined) break;
+      x1.push(+pesos[i].toFixed(2));
+    }
+  } else {
+    for (let i = 0; i < cantX2; i++) {
+      if (pesos[i] === undefined) break;
+      x2.push(+pesos[i].toFixed(2));
+    }
+    for (let i = cantX2; i < cantX2 + cantX1; i++) {
+      if (pesos[i] === undefined) break;
+      x1.push(+pesos[i].toFixed(2));
+    }
+  }
+
+  const usados = x2.length + x1.length;
+  const consumidos = usar === 'pavo' ? (x2.length * 2 + x1.length) : usados;
+  return { x2, x1, usados, modo: usar, sobrantes: Math.max(0, pesos.length - consumidos) };
+}
+
+async function m3PrepararImagenParaOcr(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    if (img.decode) {
+      try { await img.decode(); } catch (e) { /* algunos navegadores no decodifican aquí */ }
+    }
+    if (!img.width) {
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+    }
+    const escala = Math.min(1, 1600 / (img.width || 1600));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * escala));
+    canvas.height = Math.max(1, Math.round(img.height * escala));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const datos = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const px = datos.data;
+    let min = 255;
+    let max = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const gris = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+      px[i] = px[i + 1] = px[i + 2] = gris;
+      if (gris < min) min = gris;
+      if (gris > max) max = gris;
+    }
+    const rango = Math.max(1, max - min);
+    for (let i = 0; i < px.length; i += 4) {
+      const estirado = (px[i] - min) * 255 / rango;
+      const final = estirado > 150 ? 255 : (estirado < 90 ? 0 : estirado);
+      px[i] = px[i + 1] = px[i + 2] = final;
+    }
+    ctx.putImageData(datos, 0, 0);
+    return canvas;
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+}
+
+async function m3LeerPesosDeImagen(file) {
+  const Tesseract = await m3CargarOcr();
+  const canvas = await m3PrepararImagenParaOcr(file);
+  const { data } = await Tesseract.recognize(canvas, 'eng', {
+    tessedit_char_whitelist: '0123456789.,',
+    preserve_interword_spaces: '1',
+    logger: m => {
+      if (m.status === 'recognizing text') m3OcrProgreso(m.progress || 0);
+    }
+  });
+  return m3ExtraerPesosDeTexto(data.text);
+}
+
+function m3OcrProgreso(fraccion) {
+  const el = document.getElementById('m3OcrPct');
+  if (el) el.textContent = `${Math.round(fraccion * 100)}%`;
+}
+
+async function m3ProcesarFotoPesos(input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const estado = document.getElementById('m3OcrEstado');
+  const preview = document.getElementById('m3OcrPreview');
+  const resultado = document.getElementById('m3OcrResultado');
+  if (resultado) resultado.innerHTML = '';
+  if (preview) {
+    const url = URL.createObjectURL(file);
+    preview.innerHTML = `<img src="${url}" alt="Lista de pesos" class="w-full max-h-52 object-contain rounded-xl border border-slate-200 bg-slate-50" />`;
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+  }
+  if (estado) estado.innerHTML = 'Leyendo la lista… <span id="m3OcrPct" class="font-mono font-bold">0%</span>';
+
+  try {
+    const pesos = await m3LeerPesosDeImagen(file);
+    if (!pesos.length) {
+      if (estado) estado.innerHTML = '<span class="text-red-700 font-bold">No se reconocieron pesos.</span> Prueba con más luz, la hoja plana y la cámara recta; o pega los números abajo.';
+      return;
+    }
+    if (estado) estado.innerHTML = '';
+    m3RenderListaPesos(pesos);
+  } catch (error) {
+    const motivo = error && error.message === 'sin-conexion'
+      ? 'El lector de fotos necesita internet la primera vez. Revisa tu conexión o ingresa los pesos a mano.'
+      : 'El lector de fotos no está disponible ahora. Ingresa los pesos a mano o pega los números abajo.';
+    if (estado) estado.innerHTML = `<span class="text-red-700 font-bold">No se pudo leer la foto.</span> ${motivo}`;
+  }
+}
+
+function m3RenderListaPesos(pesos, nota) {
+  m3OcrPesos = pesos.slice();
+  const cont = document.getElementById('m3OcrResultado');
+  if (!cont) return;
+
+  const cantX2 = appState.ui.m3CantX2;
+  const cantX1 = appState.ui.m3CantX1;
+  const totalBolsas = cantX2 + cantX1;
+  const totalPavos = cantX2 * 2 + cantX1;
+  const modoSugerido = m3ModoAutoPesos(pesos.length, cantX2, cantX1);
+  const detalle = nota || (modoSugerido === 'pavo'
+    ? `La foto trae ${pesos.length} pesos y el viaje ${totalPavos} pavos (${totalBolsas} bolsas): se agrupan de dos en dos para las bolsas X2.`
+    : `La foto trae ${pesos.length} pesos para ${totalBolsas} bolsas (${cantX2} x2 + ${cantX1} x1).`);
+
+  cont.innerHTML = `
+    <div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-extrabold text-emerald-900">${pesos.length} pesos detectados</span>
+        <button type="button" onclick="m3QuitarPesosDetectados()" class="text-[11px] font-bold text-red-700 underline">Quitar todos</button>
+      </div>
+      <div id="m3OcrLista" class="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+        ${pesos.map(p => `<input type="number" step="0.01" value="${p}" class="w-full px-1 py-1 rounded-lg border border-emerald-300 bg-white text-center font-mono text-xs font-bold" />`).join('')}
+      </div>
+      <div class="text-[11px] text-emerald-900">${detalle} Revisa y corrige los números antes de aplicarlos.</div>
+      <div>
+        <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Los pesos de la foto son</label>
+        <select id="m3OcrModo" class="w-full px-2.5 py-2 rounded-lg border border-emerald-300 bg-white text-xs font-bold">
+          <option value="auto" selected>Detectar automáticamente</option>
+          <option value="bolsa">Por bolsa (${totalBolsas} bolsas: ${cantX2} x2 + ${cantX1} x1)</option>
+          <option value="pavo">Por pavo (${totalPavos} pavos: agrupar en bolsas x2)</option>
+        </select>
+      </div>
+    </div>
+  `;
+}
+
+function m3QuitarPesosDetectados() {
+  m3OcrPesos = [];
+  const cont = document.getElementById('m3OcrResultado');
+  if (cont) cont.innerHTML = '';
+}
+
+function m3LeerPesosPegados() {
+  const area = document.getElementById('m3OcrPegar');
+  const pesos = m3ExtraerPesosDeTexto(area ? area.value : '');
+  const estado = document.getElementById('m3OcrEstado');
+  if (!pesos.length) {
+    if (estado) estado.innerHTML = '<span class="text-red-700 font-bold">No se encontraron números válidos</span> (se aceptan de 1 a 30 kg).';
+    return;
+  }
+  if (estado) estado.innerHTML = '';
+  m3RenderListaPesos(pesos, 'Números leídos del texto pegado.');
+}
+
+function m3AplicarPesosDetectados() {
+  const lista = document.getElementById('m3OcrLista');
+  const inputs = (lista && lista.querySelectorAll) ? Array.from(lista.querySelectorAll('input')) : [];
+  const pesos = inputs.length
+    ? inputs.map(i => parseFloat(i.value)).filter(v => !isNaN(v) && v > 0)
+    : m3OcrPesos.slice();
+
+  if (!pesos.length) {
+    showToast('No hay pesos para aplicar. Toma la foto o pega los números.', 'error');
+    return;
+  }
+
+  const select = document.getElementById('m3OcrModo');
+  const modo = select ? select.value : 'auto';
+  const cantX2 = appState.ui.m3CantX2;
+  const cantX1 = appState.ui.m3CantX1;
+  const r = m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo);
+
+  if (!r.usados) {
+    showToast('Los pesos detectados no alcanzan para llenar una bolsa.', 'error');
+    return;
+  }
+
+  appState.ui.m3PesosX2Grid = Array.from({ length: cantX2 }, (_, i) => (r.x2[i] !== undefined ? String(r.x2[i]) : ''));
+  appState.ui.m3PesosX1Grid = Array.from({ length: cantX1 }, (_, i) => (r.x1[i] !== undefined ? String(r.x1[i]) : ''));
+
+  closeModal();
+  renderModuleOnly();
+  registrarLog('M3', `Pesos cargados por foto: ${r.usados} bolsas (${r.modo === 'pavo' ? 'agrupados de 2' : 'directos'})`);
+  const sobra = r.sobrantes > 0 ? ` Se ignoraron ${r.sobrantes} números que no entraban en el viaje.` : '';
+  showToast(`Se cargaron ${r.usados} bolsas con los pesos de la foto.${sobra} Revisa y guarda la salida.`, 'success');
+}
+
+function m3AbrirModalFotoPesos() {
+  m3OcrPesos = [];
+  const cantX2 = appState.ui.m3CantX2;
+  const cantX1 = appState.ui.m3CantX1;
+  openModal('Pesos por foto — lista de faenado', `
+    <div class="space-y-3">
+      <p class="text-xs text-slate-600">
+        Toma la foto de la lista de faenado (hoja plana, con buena luz y sin sombras).
+        La app lee los pesos y los coloca en las casillas del viaje: ${cantX2} bolsas x2 y ${cantX1} bolsas x1.
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label class="cursor-pointer px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="camera" class="w-4 h-4"></i>
+          <span>Tomar foto</span>
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="m3ProcesarFotoPesos(this)" />
+        </label>
+        <label class="cursor-pointer px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="image" class="w-4 h-4"></i>
+          <span>Elegir imagen</span>
+          <input type="file" accept="image/*" class="hidden" onchange="m3ProcesarFotoPesos(this)" />
+        </label>
+      </div>
+      <div id="m3OcrEstado" class="text-xs text-slate-500"></div>
+      <div id="m3OcrPreview"></div>
+      <div id="m3OcrResultado"></div>
+      <div class="border-t border-slate-200 pt-3 space-y-1.5">
+        <label class="block text-[10px] font-bold text-slate-600 uppercase">Si la foto no se lee, pega los pesos</label>
+        <textarea id="m3OcrPegar" rows="2" placeholder="6.85  7.20  6.40  7.05 ..." class="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono text-xs"></textarea>
+        <button type="button" onclick="m3LeerPesosPegados()" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold">
+          Leer números pegados
+        </button>
+      </div>
+    </div>
+  `, `
+    <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+    <button onclick="m3AplicarPesosDetectados()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Aplicar a las casillas</button>
+  `);
 }
 
 function handleSaveViajeCarro(e) {
