@@ -4100,9 +4100,10 @@ supabase login</pre>
         <em>Project Settings → Edge Functions → Secrets</em>. Es el mismo resultado.
       </div>
       <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
-        <strong>Costo aproximado:</strong> cada foto es una sola consulta corta. <span class="font-mono">gemini-2.5-flash</span>
+        <strong>Costo aproximado:</strong> cada foto es una sola consulta corta. <span class="font-mono">gemini-3.5-flash-lite</span>
         tiene nivel gratuito y de sobra para decenas de hojas al día; si se pasa, cuesta fracciones de céntimo.
-        Puedes cambiar el modelo con el secreto <span class="font-mono">GEMINI_MODELO</span>.
+        Puedes cambiar el modelo con el secreto <span class="font-mono">GEMINI_MODELO</span> (acepta una lista separada por comas;
+        la función prueba en orden y usa el primero que responda).
       </div>
       <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
         <strong>¿Prefieres OpenAI?</strong> Guarda <span class="font-mono">OPENAI_API_KEY</span> en lugar de

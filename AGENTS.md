@@ -147,10 +147,16 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   `iaMapearRespuesta` reparte por `cantidad`: 2 → bolsa x2, 1 → bolsa x1.
 - Si la función falla, `m3ProcesarFotoPesos` sigue sola con el lector del celular y avisa.
 - La función vive en `supabase/functions/leer-pesos/index.ts` (Deno): prompt de digitalización de
-  hojas de pesaje y `temperature: 0`. Usa **Gemini** por defecto (`GEMINI_API_KEY`, modelo
-  `gemini-2.5-flash` configurable con `GEMINI_MODELO`, `responseMimeType: application/json`) y cae a
-  **OpenAI** (`OPENAI_API_KEY` + `OPENAI_MODELO`, `gpt-4o-mini`) solo si no hay clave de Gemini.
-  La clave viaja en la cabecera `x-goog-api-key`, nunca en la URL. Se publica con
+  hojas de pesaje y `temperature: 0`. Usa **Gemini** por defecto (`GEMINI_API_KEY`, cabecera
+  `x-goog-api-key`, nunca en la URL) y cae a **OpenAI** (`OPENAI_API_KEY` + `OPENAI_MODELO`,
+  `gpt-4o-mini`) solo si no hay clave de Gemini.
+- Google retira modelos seguido (2.5-flash ya no está para cuentas nuevas), así que la función
+  **prueba varios modelos con las dos APIs**: `porGenerateContent` (`/v1beta/models/<m>:generateContent`,
+  la clásica) y `porInteractions` (`/v1beta/interactions` con `Api-Revision: 2026-05-20`, `input`
+  multimodal, `response_format` con JSON Schema y `store: false`, la nueva). Orden por defecto:
+  `gemini-3.5-flash-lite, gemini-3.8-flash, gemini-2.5-flash`; se cambia con el secreto
+  `GEMINI_MODELO` (lista separada por comas). El modelo que respondió se recuerda en memoria.
+- La respuesta incluye `modelo` para saber cuál se usó. Se publica con
   `supabase functions deploy leer-pesos`; la guía paso a paso (con la alternativa de pegarla desde
   el panel de Supabase) está en `abrirGuiaIaLectura()`.
 - `m7ProbarIaLectura()` (botón "Probar la función") manda `{ imagen: 'prueba' }` y traduce la

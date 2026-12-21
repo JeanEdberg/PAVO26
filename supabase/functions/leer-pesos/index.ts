@@ -1,16 +1,16 @@
 // 7POLLITOS - PAVO · Lectura de hojas de pesaje con un modelo de visión.
 // Recibe { imagen: "data:image/...;base64,..." } y devuelve
-// { filas: [{ peso, cantidad }], total_peso_kg, total_aves }.
+// { filas: [{ peso, cantidad }], total_peso_kg, total_aves, modelo }.
 //
 // Publicar:  supabase functions deploy leer-pesos
 // Gemini:    supabase secrets set GEMINI_API_KEY=AIza...
-//            (opcional) supabase secrets set GEMINI_MODELO=gemini-2.5-flash
+//            (opcional) supabase secrets set GEMINI_MODELO=gemini-3.5-flash-lite,gemini-3.8-flash
 // OpenAI:    supabase secrets set OPENAI_API_KEY=sk-...   (alternativa, si no hay Gemini)
+
+const MODELOS_POR_DEFECTO = 'gemini-3.5-flash-lite,gemini-3.8-flash,gemini-2.5-flash';
 
 const PROMPT = `Eres un asistente experto en digitalización de hojas de pesaje manuscritas del sector avícola (pavos).
 Analiza la imagen y extrae ÚNICAMENTE las filas válidas con peso y cantidad.
-Devuelve exclusivamente un objeto JSON con esta forma exacta:
-{"filas":[{"peso":14.7,"cantidad":2}],"total_peso_kg":14.7,"total_aves":2}
 
 Reglas:
 1. Cada fila manuscrita tiene el formato "[PESO] x [CANTIDAD]", por ejemplo "14.7 x 2".
@@ -21,7 +21,25 @@ Reglas:
    divisorias y cualquier texto o logo que no sea de la hoja.
 3. Si un peso de tres dígitos no tiene el punto visible (por ejemplo "147"), interprétalo como 14.7.
 4. No inventes filas ni redondees números: copia lo que se ve.
-5. Si no hay filas válidas devuelve {"filas":[],"total_peso_kg":0,"total_aves":0}.`;
+5. Si no hay filas válidas devuelve la lista vacía.`;
+
+const ESQUEMA = {
+  type: 'object',
+  properties: {
+    filas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          peso: { type: 'number', description: 'Peso total del grupo en kg, por ejemplo 14.7' },
+          cantidad: { type: 'integer', description: 'Cantidad de aves del grupo, normalmente 1 o 2' }
+        },
+        required: ['peso', 'cantidad']
+      }
+    }
+  },
+  required: ['filas']
+};
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -46,20 +64,26 @@ function limpiarJson(texto: string) {
   return texto.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
 }
 
-// Gemini (Google AI Studio). La clave viaja en la cabecera, no en la URL.
-async function leerConGemini(imagen: { mime: string; base64: string }, apiKey: string) {
-  const modelo = Deno.env.get('GEMINI_MODELO') || 'gemini-2.5-flash';
+type Intento = { texto?: string; error?: string; claveRechazada?: boolean };
+
+function esClaveRechazada(status: number, detalle: string) {
+  return [400, 401, 403].includes(status) && /api[_ ]?key|permission|unauthor/i.test(detalle);
+}
+
+// generateContent: la API clásica, todavía viva para varios modelos.
+async function porGenerateContent(
+  modelo: string, imagen: { mime: string; base64: string }, apiKey: string
+): Promise<Intento> {
   const respuesta = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: PROMPT }] },
         contents: [{
           role: 'user',
           parts: [
-            { text: 'Extrae las filas de peso de esta hoja de faenado.' },
+            { text: PROMPT },
             { inline_data: { mime_type: imagen.mime, data: imagen.base64 } }
           ]
         }],
@@ -70,21 +94,97 @@ async function leerConGemini(imagen: { mime: string; base64: string }, apiKey: s
 
   if (!respuesta.ok) {
     const detalle = await respuesta.text();
-    const rechazo = respuesta.status === 400 || respuesta.status === 401 || respuesta.status === 403;
     return {
-      error: `${rechazo ? 'clave GEMINI_API_KEY rechazada' : 'modelo'} ${respuesta.status}: ${detalle.slice(0, 300)}`,
-      status: 502
+      error: `generateContent/${modelo} ${respuesta.status}: ${detalle.slice(0, 200)}`,
+      claveRechazada: esClaveRechazada(respuesta.status, detalle)
     };
   }
 
   const datos = await respuesta.json();
-  const bloqueo = datos?.promptFeedback?.blockReason;
-  if (bloqueo) return { error: `la imagen fue bloqueada (${bloqueo})`, status: 502 };
-
+  if (datos?.promptFeedback?.blockReason) {
+    return { error: `imagen bloqueada (${datos.promptFeedback.blockReason})` };
+  }
   const partes = datos?.candidates?.[0]?.content?.parts || [];
   const texto = partes.map((p: { text?: string }) => p?.text || '').join('');
-  if (!texto.trim()) return { error: 'el modelo no devolvió texto', status: 502 };
-  return { texto };
+  return texto.trim() ? { texto } : { error: 'sin texto en la respuesta' };
+}
+
+// Interactions API: la API nueva de Gemini 3.5 en adelante.
+async function porInteractions(
+  modelo: string, imagen: { mime: string; base64: string }, apiKey: string
+): Promise<Intento> {
+  const respuesta = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+      'Api-Revision': '2026-05-20'
+    },
+    body: JSON.stringify({
+      model: modelo,
+      input: [
+        { type: 'text', text: PROMPT },
+        { type: 'image', data: imagen.base64, mime_type: imagen.mime }
+      ],
+      response_format: { type: 'text', mime_type: 'application/json', schema: ESQUEMA },
+      store: false
+    })
+  });
+
+  if (!respuesta.ok) {
+    const detalle = await respuesta.text();
+    return {
+      error: `interactions/${modelo} ${respuesta.status}: ${detalle.slice(0, 200)}`,
+      claveRechazada: esClaveRechazada(respuesta.status, detalle)
+    };
+  }
+
+  const datos = await respuesta.json();
+  if (typeof datos?.output_text === 'string' && datos.output_text.trim()) {
+    return { texto: datos.output_text };
+  }
+  for (const paso of datos?.steps || []) {
+    const salida = paso?.model_output_step || paso;
+    const texto = (salida?.content || [])
+      .map((c: { text_content?: { text?: string }; text?: string }) => c?.text_content?.text || c?.text || '')
+      .join('');
+    if (texto.trim()) return { texto };
+  }
+  return { error: 'sin texto en la respuesta' };
+}
+
+let modeloGeminiOk: string | null = null;
+
+function modelosGemini() {
+  const lista = (Deno.env.get('GEMINI_MODELO') || MODELOS_POR_DEFECTO)
+    .split(',').map((m) => m.trim()).filter(Boolean);
+  return modeloGeminiOk && !lista.includes(modeloGeminiOk) ? [modeloGeminiOk, ...lista] : lista;
+}
+
+// Prueba cada modelo con las dos APIs de Gemini: los modelos viejos se retiran
+// seguido, así la función se acomoda sola en vez de romperse.
+async function leerConGemini(imagen: { mime: string; base64: string }, apiKey: string) {
+  const modelos = modelosGemini();
+  const errores: string[] = [];
+
+  for (const modelo of modelos) {
+    for (const via of [porGenerateContent, porInteractions]) {
+      const intento = await via(modelo, imagen, apiKey);
+      if (intento.texto) {
+        modeloGeminiOk = modelo;
+        return { texto: intento.texto, modelo };
+      }
+      errores.push(intento.error || 'sin detalle');
+      if (intento.claveRechazada) {
+        return { error: `clave GEMINI_API_KEY rechazada: ${intento.error}`, status: 502 };
+      }
+    }
+  }
+
+  return {
+    error: `ningún modelo de Gemini respondió (${modelos.join(', ')}). ${errores.slice(0, 3).join(' | ')}`,
+    status: 502
+  };
 }
 
 // OpenAI (alternativa): se usa solo si no hay GEMINI_API_KEY.
@@ -118,7 +218,7 @@ async function leerConOpenAI(imagen: string, apiKey: string) {
   const datos = await respuesta.json();
   const texto = datos?.choices?.[0]?.message?.content || '';
   if (!texto.trim()) return { error: 'el modelo no devolvió texto', status: 502 };
-  return { texto };
+  return { texto, modelo };
 }
 
 Deno.serve(async (req) => {
@@ -137,7 +237,7 @@ Deno.serve(async (req) => {
       return json({ error: 'falta el secreto GEMINI_API_KEY (o OPENAI_API_KEY)' }, 500);
     }
 
-    let lectura: { texto?: string; error?: string; status?: number };
+    let lectura: { texto?: string; modelo?: string; error?: string; status?: number };
     if (geminiKey) {
       const partes = partirImagen(String(imagen));
       if (!partes) return json({ error: 'la imagen no es un dataURL válido' }, 400);
@@ -168,7 +268,7 @@ Deno.serve(async (req) => {
     const totalPeso = +filas.reduce((suma, f) => suma + f.peso, 0).toFixed(2);
     const totalAves = filas.reduce((suma, f) => suma + f.cantidad, 0);
 
-    return json({ filas, total_peso_kg: totalPeso, total_aves: totalAves });
+    return json({ filas, total_peso_kg: totalPeso, total_aves: totalAves, modelo: lectura.modelo });
   } catch (error) {
     return json({ error: String(error) }, 500);
   }
