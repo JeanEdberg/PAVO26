@@ -2,9 +2,10 @@
 // Recibe { imagen: "data:image/...;base64,..." } y devuelve
 // { filas: [{ peso, cantidad }], total_peso_kg, total_aves }.
 //
-// Publicar:   supabase functions deploy leer-pesos
-// Secreto:    supabase secrets set OPENAI_API_KEY=sk-...
-// Opcional:   supabase secrets set OPENAI_MODELO=gpt-4o-mini
+// Publicar:  supabase functions deploy leer-pesos
+// Gemini:    supabase secrets set GEMINI_API_KEY=AIza...
+//            (opcional) supabase secrets set GEMINI_MODELO=gemini-2.5-flash
+// OpenAI:    supabase secrets set OPENAI_API_KEY=sk-...   (alternativa, si no hay Gemini)
 
 const PROMPT = `Eres un asistente experto en digitalización de hojas de pesaje manuscritas del sector avícola (pavos).
 Analiza la imagen y extrae ÚNICAMENTE las filas válidas con peso y cantidad.
@@ -35,6 +36,91 @@ function json(cuerpo: unknown, status = 200) {
   });
 }
 
+function partirImagen(imagen: string) {
+  const partes = /^data:([^;]+);base64,(.+)$/s.exec(imagen);
+  if (!partes) return null;
+  return { mime: partes[1], base64: partes[2] };
+}
+
+function limpiarJson(texto: string) {
+  return texto.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+}
+
+// Gemini (Google AI Studio). La clave viaja en la cabecera, no en la URL.
+async function leerConGemini(imagen: { mime: string; base64: string }, apiKey: string) {
+  const modelo = Deno.env.get('GEMINI_MODELO') || 'gemini-2.5-flash';
+  const respuesta = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: PROMPT }] },
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: 'Extrae las filas de peso de esta hoja de faenado.' },
+            { inline_data: { mime_type: imagen.mime, data: imagen.base64 } }
+          ]
+        }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' }
+      })
+    }
+  );
+
+  if (!respuesta.ok) {
+    const detalle = await respuesta.text();
+    const rechazo = respuesta.status === 400 || respuesta.status === 401 || respuesta.status === 403;
+    return {
+      error: `${rechazo ? 'clave GEMINI_API_KEY rechazada' : 'modelo'} ${respuesta.status}: ${detalle.slice(0, 300)}`,
+      status: 502
+    };
+  }
+
+  const datos = await respuesta.json();
+  const bloqueo = datos?.promptFeedback?.blockReason;
+  if (bloqueo) return { error: `la imagen fue bloqueada (${bloqueo})`, status: 502 };
+
+  const partes = datos?.candidates?.[0]?.content?.parts || [];
+  const texto = partes.map((p: { text?: string }) => p?.text || '').join('');
+  if (!texto.trim()) return { error: 'el modelo no devolvió texto', status: 502 };
+  return { texto };
+}
+
+// OpenAI (alternativa): se usa solo si no hay GEMINI_API_KEY.
+async function leerConOpenAI(imagen: string, apiKey: string) {
+  const modelo = Deno.env.get('OPENAI_MODELO') || 'gpt-4o-mini';
+  const respuesta = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model: modelo,
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: PROMPT },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Extrae las filas de peso de esta hoja de faenado.' },
+            { type: 'image_url', image_url: { url: imagen } }
+          ]
+        }
+      ]
+    })
+  });
+
+  if (!respuesta.ok) {
+    const detalle = await respuesta.text();
+    return { error: `modelo ${respuesta.status}: ${detalle.slice(0, 300)}`, status: 502 };
+  }
+
+  const datos = await respuesta.json();
+  const texto = datos?.choices?.[0]?.message?.content || '';
+  if (!texto.trim()) return { error: 'el modelo no devolvió texto', status: 502 };
+  return { texto };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'método no permitido' }, 405);
@@ -45,45 +131,31 @@ Deno.serve(async (req) => {
       return json({ error: 'falta la imagen' }, 400);
     }
 
-    const apiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!apiKey) return json({ error: 'falta el secreto OPENAI_API_KEY' }, 500);
-    const modelo = Deno.env.get('OPENAI_MODELO') || 'gpt-4o-mini';
-
-    const respuesta = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: modelo,
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: PROMPT },
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: 'Extrae las filas de peso de esta hoja de faenado.' },
-              { type: 'image_url', image_url: { url: imagen } }
-            ]
-          }
-        ]
-      })
-    });
-
-    if (!respuesta.ok) {
-      const detalle = await respuesta.text();
-      return json({ error: `modelo ${respuesta.status}: ${detalle.slice(0, 300)}` }, 502);
+    const geminiKey = Deno.env.get('GEMINI_API_KEY');
+    const openaiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!geminiKey && !openaiKey) {
+      return json({ error: 'falta el secreto GEMINI_API_KEY (o OPENAI_API_KEY)' }, 500);
     }
 
-    const datos = await respuesta.json();
-    const texto = datos?.choices?.[0]?.message?.content || '{}';
-    let resultado: { filas?: unknown[] } = {};
+    let lectura: { texto?: string; error?: string; status?: number };
+    if (geminiKey) {
+      const partes = partirImagen(String(imagen));
+      if (!partes) return json({ error: 'la imagen no es un dataURL válido' }, 400);
+      lectura = await leerConGemini(partes, geminiKey);
+    } else {
+      lectura = await leerConOpenAI(String(imagen), openaiKey as string);
+    }
+    if (lectura.error) return json({ error: lectura.error }, lectura.status || 502);
+
+    let resultado: { filas?: unknown[] } | unknown[] = {};
     try {
-      resultado = JSON.parse(texto);
+      resultado = JSON.parse(limpiarJson(lectura.texto || '{}'));
     } catch {
       return json({ error: 'el modelo no devolvió JSON válido' }, 502);
     }
 
-    const filas = (Array.isArray(resultado.filas) ? resultado.filas : [])
+    const lista = Array.isArray(resultado) ? resultado : (Array.isArray(resultado.filas) ? resultado.filas : []);
+    const filas = lista
       .map((fila) => {
         const f = fila as { peso?: unknown; cantidad?: unknown };
         return {

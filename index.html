@@ -4001,7 +4001,7 @@ function renderM7Lectura() {
         <p class="text-xs text-slate-600">
           Sirve para hojas escritas a mano, donde el lector del celular se queda corto.
           La app manda la foto a una función tuya en Supabase (<span class="font-mono">leer-pesos</span>), que la lee con un
-          modelo de visión a temperatura 0 y devuelve las filas <span class="font-mono">peso / cantidad</span>.
+          modelo de visión (Gemini) a temperatura 0 y devuelve las filas <span class="font-mono">peso / cantidad</span>.
           Si está apagada o falla, se usa el lector del celular y el repaso manual.
         </p>
         <div>
@@ -4053,8 +4053,8 @@ async function m7ProbarIaLectura() {
       pintar('La función no está publicada en Supabase (404). Publícala con <span class="font-mono">supabase functions deploy leer-pesos</span> y vuelve a probar.', 'bg-red-50 border-red-300 text-red-800');
     } else if (respuesta.status === 401 || respuesta.status === 403) {
       pintar('La función rechazó la clave (401/403). Revisa que la clave publishable siga activa.', 'bg-red-50 border-red-300 text-red-800');
-    } else if (cuerpo.includes('OPENAI_API_KEY')) {
-      pintar('La función está publicada pero le falta la clave del modelo: <span class="font-mono">supabase secrets set OPENAI_API_KEY=sk-...</span>', 'bg-amber-50 border-amber-300 text-amber-900');
+    } else if (cuerpo.includes('GEMINI_API_KEY') || cuerpo.includes('OPENAI_API_KEY')) {
+      pintar('La función está publicada pero le falta la clave del modelo: <span class="font-mono">supabase secrets set GEMINI_API_KEY=AIza...</span>', 'bg-amber-50 border-amber-300 text-amber-900');
     } else if (respuesta.status === 400 || respuesta.ok) {
       pintar('La función responde. Toma una foto en el Módulo 3 para confirmar la lectura completa.', 'bg-emerald-50 border-emerald-300 text-emerald-900');
     } else {
@@ -4071,17 +4071,21 @@ async function m7ProbarIaLectura() {
 function abrirGuiaIaLectura() {
   openModal('Activar la lectura con IA', `
     <div class="space-y-3 text-xs text-slate-700">
-      <p>La lectura con IA necesita tres cosas: una cuenta de OpenAI (o el proveedor que uses), la función publicada
-      en tu proyecto de Supabase y la dirección pegada en la pestaña <strong>Lectura de fotos</strong>.</p>
+      <p>La lectura con IA necesita tres cosas: una clave de <strong>Gemini</strong> (Google, tiene nivel gratuito),
+      la función publicada en tu proyecto de Supabase y la dirección pegada en la pestaña <strong>Lectura de fotos</strong>.</p>
       <ol class="list-decimal ml-5 space-y-2">
-        <li>Instala la CLI de Supabase en tu computadora y entra a tu cuenta:
-          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase login</pre>
+        <li>Entra a <span class="font-mono">aistudio.google.com/apikey</span> con tu cuenta de Google,
+        pulsa <strong>Crear clave de API</strong> y cópiala (empieza con <span class="font-mono">AIza…</span>).
+        Guárdala, no se vuelve a mostrar completa.</li>
+        <li>Instala la CLI de Supabase (una sola vez) y entra a tu cuenta:
+          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">npm i -g supabase
+supabase login</pre>
         </li>
         <li>Enlaza el proyecto (el mismo de la base de datos):
           <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase link --project-ref qjrsichilftorxpdjqrc</pre>
         </li>
-        <li>Guarda la clave del modelo como secreto (no se ve desde la app):
-          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase secrets set OPENAI_API_KEY=sk-...</pre>
+        <li>Guarda la clave como secreto (nunca se ve desde la app):
+          <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase secrets set GEMINI_API_KEY=AIza...</pre>
         </li>
         <li>Publica la función que ya está en el repositorio:
           <pre class="bg-slate-900 text-emerald-300 rounded-lg p-2.5 mt-1 overflow-x-auto text-[11px]">supabase functions deploy leer-pesos</pre>
@@ -4089,10 +4093,21 @@ function abrirGuiaIaLectura() {
         <li>Copia la dirección que te devuelve (termina en <span class="font-mono">/functions/v1/leer-pesos</span>),
         pégala en el campo de la pestaña y marca la casilla.</li>
       </ol>
+      <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 text-blue-900">
+        <strong>Sin consola:</strong> también puedes pegar el código de
+        <span class="font-mono">supabase/functions/leer-pesos/index.ts</span> en el panel de Supabase →
+        <em>Edge Functions</em> → <em>Deploy a new function</em> (editor) y guardar la clave en
+        <em>Project Settings → Edge Functions → Secrets</em>. Es el mismo resultado.
+      </div>
       <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
-        <strong>Costo aproximado:</strong> cada foto es una sola consulta corta. Con <span class="font-mono">gpt-4o-mini</span>
-        sale en fracciones de céntimo por hoja; puedes cambiar el modelo con el secreto
-        <span class="font-mono">OPENAI_MODELO</span>.
+        <strong>Costo aproximado:</strong> cada foto es una sola consulta corta. <span class="font-mono">gemini-2.5-flash</span>
+        tiene nivel gratuito y de sobra para decenas de hojas al día; si se pasa, cuesta fracciones de céntimo.
+        Puedes cambiar el modelo con el secreto <span class="font-mono">GEMINI_MODELO</span>.
+      </div>
+      <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
+        <strong>¿Prefieres OpenAI?</strong> Guarda <span class="font-mono">OPENAI_API_KEY</span> en lugar de
+        <span class="font-mono">GEMINI_API_KEY</span> y la misma función lo usa solo (modelo
+        <span class="font-mono">gpt-4o-mini</span>, cambiable con <span class="font-mono">OPENAI_MODELO</span>).
       </div>
       <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
         <strong>Si algo falla:</strong> la app no se queda colgada, vuelve sola al lector del celular y te avisa.

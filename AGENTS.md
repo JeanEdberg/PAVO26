@@ -147,10 +147,12 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   `iaMapearRespuesta` reparte por `cantidad`: 2 → bolsa x2, 1 → bolsa x1.
 - Si la función falla, `m3ProcesarFotoPesos` sigue sola con el lector del celular y avisa.
 - La función vive en `supabase/functions/leer-pesos/index.ts` (Deno): prompt de digitalización de
-  hojas de pesaje, `temperature: 0`, `response_format: json_object`, y la clave del modelo en el
-  secreto `OPENAI_API_KEY` (modelo configurable con `OPENAI_MODELO`, por defecto `gpt-4o-mini`).
-  Se publica con `supabase functions deploy leer-pesos`; la guía paso a paso está en
-  `abrirGuiaIaLectura()`.
+  hojas de pesaje y `temperature: 0`. Usa **Gemini** por defecto (`GEMINI_API_KEY`, modelo
+  `gemini-2.5-flash` configurable con `GEMINI_MODELO`, `responseMimeType: application/json`) y cae a
+  **OpenAI** (`OPENAI_API_KEY` + `OPENAI_MODELO`, `gpt-4o-mini`) solo si no hay clave de Gemini.
+  La clave viaja en la cabecera `x-goog-api-key`, nunca en la URL. Se publica con
+  `supabase functions deploy leer-pesos`; la guía paso a paso (con la alternativa de pegarla desde
+  el panel de Supabase) está en `abrirGuiaIaLectura()`.
 - `m7ProbarIaLectura()` (botón "Probar la función") manda `{ imagen: 'prueba' }` y traduce la
   respuesta: 404 o error de red → falta publicar, `OPENAI_API_KEY` en el cuerpo → falta el secreto,
   400 → la función está viva. Sirve para diagnosticar sin abrir la consola del navegador.
