@@ -3006,10 +3006,27 @@ function m3Correlativo(canal, viajeNum) {
   return `${CARROS_CONFIG[canal].prefijo}-V${String(viajeNum).padStart(2, '0')}`;
 }
 
+// Anular o restablecer constancias emitidas es exclusivo de Administración.
+function m3EsAdmin() {
+  return appState.currentRole === 'ADMIN';
+}
+
+function m3NumReservado(canal) {
+  const fijo = appState.ui.m3ViajeNumFijo;
+  if (!fijo || fijo.canal !== canal) return null;
+  const ocupado = appState.cargasViajes.some(v => v.canal === canal && v.viajeNum === fijo.viajeNum);
+  return ocupado ? null : fijo;
+}
+
+function m3ProximoViajeNum(canal) {
+  const reserva = m3NumReservado(canal);
+  return reserva ? reserva.viajeNum : nextM3ViajeNum(canal);
+}
+
 function renderModule3() {
   const canalAct = appState.ui.m3CanalSelected;
   const cfg = CARROS_CONFIG[canalAct];
-  const nextViajeNum = nextM3ViajeNum(canalAct);
+  const nextViajeNum = m3ProximoViajeNum(canalAct);
   const correlativo = m3Correlativo(canalAct, nextViajeNum);
 
   const horaSalida = appState.ui.m3HoraSalida || ahoraHHMM();
@@ -3043,6 +3060,7 @@ function renderModule3() {
           <div class="text-right shrink-0">
             <span class="text-[10px] uppercase text-slate-400 block">Guía de Carga</span>
             <span class="font-mono text-sm font-extrabold text-emerald-400">${correlativo}</span>
+            ${m3NumReservado(canalAct) ? '<span class="block text-[9px] font-bold text-amber-300">número reservado para reemisión</span>' : ''}
           </div>
         </div>
 
@@ -3203,6 +3221,17 @@ function renderModule3() {
                     <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
                     <span>PDF Chofer (Constancia de Pesos)</span>
                   </button>
+                  ${m3EsAdmin() ? `
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="m3AbrirAnularViaje('${v.id}', 'restablecer')" class="py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[10px] font-bold flex items-center justify-center gap-1" title="Borra la constancia y devuelve los pesos al formulario para corregirla">
+                      <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                      <span>Restablecer</span>
+                    </button>
+                    <button onclick="m3AbrirAnularViaje('${v.id}', 'eliminar')" class="py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-300 text-red-700 text-[10px] font-bold flex items-center justify-center gap-1" title="Borra la constancia emitida por error">
+                      <i data-lucide="trash-2" class="w-3 h-3"></i>
+                      <span>Eliminar</span>
+                    </button>
+                  </div>` : ''}
                 </div>
               `;
             }).join('')}
@@ -3211,6 +3240,93 @@ function renderModule3() {
       </div>
     </div>
   `;
+}
+
+function m3AbrirAnularViaje(viajeId, modo) {
+  if (!m3EsAdmin()) {
+    showToast('Solo Administración puede eliminar o restablecer constancias emitidas.', 'error');
+    return;
+  }
+  const v = appState.cargasViajes.find(x => x.id === viajeId);
+  if (!v) {
+    showToast('Esa constancia ya no existe.', 'error');
+    return;
+  }
+  const m = getViajeMetrics(v);
+  const despachos = appState.despachos.filter(d => d.viajeId === v.id);
+  const rest = modo === 'restablecer';
+  openModal(
+    rest ? 'Restablecer constancia emitida' : 'Eliminar constancia emitida',
+    `
+      <div class="space-y-3 text-xs">
+        <div class="bg-slate-100 border border-slate-300 rounded-xl p-3 space-y-1">
+          <div class="font-mono font-extrabold text-slate-900">${v.correlativo} (Viaje #${v.viajeNum})</div>
+          <div class="text-slate-700 font-semibold">${getCanalLabel(v.canal)} &bull; ${v.placa} &bull; ${v.chofer}</div>
+          <div class="text-slate-600">${v.fecha} ${v.horaSalida} &bull; ${m.cantX2}×2 + ${m.cantX1}×1 bolsas &bull; ${m.totalPavos} pavos &bull; ${m.pesoBruto.toFixed(2)} kg</div>
+        </div>
+        <div class="rounded-xl border border-slate-300 p-3 space-y-1">
+          <div class="font-bold text-slate-800">${rest ? 'Qué hace restablecer' : 'Qué hace eliminar'}</div>
+          <div class="text-slate-600">${rest
+            ? 'Borra la constancia emitida y devuelve los pesos, el chofer y la hora al formulario para corregir el error. Si su número sigue libre, la reemisión usa el mismo.'
+            : 'Borra la constancia emitida. El número se libera solo si era la última guía de ese carro; si no, se sigue con el siguiente.'}</div>
+        </div>
+        ${despachos.length ? `<div class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">Esta constancia tiene ${despachos.length} despacho(s) del chofer. Los despachos se conservan, pero dejan de estar ligados a esta guía.</div>` : ''}
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Motivo (queda en la bitácora)</label>
+          <input id="m3AnularMotivo" type="text" value="Error en los pesos" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" />
+        </div>
+      </div>
+    `,
+    `
+      <button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+      <button onclick="m3ConfirmarAnularViaje('${v.id}', '${modo}')" class="px-4 py-2 rounded-lg ${rest ? 'bg-blue-900 hover:bg-blue-950' : 'bg-red-600 hover:bg-red-700'} text-white font-bold text-xs">${rest ? 'Sí, restablecer' : 'Sí, eliminar'}</button>
+    `
+  );
+}
+
+function m3ConfirmarAnularViaje(viajeId, modo) {
+  const campo = document.getElementById('m3AnularMotivo');
+  const motivo = (campo && campo.value.trim()) || 'Sin motivo indicado';
+  m3AnularViaje(viajeId, modo, motivo);
+}
+
+function m3AnularViaje(viajeId, modo, motivo) {
+  if (!m3EsAdmin()) {
+    showToast('Solo Administración puede eliminar o restablecer constancias emitidas.', 'error');
+    return false;
+  }
+  const idx = appState.cargasViajes.findIndex(x => x.id === viajeId);
+  if (idx < 0) {
+    showToast('Esa constancia ya no existe.', 'error');
+    closeModal();
+    return false;
+  }
+  const v = appState.cargasViajes[idx];
+  const despachos = appState.despachos.filter(d => d.viajeId === v.id);
+  appState.cargasViajes.splice(idx, 1);
+  despachos.forEach(d => { d.viajeId = ''; });
+  if (modo === 'restablecer') {
+    appState.ui.m3CanalSelected = v.canal;
+    appState.ui.m3CantX2 = (v.pesosX2 || []).length;
+    appState.ui.m3CantX1 = (v.pesosX1 || []).length;
+    appState.ui.m3PesosX2Grid = (v.pesosX2 || []).map(n => String(n));
+    appState.ui.m3PesosX1Grid = (v.pesosX1 || []).map(n => String(n));
+    appState.ui.m3Chofer = v.chofer || '';
+    appState.ui.m3Colaborador = v.colaborador || '';
+    appState.ui.m3HoraSalida = v.horaSalida || ahoraHHMM();
+    appState.ui.m3ViajeNumFijo = { canal: v.canal, viajeNum: v.viajeNum };
+  }
+  registrarLog('M3', `${modo === 'restablecer' ? 'Restableció' : 'Eliminó'} la constancia ${v.correlativo} (${v.fecha}, ${v.chofer}). Motivo: ${motivo}`);
+  closeModal();
+  renderApp();
+  const libre = modo === 'restablecer' && m3NumReservado(v.canal);
+  showToast(
+    modo === 'restablecer'
+      ? `Constancia ${v.correlativo} restablecida: corrige los pesos y vuelve a emitirla${libre ? ' con el mismo número.' : ' (el ' + v.correlativo + ' ya está ocupado, se usará el siguiente número).'}`
+      : `Constancia ${v.correlativo} eliminada.`,
+    'info'
+  );
+  return true;
 }
 
 function handleM3CanalChange(canal) {
@@ -3990,7 +4106,7 @@ function handleSaveViajeCarro(e) {
   e.preventDefault();
   const canal = appState.ui.m3CanalSelected;
   const cfg = CARROS_CONFIG[canal];
-  const viajeNum = nextM3ViajeNum(canal);
+  const viajeNum = m3ProximoViajeNum(canal);
   const horaSalida = document.getElementById('m3HoraSalida').value;
   const chofer = document.getElementById('m3Chofer').value;
   const colaborador = document.getElementById('m3Colaborador').value;
@@ -4030,6 +4146,7 @@ function handleSaveViajeCarro(e) {
   };
 
   appState.cargasViajes.unshift(newViaje);
+  appState.ui.m3ViajeNumFijo = null;
   appState.ui.m3HoraSalida = '';
   appState.ui.m3Chofer = '';
   appState.ui.m3Colaborador = '';

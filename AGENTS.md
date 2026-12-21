@@ -123,6 +123,21 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
 - Si la hoja no trae marcas, cae al modo antiguo: lista simple + selector bolsa/pavo
   (`m3ModoAutoPesos`, `m3DistribuirPesosEnBolsas`).
 
+## Anular constancias emitidas (M3, solo Administración)
+
+- En "Constancias Emitidas" cada guía trae dos botones que **solo ve y usa ADMIN**
+  (`m3EsAdmin()`; la función `m3AnularViaje` vuelve a validar el rol aunque se llame desde la consola):
+  - **Restablecer** (`m3AbrirAnularViaje(id, 'restablecer')`): borra la constancia y devuelve
+    pesos, cantidades, chofer, colaborador y hora al formulario. Deja el número reservado en
+    `appState.ui.m3ViajeNumFijo` para que la reemisión use el mismo correlativo; si ese número ya
+    está ocupado por otra guía del carro, la reserva se ignora y se usa el siguiente.
+  - **Eliminar** (`'eliminar'`): borra la constancia. El número se libera solo si era la última del
+    carro (`nextM3ViajeNum` es max+1).
+- Ambos piden el motivo en el modal y lo dejan en la bitácora (`registrarLog('M3', ...)`).
+- Si la guía tenía despachos del chofer, se conservan: solo se les limpia `viajeId`.
+- `m3ProximoViajeNum(canal)` = número reservado o `nextM3ViajeNum`; lo usan el render, el guardado y
+  las pruebas. La reserva vive en `appState.ui` (no se sincroniza a la nube).
+
 ## Lectura de fotos con IA (opcional)
 
 - Sirve para hojas manuscritas, donde Tesseract se queda corto. Se configura en
