@@ -31,6 +31,16 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   guía. Los anulados se pintan en rojo (`badgeAnulada`) y NO suman en M2, M5,
   M6, abonos ni en el consolidado de campaña: toda agregación nueva debe
   filtrar con `!estaAnulada(x)`.
+- Permisos de gestión: `puedeGestionarRegistros()` (ADMIN de la sesión o cuenta
+  `DESARROLLADOR`) habilita editar, anular y borrar. Nunca comparar
+  `appState.currentRole` a mano: el Desarrollador también debe entrar.
+- Candado por fecha: `diaBloqueado(fecha)` bloquea registrar movimientos en días
+  que todavía no llegan (guías de ingreso, matadas, salidas, despachos y abonos).
+  Los días futuros salen con 🔒 en la barra y con `bannerDiaFuturoHTML()` en el
+  módulo. Editar, anular y borrar sí se permite siempre, y los modales de edición
+  incluyen el selector de día (`selectorDiaHTML`) para corregir la fecha.
+  `migrarFechasCampana()` abre la app en `diaOperativoInicial()` (hoy, o el último
+  día de campaña ya pasado).
 - Edición y borrado (solo ADMIN): guías de ingreso (`openEditarIngresoGuia`,
   `guardarIngresoGuia`, `eliminarIngresoGuia`), guías internas
   (`editarObservacionGuia`, `eliminarDespacho`), constancias (`m3AbrirAnularViaje`),

@@ -1260,6 +1260,10 @@ function badgeAnulada(reg) {
 // Anular no borra: el registro queda a la vista en rojo y deja de sumar en
 // resumen, reportes y liquidación. Reactivar lo vuelve a contar.
 function anularRegistro(coleccion, id, motivo) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede anular registros.', 'error');
+    return false;
+  }
   const reg = (appState[coleccion] || []).find(x => x.id === id);
   if (!reg) return false;
   reg.anulada = true;
@@ -1270,7 +1274,7 @@ function anularRegistro(coleccion, id, motivo) {
 }
 
 function abrirModalAnular(coleccion, id, titulo, detalle, logTipo, etiqueta) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede anular registros.', 'error');
     return;
   }
@@ -1291,7 +1295,7 @@ function abrirModalAnular(coleccion, id, titulo, detalle, logTipo, etiqueta) {
 }
 
 function confirmarAnularRegistro(coleccion, id, logTipo, etiqueta) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede anular registros.', 'error');
     return;
   }
@@ -1305,7 +1309,7 @@ function confirmarAnularRegistro(coleccion, id, logTipo, etiqueta) {
 }
 
 function reactivarConAviso(coleccion, id, logTipo, etiqueta) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede reactivar registros.', 'error');
     return;
   }
@@ -1316,6 +1320,10 @@ function reactivarConAviso(coleccion, id, logTipo, etiqueta) {
 }
 
 function reactivarRegistro(coleccion, id) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede reactivar registros.', 'error');
+    return false;
+  }
   const reg = (appState[coleccion] || []).find(x => x.id === id);
   if (!reg) return false;
   delete reg.anulada;
@@ -1323,6 +1331,78 @@ function reactivarRegistro(coleccion, id) {
   delete reg.anuladaPor;
   delete reg.anuladaEl;
   return true;
+}
+
+function esDesarrollador() {
+  return !!(appState.sesion && appState.sesion.tipo === 'DESARROLLADOR');
+}
+
+// Editar, anular y borrar: Administración y la cuenta de Desarrollador.
+function puedeGestionarRegistros() {
+  if (esDesarrollador()) return true;
+  const sesion = appState.sesion || {};
+  if (!sesion.activa) return appState.currentRole === 'ADMIN';
+  return getActiveUser().rol === 'ADMIN';
+}
+
+function hoyLocal() {
+  const hoy = new Date();
+  return new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+}
+
+function fechaCampañaADate(fecha) {
+  const [dd, mm, yyyy] = String(fecha || '').split('/').map(n => parseInt(n, 10));
+  if (!dd || !mm || !yyyy) return null;
+  return new Date(yyyy, mm - 1, dd);
+}
+
+function campanaNoIniciada() {
+  const primero = fechaCampañaADate(CAMPAIGN_DAYS[0].date);
+  return !!primero && hoyLocal().getTime() < primero.getTime();
+}
+
+// Un día que todavía no llega no admite movimientos nuevos (solo lectura).
+function diaBloqueado(fecha) {
+  const dia = fechaCampañaADate(fecha || appState.activeDay);
+  if (!dia) return false;
+  const hoy = hoyLocal();
+  if (dia.getTime() <= hoy.getTime()) return false;
+  // Si el reloj del equipo quedó fuera del año de campaña no se bloquea nada.
+  if (campanaNoIniciada() && hoy.getFullYear() !== CAMPAIGN_YEAR) return false;
+  return true;
+}
+
+// Día en el que conviene abrir la app: hoy si está en campaña, si no el último pasado.
+function diaOperativoInicial() {
+  const hoy = hoyLocal().getTime();
+  const pasados = CAMPAIGN_DAYS
+    .map(d => ({ date: d.date, dt: fechaCampañaADate(d.date) }))
+    .filter(d => d.dt && d.dt.getTime() <= hoy);
+  return pasados.length ? pasados[pasados.length - 1].date : CAMPAIGN_DAYS[0].date;
+}
+
+function avisoDiaBloqueado(fecha) {
+  const dia = fechaCampañaADate(fecha || appState.activeDay);
+  const txt = dia
+    ? `${String(dia.getDate()).padStart(2, '0')}/${String(dia.getMonth() + 1).padStart(2, '0')}/${dia.getFullYear()}`
+    : String(fecha || '');
+  showToast(`El día ${txt} todavía no llega: no se pueden registrar movimientos nuevos. Sí puedes editar o corregir los que ya existen.`, 'error');
+  return false;
+}
+
+function selectorDiaHTML(id, seleccionado) {
+  return `<select id="${id}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+    ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${d.date === seleccionado ? 'selected' : ''}>${d.label}</option>`).join('')}
+  </select>`;
+}
+
+function bannerDiaFuturoHTML() {
+  if (!diaBloqueado(appState.activeDay)) return '';
+  return `
+    <div class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-center gap-2.5">
+      <i data-lucide="lock" class="w-4 h-4 shrink-0"></i>
+      <span><strong>Día futuro (${appState.activeDay}):</strong> no se pueden registrar movimientos nuevos. Puedes revisar, editar, anular o eliminar lo ya ingresado.</span>
+    </div>`;
 }
 
 function getDespachoTipoProducto(d) {
@@ -1587,6 +1667,10 @@ function migrarFechasCampana() {
       if (reg && mapa[reg.fecha]) reg.fecha = mapa[reg.fecha];
     }));
   (appState.pedidos || []).forEach(p => { if (p && mapa[p.fechaReg]) p.fechaReg = mapa[p.fechaReg]; });
+  if (!appState.ui.diaInicialAjustado) {
+    appState.ui.diaInicialAjustado = true;
+    if (diaBloqueado(appState.activeDay)) appState.activeDay = diaOperativoInicial();
+  }
 }
 
 function changeActiveUser(userId) {
@@ -1700,9 +1784,10 @@ function renderNavigation() {
   if (daysContainer && !isVendedor) {
     daysContainer.innerHTML = CAMPAIGN_DAYS.map(d => {
       const active = appState.activeDay === d.date;
+      const futuro = diaBloqueado(d.date);
       return `
-        <button onclick="changeActiveDay('${d.date}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${active ? 'bg-emerald-600 text-white shadow' : 'bg-slate-700/80 text-slate-300 hover:bg-slate-700'}">
-          ${d.label}
+        <button onclick="changeActiveDay('${d.date}')" title="${futuro ? 'Día futuro: solo lectura' : 'Día operativo'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${active ? 'bg-emerald-600 text-white shadow' : 'bg-slate-700/80 text-slate-300 hover:bg-slate-700'}">
+          ${futuro ? '🔒 ' : ''}${d.label}
         </button>
       `;
     }).join('');
@@ -1757,7 +1842,7 @@ function getTipoProductoBadge(tipo) {
 
 function renderModule1() {
   const perms = getPerms();
-  const isAdmin = appState.currentRole === 'ADMIN';
+  const isAdmin = puedeGestionarRegistros();
   const isVendedor = appState.currentRole === 'VENDEDOR';
   const soloIngreso = isVendedor && perms.soloIngreso;
 
@@ -1864,6 +1949,7 @@ function renderModule1() {
 
   return `
     <div class="space-y-6">
+      ${bannerDiaFuturoHTML()}
       <!-- KPIs por Producto (Pavo Vivo vs Pavo Faenado) y Días -->
       <div class="grid grid-cols-2 sm:grid-cols-8 gap-2.5">
         <div class="bg-amber-50 p-3 rounded-2xl border border-amber-300 shadow-sm">
@@ -2064,7 +2150,7 @@ function handleAddPedido(e) {
 }
 
 function eliminarPedido(pedId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede eliminar pedidos.', 'error');
     return;
   }
@@ -2090,7 +2176,7 @@ function confirmarEliminarPedido(pedId) {
 }
 
 function updatePedidoTipo(pedId, newTipo) {
-  if (appState.currentRole !== 'ADMIN') return;
+  if (!puedeGestionarRegistros()) return;
   const p = appState.pedidos.find(x => x.id === pedId);
   if (!p) return;
   p.tipoProducto = newTipo;
@@ -2099,7 +2185,7 @@ function updatePedidoTipo(pedId, newTipo) {
 }
 
 function updatePedidoField(pedId, field, value) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede editar la distribución de pedidos.', 'error');
     return;
   }
@@ -2548,7 +2634,7 @@ function renderModule2() {
 
   const rowsJabas = appState.ui.m2JabasRows;
   const m2Form = appState.ui.m2Form;
-  const puedeEditarMatadas = appState.currentRole === 'ADMIN';
+  const puedeEditarMatadas = puedeGestionarRegistros();
   const formSumJabas = rowsJabas.reduce((a, r) => a + (parseInt(r.jabas) || 0), 0);
   const formSumAves = rowsJabas.reduce((a, r) => a + ((parseInt(r.jabas) || 0) * (parseInt(r.porJaba) || 0)), 0);
   const formSumKg = rowsJabas.reduce((a, r) => a + (parseFloat(r.pesoKg) || 0), 0);
@@ -2557,6 +2643,7 @@ function renderModule2() {
   let runningAcum = 0;
 
   return `
+      ${bannerDiaFuturoHTML()}
     <div class="space-y-5">
       <!-- KPIs DEL DÍA -->
       <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -2818,6 +2905,7 @@ function renderModule2() {
                                ${anulada
                                  ? `<button onclick="reactivarMatada('${m.id}')" class="text-emerald-700 hover:underline font-bold text-[11px]">Reactivar</button>`
                                  : `<button onclick="anularMatada('${m.id}')" class="text-amber-700 hover:underline font-bold text-[11px]">Anular</button>`}
+                               <button onclick="editarMatada('${m.id}')" class="text-blue-700 hover:underline font-bold text-[11px]">Editar</button>
                                <button onclick="deleteMatada('${m.id}')" class="text-red-600 hover:underline font-bold text-[11px]">Quitar</button>
                              </div>`
                           : `<span class="text-[10px] font-bold text-slate-400">Solo Admin</span>`}
@@ -3012,6 +3100,7 @@ async function escanearGuiaPluma() {
 
 function handleAddIngresoGuia(e) {
   e.preventDefault();
+  if (diaBloqueado(appState.activeDay)) { avisoDiaBloqueado(); return; }
   const { turno, hora } = appState.ui.m2Form;
   const guiaRemision = (document.getElementById('m2GuiaRem').value || '').trim();
   const guiaPluma = (document.getElementById('m2GuiaPluma').value || '').trim();
@@ -3078,7 +3167,7 @@ function handleAddIngresoGuia(e) {
 }
 
 function openEditarIngresoGuia(loteId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede editar guías de ingreso.', 'error');
     return;
   }
@@ -3096,6 +3185,10 @@ function openEditarIngresoGuia(loteId) {
     'Editar guía de ingreso',
     `
       <form onsubmit="guardarIngresoGuia(event, '${l.id}')" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Día de la campaña</label>
+          ${selectorDiaHTML('m2eFecha', l.fecha)}
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Turno</label>
@@ -3151,7 +3244,7 @@ function openEditarIngresoGuia(loteId) {
 
 function guardarIngresoGuia(e, loteId) {
   if (e && e.preventDefault) e.preventDefault();
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede editar guías de ingreso.', 'error');
     return;
   }
@@ -3171,6 +3264,9 @@ function guardarIngresoGuia(e, loteId) {
     return;
   }
 
+  const fechaNueva = document.getElementById('m2eFecha').value;
+  const fechaAnterior = l.fecha;
+  l.fecha = fechaNueva;
   l.turno = document.getElementById('m2eTurno').value;
   l.hora = document.getElementById('m2eHora').value;
   l.guiaRemision = (document.getElementById('m2eGuiaRem').value || '').trim();
@@ -3182,14 +3278,15 @@ function guardarIngresoGuia(e, loteId) {
   l.pavosPorJaba = detalle[0].porJaba;
   l.editadoPor = getPerms().name;
 
-  registrarLog('M2', `Guía de ingreso ${l.guiaRemision || l.guiaPluma || l.id} editada por ${getPerms().name}`);
+  registrarLog('M2', `Guía de ingreso ${l.guiaRemision || l.guiaPluma || l.id} editada por ${getPerms().name}${fechaAnterior !== fechaNueva ? ` (fecha ${fechaAnterior} → ${fechaNueva})` : ''}`);
   closeModal();
+  if (fechaNueva !== fechaAnterior) appState.activeDay = fechaNueva;
   renderApp();
-  showToast(`Guía ${l.guiaRemision || l.guiaPluma} actualizada.`, 'success');
+  showToast(`Guía ${l.guiaRemision || l.guiaPluma} actualizada${fechaAnterior !== fechaNueva ? ` al día ${fechaNueva}` : ''}.`, 'success');
 }
 
 function anularIngresoGuia(loteId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede anular guías.', 'error');
     return;
   }
@@ -3226,7 +3323,7 @@ function confirmarAnularIngresoGuia(loteId) {
 }
 
 function reactivarIngresoGuia(loteId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede reactivar guías.', 'error');
     return;
   }
@@ -3238,7 +3335,7 @@ function reactivarIngresoGuia(loteId) {
 }
 
 function eliminarIngresoGuia(loteId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede eliminar guías.', 'error');
     return;
   }
@@ -3267,7 +3364,7 @@ function confirmarEliminarIngresoGuia(loteId) {
 }
 
 function anularMatada(matId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede anular matadas.', 'error');
     return;
   }
@@ -3279,7 +3376,7 @@ function anularMatada(matId) {
 }
 
 function reactivarMatada(matId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede reactivar matadas.', 'error');
     return;
   }
@@ -3292,6 +3389,7 @@ function reactivarMatada(matId) {
 
 function handleAddMatada(e) {
   e.preventDefault();
+  if (diaBloqueado(appState.activeDay)) { avisoDiaBloqueado(); return; }
   const hora = document.getElementById('m2MatadaHora').value;
   const cantidad = parseInt(document.getElementById('m2MatadaCant').value) || 0;
   const obs = document.getElementById('m2MatadaObs').value.trim();
@@ -3322,6 +3420,63 @@ function updateMatadaCant(matId, newVal) {
   m.cantidad = Math.max(1, parseInt(newVal) || 1);
   showToast('Cantidad de matada actualizada.', 'success');
   renderModuleOnly();
+}
+
+function editarMatada(matId) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede editar matadas.', 'error');
+    return;
+  }
+  const m = appState.matadasLog.find(x => x.id === matId);
+  if (!m) return;
+  openModal(
+    `Editar matada #${m.numero || ''}`,
+    `
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Día de la campaña</label>
+          ${selectorDiaHTML('matEdFecha', m.fecha)}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora</label>
+            <input type="time" id="matEdHora" value="${m.hora || ''}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Pavos pelados</label>
+            <input type="number" min="1" id="matEdCant" value="${m.cantidad}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-extrabold text-center" />
+          </div>
+        </div>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="guardarMatadaEditada('${m.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar</button>`
+  );
+}
+
+function guardarMatadaEditada(matId) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede editar matadas.', 'error');
+    return;
+  }
+  const m = appState.matadasLog.find(x => x.id === matId);
+  if (!m) return;
+  const fecha = document.getElementById('matEdFecha').value;
+  const hora = document.getElementById('matEdHora').value;
+  const cantidad = parseInt(document.getElementById('matEdCant').value) || 0;
+  if (cantidad <= 0) {
+    showToast('La cantidad de pavos debe ser mayor a 0.', 'error');
+    return;
+  }
+  const anterior = `${m.fecha} ${m.hora} (${m.cantidad})`;
+  m.fecha = fecha;
+  m.hora = hora;
+  m.cantidad = cantidad;
+  registrarLog('M2', `Matada editada: ${anterior} → ${fecha} ${hora} (${cantidad}) por ${getPerms().name}`);
+  closeModal();
+  if (fecha !== appState.activeDay) appState.activeDay = fecha;
+  renderApp();
+  showToast('Matada actualizada.', 'success');
 }
 
 function deleteMatada(matId) {
@@ -3400,7 +3555,7 @@ function m3Correlativo(canal, viajeNum) {
 
 // Anular o restablecer constancias emitidas es exclusivo de Administración.
 function m3EsAdmin() {
-  return appState.currentRole === 'ADMIN';
+  return puedeGestionarRegistros();
 }
 
 function m3NumReservado(canal) {
@@ -3438,6 +3593,7 @@ function renderModule3() {
   const viajesDia = appState.cargasViajes.filter(v => v.fecha === appState.activeDay);
 
   return `
+      ${bannerDiaFuturoHTML()}
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <!-- FORMULARIO DE SALIDA POR CARRO Y VIAJE -->
       <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
@@ -3617,6 +3773,7 @@ function renderModule3() {
                   ${estaAnulada(v) ? `<div class="text-[10px] font-bold text-red-700">Motivo: ${v.motivoAnulacion || 'Sin motivo'} &bull; ${v.anuladaPor || ''}</div>` : ''}
                   ${m3EsAdmin() ? `
                   <div class="grid grid-cols-2 gap-1.5">
+                    <button onclick="m3AbrirEditarConstancia('${v.id}')" class="col-span-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold">Editar día / hora / chofer</button>
                     ${estaAnulada(v)
                       ? `<button onclick="reactivarConAviso('cargasViajes', '${v.id}', 'M3', 'la constancia ${v.correlativo}')" class="col-span-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-bold">Reactivar constancia</button>`
                       : `<button onclick="abrirModalAnular('cargasViajes', '${v.id}', 'Anular constancia', 'La constancia <strong>${v.correlativo}</strong> (Viaje #${v.viajeNum}) quedará en rojo como <strong>ANULADO</strong> y sus pesos dejarán de sumar en el resumen y la liquidación.', 'M3', 'la constancia ${v.correlativo}')" class="col-span-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold">Anular constancia (queda en rojo)</button>`}
@@ -3637,6 +3794,61 @@ function renderModule3() {
       </div>
     </div>
   `;
+}
+
+function m3AbrirEditarConstancia(viajeId) {
+  if (!m3EsAdmin()) {
+    showToast('Solo Administración puede editar constancias.', 'error');
+    return;
+  }
+  const v = appState.cargasViajes.find(x => x.id === viajeId);
+  if (!v) return;
+  openModal(
+    `Editar constancia ${v.correlativo}`,
+    `
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Día de la campaña</label>
+          ${selectorDiaHTML('m3EdFecha', v.fecha)}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora de salida</label>
+            <input type="time" id="m3EdHora" value="${v.horaSalida || ''}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Chofer</label>
+            <input type="text" id="m3EdChofer" value="${escAttr(v.chofer || '')}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Colaborador</label>
+            <input type="text" id="m3EdColaborador" value="${escAttr(v.colaborador || '')}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" />
+          </div>
+        </div>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="m3GuardarConstanciaEditada('${v.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar</button>`
+  );
+}
+
+function m3GuardarConstanciaEditada(viajeId) {
+  if (!m3EsAdmin()) {
+    showToast('Solo Administración puede editar constancias.', 'error');
+    return;
+  }
+  const v = appState.cargasViajes.find(x => x.id === viajeId);
+  if (!v) return;
+  const fecha = document.getElementById('m3EdFecha').value;
+  v.fecha = fecha;
+  v.horaSalida = document.getElementById('m3EdHora').value;
+  v.chofer = (document.getElementById('m3EdChofer').value || '').trim();
+  v.colaborador = (document.getElementById('m3EdColaborador').value || '').trim();
+  registrarLog('M3', `Constancia ${v.correlativo} editada por ${getPerms().name} (día ${fecha}, ${v.chofer})`);
+  closeModal();
+  if (fecha !== appState.activeDay) appState.activeDay = fecha;
+  renderApp();
+  showToast(`Constancia ${v.correlativo} actualizada.`, 'success');
 }
 
 function m3AbrirAnularViaje(viajeId, modo) {
@@ -4582,6 +4794,7 @@ supabase login</pre>
 
 function handleSaveViajeCarro(e) {
   e.preventDefault();
+  if (diaBloqueado(appState.activeDay)) { avisoDiaBloqueado(); return; }
   const canal = appState.ui.m3CanalSelected;
   const cfg = CARROS_CONFIG[canal];
   const viajeNum = m3ProximoViajeNum(canal);
@@ -4723,6 +4936,7 @@ function renderModule4() {
   const entregados = rutaList.filter(d => d.estadoEntrega === 'ENTREGADO_OK').length;
 
   return `
+      ${bannerDiaFuturoHTML()}
     <div class="space-y-5">
       <!-- Cabecera de Unidad Chofer -->
       <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md border border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -4860,7 +5074,7 @@ function renderModule4() {
                   <span>${isOk ? 'Editar Pesos / Foto' : 'Llenar Pesos y Tomar Foto'}</span>
                 </button>
               </div>
-              ${perms.rol === 'ADMIN' ? `
+              ${puedeGestionarRegistros() ? `
               <div class="bg-white px-4 py-2 border-t border-slate-200 flex flex-wrap items-center gap-1.5">
                 <button onclick="editarObservacionGuia('${d.id}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold">Observación</button>
                 ${estaAnulada(d)
@@ -5028,6 +5242,11 @@ function openChoferCaptureModal(despId) {
           <div class="text-slate-600">Unidad: <strong>${d.canal}</strong> &bull; Guía N° <strong>${d.guiaInterna}</strong></div>
         </div>
 
+        <div class="bg-white border border-slate-300 rounded-xl p-3">
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Día de la campaña (corregir fecha)</label>
+          ${selectorDiaHTML('edFecha', d.fecha)}
+        </div>
+
         <div class="grid grid-cols-2 gap-3">
           <div class="bg-blue-50 p-3 rounded-xl border border-blue-200">
             <label class="block text-[10px] font-bold text-blue-900 uppercase mb-1">Bolsas X2 Pavos</label>
@@ -5190,6 +5409,7 @@ function readTaraInputs(prefix) {
 
 function saveNuevaGuiaChofer(e, carroKey) {
   e.preventDefault();
+  if (diaBloqueado(appState.activeDay)) { avisoDiaBloqueado(); return; }
   const codigoCliente = document.getElementById('ngClienteCod').value;
   if (!codigoCliente) { showToast('Elige un cliente de la lista.', 'error'); return; }
   const variosTxt = document.getElementById('ngClienteVariosTxt');
@@ -5269,10 +5489,12 @@ function saveChoferEditEntrega(e, despId) {
 
   const bolsasX2 = parseInt(document.getElementById('edBolsasX2').value) || 0;
   const bolsasX1 = parseInt(document.getElementById('edBolsasX1').value) || 0;
-  const pesos = Array.from(document.querySelectorAll('#edPesosGrid input'))
+  const pesosGrid = Array.from(document.querySelectorAll('#edPesosGrid input'))
     .map(inp => parseFloat(inp.value))
     .filter(v => !isNaN(v) && v > 0);
+  const pesos = pesosGrid.length ? pesosGrid : (Array.isArray(d.pesos) ? d.pesos : []);
   const obs = document.getElementById('edObs').value.trim();
+  const fechaNueva = document.getElementById('edFecha') ? document.getElementById('edFecha').value : d.fecha;
   const tara = readTaraInputs('ed');
   const esVivo = getDespachoTipoProducto(d) === 'VIVO';
 
@@ -5301,15 +5523,19 @@ function saveChoferEditEntrega(e, despId) {
   d.gps = d.gps || '-18.0115, -70.2462 (Verificado GPS)';
   d.observacionChofer = obs;
   d.observacion = obs;
+  const fechaAnterior = d.fecha;
+  d.fecha = fechaNueva;
 
+  registrarLog('GUIA', `Guía #${d.guiaInterna} actualizada por ${getPerms().name}${fechaAnterior !== fechaNueva ? ` (fecha ${fechaAnterior} → ${fechaNueva})` : ''}`);
   closeModal();
+  if (fechaAnterior !== fechaNueva) appState.activeDay = fechaNueva;
   registrarLog('GUIA', `Guía #${d.guiaInterna} actualizada — pesos / foto / tara`);
   showToast(`Guía #${d.guiaInterna} confirmada con foto y pesos actualizados.`, 'success');
   renderApp();
 }
 
 function editarObservacionGuia(despId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede editar la observación.', 'error');
     return;
   }
@@ -5341,7 +5567,7 @@ function guardarObservacionGuia(despId) {
 }
 
 function eliminarDespacho(despId) {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede eliminar guías internas.', 'error');
     return;
   }
@@ -5490,7 +5716,7 @@ function openGuiaInternaModal(despId) {
       </div>
     `,
     `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cerrar</button>
-     ${appState.currentRole === 'ADMIN' ? `<button onclick="editarObservacionGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs">Observación</button>` : ''}
+     ${puedeGestionarRegistros() ? `<button onclick="editarObservacionGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs">Observación</button>` : ''}
      <button onclick="imprimirGuiaInterna('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow flex items-center gap-1.5">
        <i data-lucide="printer" class="w-3.5 h-3.5"></i>
        <span>Imprimir / PDF</span>
@@ -5930,6 +6156,7 @@ function renderModule6() {
   const dia = appState.ui.m6DiaFiltro || 'TODOS';
 
   return `
+      ${bannerDiaFuturoHTML()}
     <div class="space-y-5">
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div class="flex flex-wrap gap-2">
@@ -6132,6 +6359,9 @@ function renderM6Extracto() {
         <td class="px-3 py-2.5 text-right">
           <div class="flex items-center justify-end gap-1.5">
             <span class="font-mono font-extrabold text-emerald-900 bg-emerald-100/70 px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
+            <button onclick="m6EditarAbono('${mv.abonoId}')" title="Editar abono" class="text-blue-500 hover:text-blue-700">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
             <button onclick="m6EliminarAbono('${mv.abonoId}')" title="Eliminar abono" class="text-red-500 hover:text-red-700">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
@@ -6334,6 +6564,10 @@ function m6SetClienteVarios(valor) {
 
 function m6RegistrarAbono(e) {
   e.preventDefault();
+  if (diaBloqueado(document.getElementById('m6AbFecha').value)) {
+    avisoDiaBloqueado(document.getElementById('m6AbFecha').value);
+    return;
+  }
   const cuentaKey = appState.ui.m6CodigoCliente;
   const { codigo, varios } = m6SplitCuentaKey(cuentaKey);
   const fecha = document.getElementById('m6AbFecha').value;
@@ -6365,6 +6599,63 @@ function m6RegistrarAbono(e) {
   registrarLog('ABONO', `Abono S/ ${fmtMoney(monto)} registrado — ${nombre} (${formaPago})`);
   showToast(`Abono de S/ ${fmtMoney(monto)} registrado para ${nombre} (${formaPago}).`, 'success');
   renderModuleOnly();
+}
+
+function m6EditarAbono(id) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede editar abonos.', 'error');
+    return;
+  }
+  const ab = appState.abonos.find(a => a.id === id);
+  if (!ab) return;
+  openModal(
+    'Editar abono',
+    `
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Día</label>
+          ${selectorDiaHTML('abEdFecha', ab.fecha)}
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Monto (S/)</label>
+          <input type="number" step="0.10" min="0.1" id="abEdMonto" value="${ab.monto}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-sm font-extrabold text-center" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Forma de pago</label>
+          <select id="abEdForma" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-bold">
+            ${['EFECTIVO', 'YAPE', 'PLIN', 'TRANSFERENCIA', 'DEPOSITO'].map(f => `<option value="${f}" ${ab.formaPago === f ? 'selected' : ''}>${f}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="m6GuardarAbonoEditado('${ab.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar</button>`
+  );
+}
+
+function m6GuardarAbonoEditado(id) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede editar abonos.', 'error');
+    return;
+  }
+  const ab = appState.abonos.find(a => a.id === id);
+  if (!ab) return;
+  const fecha = document.getElementById('abEdFecha').value;
+  const monto = parseFloat(document.getElementById('abEdMonto').value);
+  const formaPago = document.getElementById('abEdForma').value;
+  if (isNaN(monto) || monto <= 0) {
+    showToast('Ingresa un monto válido mayor a 0.', 'error');
+    return;
+  }
+  const anterior = `S/ ${fmtMoney(ab.monto)} (${ab.fecha})`;
+  ab.fecha = fecha;
+  ab.monto = +monto.toFixed(2);
+  ab.formaPago = formaPago;
+  syncAbonosConfig(m6CuentaKey(ab.codigo, ab.clienteVarios));
+  registrarLog('ABONO', `Abono editado: ${anterior} → S/ ${fmtMoney(ab.monto)} (${fecha}, ${formaPago}) por ${getPerms().name}`);
+  closeModal();
+  renderApp();
+  showToast('Abono actualizado.', 'success');
 }
 
 function m6EliminarAbono(id) {
@@ -6636,7 +6927,7 @@ function m7Select(options, value, handler) {
 }
 
 function renderModule7() {
-  if (appState.currentRole !== 'ADMIN') {
+  if (!puedeGestionarRegistros()) {
     return `
       <div class="bg-amber-50 border border-amber-300 rounded-2xl p-6 text-center">
         <div class="text-3xl mb-2">🔒</div>
