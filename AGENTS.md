@@ -4,9 +4,13 @@ Single-page app: everything lives in `index.html` (Tailwind CDN + Lucide + `font
 Modules: M1 Pedidos, M2 Ingreso/Matadas, M3 Salida Pesos, M4 Despacho Chofer,
 M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Cuentas CAMAL
 (consolidado + extracto, solo canal `CAMAL`), M8 Configuración y Maestros.
-El 7/8 son solo ADMIN: `getPerms()` filtra ambos para el resto de roles y
-`migrarModulosUsuarios()` agrega el 8 a quien tenía el 7 (antes Configuración).
+Solo el 8 es exclusivo de ADMIN: `getPerms()` filtra el 8 para el resto de roles,
+mientras que el 7 (Cuentas CAMAL) se otorga desde la matriz de permisos de M8 como
+cualquier otro módulo (`m7ToggleModulo` solo bloquea el 8). `migrarModulosUsuarios()`
+agrega el 8 a quien tenía el 7 antiguo (Configuración).
 `renderModuleConfig()` (no `renderModule7`) es el render de Configuración.
+Dentro de M7 el usuario restringido puede ver y registrar abonos; editar y eliminar
+abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 
 ## Workflow
 - Preview: `python3 -m http.server 12000` in repo root (proxy: work-1 host).

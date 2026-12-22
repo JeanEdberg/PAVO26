@@ -1052,7 +1052,9 @@ function getPerms() {
   const u = getActiveUser();
   const base = ROLES_PERMISSIONS[u.rol] || ROLES_PERMISSIONS.ADMIN;
   let modulos = Array.isArray(u.modulos) && u.modulos.length ? u.modulos.slice() : base.allowedModules.slice();
-  if (u.rol !== 'ADMIN') modulos = modulos.filter(m => m !== 7 && m !== 8);
+  // El 8 (Configuración y Maestros) es solo para ADMIN; el 7 (Cuentas CAMAL) se
+  // habilita desde la matriz de permisos igual que el resto de módulos.
+  if (u.rol !== 'ADMIN') modulos = modulos.filter(m => m !== 8);
   modulos.sort((a, b) => a - b);
   const lockedCarro = u.rol === 'CHOFER' ? (u.lockedCarro || null) : null;
   return {
@@ -7781,12 +7783,14 @@ function renderM7Extracto() {
         <td class="px-3 py-2.5 text-right">
           <div class="flex items-center justify-end gap-1.5">
             <span class="font-mono font-extrabold text-emerald-900 bg-emerald-100/70 px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
-            <button onclick="m6EditarAbono('${mv.abonoId}')" title="Editar abono" class="text-purple-500 hover:text-purple-700">
-              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-            </button>
-            <button onclick="m6EliminarAbono('${mv.abonoId}')" title="Eliminar abono" class="text-red-500 hover:text-red-700">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-            </button>
+            ${puedeGestionarRegistros() ? `
+              <button onclick="m6EditarAbono('${mv.abonoId}')" title="Editar abono" class="text-purple-500 hover:text-purple-700">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="m6EliminarAbono('${mv.abonoId}')" title="Eliminar abono" class="text-red-500 hover:text-red-700">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            ` : ''}
           </div>
         </td>
       </tr>
@@ -9154,7 +9158,7 @@ function renderM7Usuarios() {
                   <span class="text-[10px] font-bold uppercase text-slate-500">Módulos permitidos:</span>
                   ${M7_MODULOS.map(m => {
                     const activo = (u.modulos || []).includes(m.id);
-                    const bloqueado = m.id === 7 && u.rol !== 'ADMIN';
+                    const bloqueado = m.id === 8 && u.rol !== 'ADMIN';
                     return `
                       <label class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold ${bloqueado ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed' : activo ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-white border-slate-300 text-slate-600'}">
                         <input type="checkbox" ${activo ? 'checked' : ''} ${bloqueado ? 'disabled' : ''} onchange="m7ToggleModulo('${u.id}', ${m.id})" class="w-3 h-3 accent-emerald-600" />
@@ -9330,8 +9334,8 @@ function m7UpdateUsuario(id, field, val) {
 function m7ToggleModulo(id, mod) {
   const u = appState.usuarios.find(x => x.id === id);
   if (!u) return;
-  if ((mod === 7 || mod === 8) && u.rol !== 'ADMIN') {
-    showToast('Solo el rol ADMIN puede acceder a Cuentas CAMAL y Configuración.', 'error');
+  if (mod === 8 && u.rol !== 'ADMIN') {
+    showToast('Solo el rol ADMIN puede acceder a Configuración y Maestros.', 'error');
     renderModuleOnly();
     return;
   }
