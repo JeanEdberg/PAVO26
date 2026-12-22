@@ -25,16 +25,21 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   puede llevar vivo y faenado, y hay clientes que no están en pedidos. El valor
   por defecto sale del pedido si existe; si no, FAENADO. Se guarda en
   `d.tipoProducto` (antes se heredaba del pedido o quedaba en `null`).
-- Pavo VIVO en el despacho (M4) se registra **por bloques de jaba**, como la nota
-  de pedido del centro de acopio: `jabasDetalle: [{ pavos, peso }]`, con la
-  cantidad de pavos libre por jaba (2, 3, 4, 5…). `jabas` = nº de bloques y
-  `pavosPorJaba` solo se llena cuando todos los bloques traen la misma cantidad
-  (guías antiguas con `jabas` + `pavosPorJaba` sin detalle siguen funcionando).
-  La tara es `jabas × pesoJabaKg`, **7.5 kg por jaba por defecto** y editable en
-  cada guía. `getDespachoMetrics(d)` devuelve `jabas`, `pavosJabas`,
+- Pavo VIVO en el despacho (M4) se registra **por bloques de pesada**, igual que
+  la nota de pedido del centro de acopio: `jabasDetalle: [{ jabas, pavos, peso }]`
+  (cantidad de jabas del bloque, pavos por jaba y peso total pesado del bloque).
+  `jabas` en la guía = suma de jabas de los bloques; `pavosPorJaba` solo se llena
+  cuando todos los bloques traen los mismos pavos por jaba; `pesos[]` guarda el
+  peso de cada bloque (no de cada jaba). Las guías anteriores con
+  `jabas` + `pavosPorJaba` sin detalle siguen funcionando (`getJabasDetalle`
+  asume 1 jaba por registro).
+  La tara es `totalJabas × pesoJabaKg`, **7.5 kg por jaba por defecto** y editable
+  en cada guía. `getDespachoMetrics(d)` devuelve `jabas`, `pavosJabas`,
   `totalBolsas`, `totalPavos` y `pesoBruto`; `getJabasDetalle(d)` normaliza el
-  detalle. El talonario imprime cada bloque en CANTD con su peso y "N J" en
-  TOTAL DE JABAS.
+  detalle. La tabla del modal (`jabasRowsRender`) calcula en vivo Total Jabas,
+  Total Pavos, Peso Bruto, (-) Descuento Tara y Peso Neto Final. El talonario
+  imprime un renglón por bloque (`4x3` en CANTD con el peso del bloque) y
+  TOTAL DE JABAS / TOTAL DE PAVOS suman el detalle.
 - Bolsas por guía (pavo FAENADO): `bolsasX3` (3 pavos), `bolsasX2` (2) y `bolsasX1` (1). Las tres
   cuentan en `getDespachoMetrics()` (bolsas y pavos), en la tara por jabas, en el
   talonario (columna CANTD 3/2/1), en la base del M5 y en sus reportes. Las guías
