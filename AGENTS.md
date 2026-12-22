@@ -21,6 +21,10 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - Commit messages in Spanish, `Co-authored-by: openhands <openhands@all-hands.dev>`.
 
 ## Domain rules (do not regress)
+- Bolsas por guía: `bolsasX3` (3 pavos), `bolsasX2` (2) y `bolsasX1` (1). Las tres
+  cuentan en `getDespachoMetrics()` (bolsas y pavos), en la tara por jabas, en el
+  talonario (columna CANTD 3/2/1), en la base del M5 y en sus reportes. Las guías
+  antiguas sin `bolsasX3` siguen funcionando igual (`|| 0`).
 - Tara is manual, never a fixed 1x2 / 1x3 format.
   - Pavo VIVO: `pesoJabaKg` per guide, tara = jabas × pesoJabaKg (fallback:
     client cfg `taraPorBolsa` only for legacy guides without manual weight).
