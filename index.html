@@ -4930,7 +4930,11 @@ function renderModule4() {
     appState.ui.m4CarroFilter = lockedCarro;
   }
 
-  const carroKey = appState.ui.m4CarroFilter;
+  let carroKey = appState.ui.m4CarroFilter;
+  if (!CARROS_CONFIG[carroKey]) {
+    carroKey = getCanales()[0];
+    appState.ui.m4CarroFilter = carroKey;
+  }
   const carroCfg = CARROS_CONFIG[carroKey];
   const rutaList = appState.despachos.filter(d => d.canal === carroKey && d.fecha === appState.activeDay);
   const entregados = rutaList.filter(d => d.estadoEntrega === 'ENTREGADO_OK').length;
@@ -4958,6 +4962,11 @@ function renderModule4() {
           ` : `
             <span class="px-3 py-2 rounded-xl bg-blue-950 border border-blue-700 text-xs font-bold text-blue-200">🔒 Unidad Bloqueada: ${carroKey}</span>
           `}
+          ${puedeGestionarRegistros() && rutaList.length ? `
+            <button onclick="moverGuiasDelDia('${carroKey}')" class="px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 text-xs font-bold shadow flex items-center gap-1.5">
+              <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+              <span>Corregir día (${rutaList.length})</span>
+            </button>` : ''}
           <button onclick="openNuevaGuiaChoferModal('${carroKey}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>+ Nueva Guía Entrega</span>
@@ -5076,6 +5085,7 @@ function renderModule4() {
               </div>
               ${puedeGestionarRegistros() ? `
               <div class="bg-white px-4 py-2 border-t border-slate-200 flex flex-wrap items-center gap-1.5">
+                <button onclick="abrirEditarDiaGuia('${d.id}')" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-800 text-[10px] font-bold">Editar día</button>
                 <button onclick="editarObservacionGuia('${d.id}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold">Observación</button>
                 ${estaAnulada(d)
                   ? `<button onclick="reactivarConAviso('despachos', '${d.id}', 'GUIA', 'la guía #${d.guiaInterna}')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-bold">Reactivar</button>`
@@ -5534,6 +5544,104 @@ function saveChoferEditEntrega(e, despId) {
   renderApp();
 }
 
+function abrirEditarDiaGuia(despId) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede cambiar el día de una guía.', 'error');
+    return;
+  }
+  const d = appState.despachos.find(x => x.id === despId);
+  if (!d) return;
+  openModal(
+    `Editar día — Guía #${d.guiaInterna}`,
+    `
+      <div class="space-y-3 text-xs">
+        <div class="bg-slate-100 border border-slate-200 rounded-xl p-3">
+          <div class="font-bold text-slate-900">[${d.codigoCliente}] ${d.cliente}</div>
+          <div class="text-slate-600">Hoy está registrada el <strong>${d.fecha}</strong> &bull; ${getCanalLabel(d.canal)}</div>
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Día correcto</label>
+          ${selectorDiaHTML('edDiaGuia', d.fecha)}
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora de entrega (opcional)</label>
+          <input type="time" id="edDiaHora" value="${d.horaEntrega || ''}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-bold" />
+        </div>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="guardarDiaGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar día</button>`
+  );
+}
+
+function guardarDiaGuia(despId) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede cambiar el día de una guía.', 'error');
+    return;
+  }
+  const d = appState.despachos.find(x => x.id === despId);
+  if (!d) return;
+  const fecha = document.getElementById('edDiaGuia').value;
+  const hora = document.getElementById('edDiaHora').value;
+  const anterior = d.fecha;
+  d.fecha = fecha;
+  if (hora) d.horaEntrega = hora;
+  registrarLog('GUIA', `Guía #${d.guiaInterna} movida de ${anterior} a ${fecha} por ${getPerms().name}`);
+  closeModal();
+  appState.activeDay = fecha;
+  renderApp();
+  showToast(`Guía #${d.guiaInterna} ahora está el ${fecha}.`, 'success');
+}
+
+function moverGuiasDelDia(carroKey) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede corregir el día de las guías.', 'error');
+    return;
+  }
+  const lista = appState.despachos.filter(d => d.canal === carroKey && d.fecha === appState.activeDay);
+  if (!lista.length) {
+    showToast('No hay guías registradas en este día y unidad.', 'info');
+    return;
+  }
+  openModal(
+    'Corregir día de las guías',
+    `
+      <div class="space-y-3 text-xs">
+        <div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-amber-900">
+          Se moverán las <strong>${lista.length} guías</strong> de <strong>${getCanalLabel(carroKey)}</strong>
+          registradas el <strong>${appState.activeDay}</strong> al día que elijas. Los pesos y datos de cada guía no cambian.
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Mover al día</label>
+          ${selectorDiaHTML('bulkDiaGuia', appState.activeDay)}
+        </div>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="confirmarMoverGuiasDelDia('${carroKey}')" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs">Mover guías</button>`
+  );
+}
+
+function confirmarMoverGuiasDelDia(carroKey) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede corregir el día de las guías.', 'error');
+    return;
+  }
+  const destino = document.getElementById('bulkDiaGuia').value;
+  const origen = appState.activeDay;
+  if (destino === origen) {
+    showToast('Elige un día distinto al actual.', 'error');
+    return;
+  }
+  const lista = appState.despachos.filter(d => d.canal === carroKey && d.fecha === origen);
+  lista.forEach(d => { d.fecha = destino; });
+  registrarLog('GUIA', `${lista.length} guías de ${getCanalLabel(carroKey)} movidas de ${origen} a ${destino} por ${getPerms().name}`);
+  closeModal();
+  appState.activeDay = destino;
+  renderApp();
+  showToast(`${lista.length} guías movidas al ${destino}.`, 'success');
+}
+
 function editarObservacionGuia(despId) {
   if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede editar la observación.', 'error');
@@ -5716,6 +5824,7 @@ function openGuiaInternaModal(despId) {
       </div>
     `,
     `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cerrar</button>
+     ${puedeGestionarRegistros() ? `<button onclick="abrirEditarDiaGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-blue-300 hover:bg-blue-50 text-blue-800 font-bold text-xs">Editar día</button>` : ''}
      ${puedeGestionarRegistros() ? `<button onclick="editarObservacionGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs">Observación</button>` : ''}
      <button onclick="imprimirGuiaInterna('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow flex items-center gap-1.5">
        <i data-lucide="printer" class="w-3.5 h-3.5"></i>

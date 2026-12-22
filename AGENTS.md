@@ -41,6 +41,11 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   incluyen el selector de día (`selectorDiaHTML`) para corregir la fecha.
   `migrarFechasCampana()` abre la app en `diaOperativoInicial()` (hoy, o el último
   día de campaña ya pasado).
+- M4 tiene dos accesos para corregir fechas: "Editar día" por guía
+  (`abrirEditarDiaGuia` / `guardarDiaGuia`) y "Corregir día (N)" en la cabecera del
+  carro (`moverGuiasDelDia` / `confirmarMoverGuiasDelDia`), que mueve todas las
+  guías de esa unidad en el día activo sin tocar pesos. `renderModule4` cae al
+  primer canal válido si `appState.ui.m4CarroFilter` quedó con una clave vieja.
 - Edición y borrado (solo ADMIN): guías de ingreso (`openEditarIngresoGuia`,
   `guardarIngresoGuia`, `eliminarIngresoGuia`), guías internas
   (`editarObservacionGuia`, `eliminarDespacho`), constancias (`m3AbrirAnularViaje`),
