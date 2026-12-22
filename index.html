@@ -8515,7 +8515,8 @@ function abrirGuiaInstalacion() {
       'Haz clic en el ícono de instalar de la barra de direcciones, o en el menú ⋮ → <strong>Instalar 7POLLITOS - PAVO</strong>.',
       'La app se abre en su propia ventana y queda en el escritorio.'
     ])}
-    <p class="text-[11px] text-slate-500">El ícono sólo aparece si la app se abre por <strong>https</strong> (Vercel) y ya cargó al menos una vez. Si acabas de publicar los cambios, recarga con Ctrl + F5.</p>`;
+    <p class="text-[11px] text-slate-500">El ícono sólo aparece si la app se abre por <strong>https</strong> (Vercel) y ya cargó al menos una vez. Si acabas de publicar los cambios, recarga con Ctrl + F5.</p>
+    <p class="text-[11px] text-slate-500">Si el ícono de la pantalla de inicio sale sin logo (o en blanco), borra ese acceso y vuelve a instalarla desde Chrome con <strong>Instalar aplicación</strong>.</p>`;
   openModal('Instalar la aplicación', html);
 }
 
@@ -8538,7 +8539,9 @@ window.addEventListener('appinstalled', () => {
   showToast('Aplicación instalada. Ábrela desde tu pantalla de inicio.', 'success');
 });
 
-if (pwaEsIOS() && !pwaEsStandalone()) {
+// El botón queda visible siempre (salvo que ya esté instalada): si el navegador
+// no ofrece la instalación nativa, al tocarlo se abre la guía paso a paso.
+if (!pwaEsStandalone()) {
   window.addEventListener('load', () => pwaMostrarBoton(true));
 }
 pwaRegistrarServiceWorker();
