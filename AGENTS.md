@@ -311,6 +311,17 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
   `renderApp()`, así que las guías de otro dispositivo también se reflejan.
 
+## "Por pelar" en M2 y el pavo vivo vendido en pie
+
+- El KPI "Por Pelar (Vivo)" de M2 es `apto − pavos vivo despachados − pelado acumulado`.
+  El pavo que salió **entregado en pie** en M4 (`getDespachoTipoProducto(d) === 'VIVO'`,
+  sin anuladas, del día activo) nunca pasa por matadero, así que ya no suma como pendiente.
+  Sin ese descuento el tablero pedía pelar aves que el cliente se llevó vivas.
+- El avance (`Avance: X%`) se mide sobre `apto − vivo despachado`, y la tarjeta agrega
+  "Vivo ya vendido: N" cuando hay entregas en pie.
+- Los despachos de faenado no descuentan: esos ya salieron del pelado y se controlan con
+  "Saldo en Cámara" (`pelado − salidas de M3`).
+
 ## Escanear la guía de papel (M4)
 
 - Botón "Escanear guía" en la cabecera de M4 (`m4AbrirEscanerGuia`): foto con la cámara

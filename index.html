@@ -2759,7 +2759,16 @@ function renderModule2() {
   const totalAnteMortem = lotesVigentes.reduce((a, b) => a + b.mermaAnteMortem, 0);
   const totalApto = totalGuia - totalAnteMortem;
   const totalPeladoAcum = matadasVigentes.reduce((a, b) => a + b.cantidad, 0);
-  const pendientePelar = totalApto - totalPeladoAcum;
+
+  // El pavo vivo que ya salió entregado en pie no pasa por matadero: no es "por pelar".
+  const pavosVivoDespachados = appState.despachos
+    .filter(d => d.fecha === day && !estaAnulada(d) && getDespachoTipoProducto(d) === 'VIVO')
+    .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const totalPorPelar = Math.max(0, totalApto - pavosVivoDespachados);
+  const pendientePelar = Math.max(0, totalPorPelar - totalPeladoAcum);
+  const avancePelado = totalPorPelar > 0
+    ? Math.round((totalPeladoAcum / totalPorPelar) * 100)
+    : (totalApto > 0 ? 100 : 0);
 
   const totalViajesSalida = viajesVigentes.reduce((a, v) => a + getViajeMetrics(v).totalPavos, 0);
   const stockCamara = totalPeladoAcum - totalViajesSalida;
@@ -2797,7 +2806,7 @@ function renderModule2() {
         <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-300 shadow-sm">
           <div class="text-[10px] font-bold text-amber-800 uppercase">Por Pelar (Vivo)</div>
           <div class="text-xl font-extrabold text-amber-700 mt-0.5">${pendientePelar} <span class="text-xs font-normal">aves</span></div>
-          <div class="text-[10px] text-amber-700">Avance: ${totalApto > 0 ? Math.round((totalPeladoAcum / totalApto) * 100) : 0}%</div>
+          <div class="text-[10px] text-amber-700">Avance: ${avancePelado}%${pavosVivoDespachados > 0 ? ` &bull; Vivo ya vendido: ${pavosVivoDespachados}` : ''}</div>
         </div>
         <div class="bg-slate-900 text-white p-3.5 rounded-2xl shadow-md">
           <div class="text-[10px] font-bold text-emerald-400 uppercase">Saldo en Cámara</div>
