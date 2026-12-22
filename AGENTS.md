@@ -171,10 +171,15 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 
 - Botón "Foto de la lista" en M3 → `m3AbrirModalFotoPesos()`: cámara (`capture="environment"`),
   galería y un respaldo para pegar el texto (`m3LeerPesosPegados`).
-- **Formato de la hoja**: un peso por línea con su marca, `14.5 x2` o `7.5 x1` (x2 = bolsa de dos
-  pavos, x1 = bolsa de un pavo). `m3ParsearListaPesos` separa las dos listas en el orden de la hoja,
-  acepta `x2` pegado, `x 2`, `×2`, `X2`, `*` y coma decimal, y devuelve `descartados` con las líneas
-  que no eran peso x1/x2.
+- **Medidas de bolsa**: M3 registra bolsas `x3`, `x2` y `x1` (tres, dos o un pavo por bolsa), igual
+  que la guía de despacho de M4. Cantidades en `appState.ui.m3CantX3/m3CantX2/m3CantX1` con sus
+  casillas `m3PesosX3Grid/m3PesosX2Grid/m3PesosX1Grid`; el viaje guarda `pesosX3`, `pesosX2` y
+  `pesosX1`. `getViajeMetrics(v)` devuelve `cantX3/cantX2/cantX1`, `kgX3/kgX2/kgX1`,
+  `totalBolsas`, `totalPavos` (×3/×2/×1) y `pesoBruto`; `m3ResumenBolsas(m)` arma "2×3 + 2×2 + 1×1"
+  solo con las medidas presentes (lo usan la tarjeta, el modal de anular y el PDF de la constancia).
+- **Formato de la hoja**: un peso por línea con su marca, `24.8 x3`, `14.5 x2` o `7.5 x1`.
+  `m3ParsearListaPesos` separa las tres listas en el orden de la hoja, acepta `x3` pegado, `x 3`,
+  `×3`, `X3`, `*` y coma decimal, y devuelve `descartados` con las líneas que no eran peso x1/x2/x3.
 - `m3AjustarPesoLeido` recompone el punto decimal perdido a mano (`147` → 14.7, `205` → 20.5)
   cuando el número no cabe como peso de bolsa de ese tipo.
 - Motor OCR compartido (M3 y el escáner de Guía Pluma de M2):
@@ -185,11 +190,12 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
     `tessedit_char_whitelist: '0123456789.,xX'` — la x es imprescindible para leer la marca.
   - `m3LeerPesosDeImagen(entrada, esperados)` prueba contraste/PSM 6, binarizada/PSM 6 y
     contraste/PSM 4, se queda con la lectura con más filas y corta si ya alcanzó las bolsas esperadas.
-- `m3RenderPesosLeidos(datos, nota)` muestra dos grupos editables (x2 / x1), pinta en amarillo los
+- `m3RenderPesosLeidos(datos, nota)` muestra tres grupos editables (x3 / x2 / x1), pinta en amarillo los
   pesos raros (`m3MarcarDudosos`: fuera de rango o muy lejos de la mediana), avisa de las líneas
   ignoradas y ofrece `m3OcrAjustarCant` para que el viaje tome la cantidad de bolsas de la hoja.
 - Si la hoja no trae marcas, cae al modo antiguo: lista simple + selector bolsa/pavo
-  (`m3ModoAutoPesos`, `m3DistribuirPesosEnBolsas`).
+  (`m3ModoAutoPesos`, `m3DistribuirPesosEnBolsas`; ambos aceptan la cantidad de bolsas x3 como
+  parámetro opcional y, en modo "pavo", agrupan de tres en tres para las x3).
 
 ## Anular constancias emitidas (M3, solo Administración)
 

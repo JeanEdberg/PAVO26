@@ -1170,8 +1170,10 @@ let appState = {
     m3HoraSalida: '',
     m3Chofer: '',
     m3Colaborador: '',
+    m3CantX3: 0,
     m3CantX2: 50,
     m3CantX1: 6,
+    m3PesosX3Grid: Array(20).fill(''),
     m3PesosX2Grid: Array(50).fill(''),
     m3PesosX1Grid: Array(6).fill(''),
     m4CarroFilter: 'BLANCO',
@@ -1215,19 +1217,31 @@ function sincronizarCatalogos() {
 // ============================================================================
 
 function getViajeMetrics(v) {
+  const cantX3 = (v.pesosX3 || []).length;
   const cantX2 = (v.pesosX2 || []).length;
   const cantX1 = (v.pesosX1 || []).length;
+  const kgX3 = (v.pesosX3 || []).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   const kgX2 = (v.pesosX2 || []).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   const kgX1 = (v.pesosX1 || []).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   return {
+    cantX3,
     cantX2,
     cantX1,
-    totalBolsas: cantX2 + cantX1,
-    totalPavos: cantX2 * 2 + cantX1 * 1,
+    totalBolsas: cantX3 + cantX2 + cantX1,
+    totalPavos: cantX3 * 3 + cantX2 * 2 + cantX1 * 1,
+    kgX3,
     kgX2,
     kgX1,
-    pesoBruto: kgX2 + kgX1
+    pesoBruto: kgX3 + kgX2 + kgX1
   };
+}
+
+// "3×3 + 2×2 + 1×1": solo las medidas que trae el viaje.
+function m3ResumenBolsas(m) {
+  return [[m.cantX3, 3], [m.cantX2, 2], [m.cantX1, 1]]
+    .filter(([cant]) => cant > 0)
+    .map(([cant, pavos]) => `${cant}×${pavos}`)
+    .join(' + ') || '0';
 }
 
 // Pavo vivo: la nota de pedido se llena por bloques de pesada, y cada bloque
@@ -3698,16 +3712,19 @@ function renderModule3() {
   const choferSel = appState.ui.m3Chofer || cfg.chofer;
   const colaboradorSel = appState.ui.m3Colaborador || cfg.colaborador || '';
 
+  const cantX3 = appState.ui.m3CantX3 || 0;
   const cantX2 = appState.ui.m3CantX2;
   const cantX1 = appState.ui.m3CantX1;
 
+  while (appState.ui.m3PesosX3Grid.length < cantX3) appState.ui.m3PesosX3Grid.push('');
   while (appState.ui.m3PesosX2Grid.length < cantX2) appState.ui.m3PesosX2Grid.push('');
   while (appState.ui.m3PesosX1Grid.length < cantX1) appState.ui.m3PesosX1Grid.push('');
 
+  const sumaX3 = appState.ui.m3PesosX3Grid.slice(0, cantX3).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   const sumaX2 = appState.ui.m3PesosX2Grid.slice(0, cantX2).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   const sumaX1 = appState.ui.m3PesosX1Grid.slice(0, cantX1).reduce((a, b) => a + (parseFloat(b) || 0), 0);
-  const sumaTotal = sumaX2 + sumaX1;
-  const totalPavosForm = cantX2 * 2 + cantX1 * 1;
+  const sumaTotal = sumaX3 + sumaX2 + sumaX1;
+  const totalPavosForm = cantX3 * 3 + cantX2 * 2 + cantX1 * 1;
   const viajesDia = appState.cargasViajes.filter(v => v.fecha === appState.activeDay);
 
   return `
@@ -3721,7 +3738,7 @@ function renderModule3() {
               <i data-lucide="scale" class="w-4 h-4 text-emerald-400 shrink-0"></i>
               Salida de Faenado por Carro y Viaje (${appState.activeDay})
             </h2>
-            <p class="text-xs text-slate-300">Registra los pesos por bolsa (x2 y x1) a mano o con una foto de la lista de faenado, y emite la constancia PDF del chofer</p>
+            <p class="text-xs text-slate-300">Registra los pesos por bolsa (x3, x2 y x1) a mano o con una foto de la lista de faenado, y emite la constancia PDF del chofer</p>
           </div>
           <div class="text-right shrink-0">
             <span class="text-[10px] uppercase text-slate-400 block">Guía de Carga</span>
@@ -3769,7 +3786,11 @@ function renderModule3() {
           </div>
 
           <!-- FILA 2: CONTADORES Y ACCIONES -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 items-center">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 items-center">
+            <div class="bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
+              <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Cant. Bolsas X3</label>
+              <input type="number" min="0" max="40" value="${cantX3}" onchange="updateM3BolsaCount('X3', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-base font-extrabold text-center text-emerald-950" />
+            </div>
             <div class="bg-blue-50 p-2.5 rounded-xl border border-blue-200">
               <label class="block text-[10px] font-bold text-blue-900 uppercase mb-1">Cant. Bolsas X2</label>
               <input type="number" min="0" max="80" value="${cantX2}" onchange="updateM3BolsaCount('X2', this.value)" class="w-full px-2.5 py-1.5 rounded-lg border border-blue-300 bg-white text-base font-extrabold text-center text-blue-950" />
@@ -3795,6 +3816,24 @@ function renderModule3() {
               </button>
             </div>
           </div>
+
+          <!-- CUADRÍCULA BOLSAS X3 -->
+          ${cantX3 > 0 ? `
+            <div class="border border-emerald-200 rounded-xl overflow-hidden">
+              <div class="bg-emerald-700 text-white px-4 py-2 flex items-center justify-between text-xs">
+                <span class="font-bold">BOLSAS X3 PAVOS (${cantX3} bolsas = ${cantX3 * 3} pavos)</span>
+                <span class="font-mono font-extrabold text-emerald-100">Subtotal X3: <span id="m3SubX3">${sumaX3.toFixed(2)}</span> kg</span>
+              </div>
+              <div class="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-10 gap-1.5 p-3 bg-emerald-50/30">
+                ${Array.from({ length: cantX3 }).map((_, idx) => `
+                  <div class="bg-white border border-emerald-200 rounded-lg p-1 text-center">
+                    <span class="block text-[9px] font-bold text-emerald-700">T${idx + 1}</span>
+                    <input type="number" step="0.01" min="0" value="${appState.ui.m3PesosX3Grid[idx] || ''}" oninput="updateM3PesoItem('X3', ${idx}, this.value)" placeholder="0.0" class="w-full text-center font-mono text-xs font-bold text-slate-900 focus:outline-none focus:bg-emerald-50" />
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
 
           <!-- CUADRÍCULA BOLSAS X2 -->
           ${cantX2 > 0 ? `
@@ -3837,7 +3876,7 @@ function renderModule3() {
             <div>
               <div class="text-[10px] uppercase text-slate-400 font-bold">Peso Bruto Total de Salida</div>
               <div class="text-2xl font-mono font-extrabold text-emerald-400"><span id="m3GrandKg">${sumaTotal.toFixed(2)}</span> kg</div>
-              <div class="text-[11px] text-slate-300">${cantX2 + cantX1} bolsas totales &bull; ${totalPavosForm} pavos</div>
+              <div class="text-[11px] text-slate-300">${cantX3 + cantX2 + cantX1} bolsas totales (${m3ResumenBolsas({ cantX3, cantX2, cantX1 })}) &bull; ${totalPavosForm} pavos</div>
             </div>
             <button type="submit" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-lg flex items-center justify-center gap-2 transition">
               <i data-lucide="printer" class="w-4 h-4"></i>
@@ -3873,7 +3912,7 @@ function renderModule3() {
                   <div class="bg-slate-100 rounded-xl p-2 grid grid-cols-3 text-center text-xs">
                     <div>
                       <span class="text-[9px] text-slate-500 block uppercase">Bolsas</span>
-                      <strong class="text-slate-900 text-[11px]">${m.cantX2}×2 + ${m.cantX1}×1</strong>
+                      <strong class="text-slate-900 text-[11px]">${m3ResumenBolsas(m)}</strong>
                     </div>
                     <div>
                       <span class="text-[9px] text-slate-500 block uppercase">Pavos</span>
@@ -3989,7 +4028,7 @@ function m3AbrirAnularViaje(viajeId, modo) {
         <div class="bg-slate-100 border border-slate-300 rounded-xl p-3 space-y-1">
           <div class="font-mono font-extrabold text-slate-900">${v.correlativo} (Viaje #${v.viajeNum})</div>
           <div class="text-slate-700 font-semibold">${getCanalLabel(v.canal)} &bull; ${v.placa} &bull; ${v.chofer}</div>
-          <div class="text-slate-600">${v.fecha} ${v.horaSalida} &bull; ${m.cantX2}×2 + ${m.cantX1}×1 bolsas &bull; ${m.totalPavos} pavos &bull; ${m.pesoBruto.toFixed(2)} kg</div>
+          <div class="text-slate-600">${v.fecha} ${v.horaSalida} &bull; ${m3ResumenBolsas(m)} bolsas &bull; ${m.totalPavos} pavos &bull; ${m.pesoBruto.toFixed(2)} kg</div>
         </div>
         <div class="rounded-xl border border-slate-300 p-3 space-y-1">
           <div class="font-bold text-slate-800">${rest ? 'Qué hace restablecer' : 'Qué hace eliminar'}</div>
@@ -4034,8 +4073,10 @@ function m3AnularViaje(viajeId, modo, motivo) {
   despachos.forEach(d => { d.viajeId = ''; });
   if (modo === 'restablecer') {
     appState.ui.m3CanalSelected = v.canal;
+    appState.ui.m3CantX3 = (v.pesosX3 || []).length;
     appState.ui.m3CantX2 = (v.pesosX2 || []).length;
     appState.ui.m3CantX1 = (v.pesosX1 || []).length;
+    appState.ui.m3PesosX3Grid = (v.pesosX3 || []).map(n => String(n));
     appState.ui.m3PesosX2Grid = (v.pesosX2 || []).map(n => String(n));
     appState.ui.m3PesosX1Grid = (v.pesosX1 || []).map(n => String(n));
     appState.ui.m3Chofer = v.chofer || '';
@@ -4070,26 +4111,34 @@ function detectarHoraSalida() {
 
 function updateM3BolsaCount(tipo, val) {
   const n = Math.max(0, Math.min(80, parseInt(val) || 0));
-  if (tipo === 'X2') appState.ui.m3CantX2 = n;
-  else appState.ui.m3CantX1 = n;
+  if (tipo === 'X3') appState.ui.m3CantX3 = Math.min(40, n);
+  else if (tipo === 'X2') appState.ui.m3CantX2 = n;
+  else appState.ui.m3CantX1 = Math.min(40, n);
   renderModuleOnly();
 }
 
 function updateM3PesoItem(tipo, idx, val) {
-  if (tipo === 'X2') appState.ui.m3PesosX2Grid[idx] = val;
+  if (tipo === 'X3') appState.ui.m3PesosX3Grid[idx] = val;
+  else if (tipo === 'X2') appState.ui.m3PesosX2Grid[idx] = val;
   else appState.ui.m3PesosX1Grid[idx] = val;
 
+  const sumaX3 = appState.ui.m3PesosX3Grid.slice(0, appState.ui.m3CantX3).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   const sumaX2 = appState.ui.m3PesosX2Grid.slice(0, appState.ui.m3CantX2).reduce((a, b) => a + (parseFloat(b) || 0), 0);
   const sumaX1 = appState.ui.m3PesosX1Grid.slice(0, appState.ui.m3CantX1).reduce((a, b) => a + (parseFloat(b) || 0), 0);
+  const elX3 = document.getElementById('m3SubX3');
   const elX2 = document.getElementById('m3SubX2');
   const elX1 = document.getElementById('m3SubX1');
   const elGrand = document.getElementById('m3GrandKg');
+  if (elX3) elX3.textContent = sumaX3.toFixed(2);
   if (elX2) elX2.textContent = sumaX2.toFixed(2);
   if (elX1) elX1.textContent = sumaX1.toFixed(2);
-  if (elGrand) elGrand.textContent = (sumaX2 + sumaX1).toFixed(2);
+  if (elGrand) elGrand.textContent = (sumaX3 + sumaX2 + sumaX1).toFixed(2);
 }
 
 function autoFillM3PesosDemo() {
+  for (let i = 0; i < (appState.ui.m3CantX3 || 0); i++) {
+    appState.ui.m3PesosX3Grid[i] = (24.6 + ((i * 5) % 14) * 0.1).toFixed(1);
+  }
   for (let i = 0; i < appState.ui.m3CantX2; i++) {
     appState.ui.m3PesosX2Grid[i] = (17.8 + ((i * 7) % 18) * 0.1).toFixed(1);
   }
@@ -4101,6 +4150,7 @@ function autoFillM3PesosDemo() {
 }
 
 function clearM3Pesos() {
+  appState.ui.m3PesosX3Grid = Array(appState.ui.m3CantX3 || 0).fill('');
   appState.ui.m3PesosX2Grid = Array(appState.ui.m3CantX2).fill('');
   appState.ui.m3PesosX1Grid = Array(appState.ui.m3CantX1).fill('');
   renderModuleOnly();
@@ -4134,8 +4184,8 @@ function m3CargarOcr() {
 // Si la mano se comió el punto decimal ("147" por 14.7) se recompone cuando el
 // número no cabe como peso de bolsa de ese tipo.
 function m3AjustarPesoLeido(peso, cantidad) {
-  const minimo = cantidad === '1' ? 3 : 8;
-  const maximo = cantidad === '1' ? 16 : 32;
+  const minimo = cantidad === '1' ? 3 : cantidad === '3' ? 12 : 8;
+  const maximo = cantidad === '1' ? 16 : cantidad === '3' ? 45 : 32;
   if (peso >= minimo && peso <= maximo) return +peso.toFixed(2);
   const reducido = +(peso / 10).toFixed(2);
   if (reducido >= minimo && reducido <= maximo) return reducido;
@@ -4149,6 +4199,7 @@ function m3ParsearListaPesos(texto) {
     .replace(/[\u00d7\u2715\u2716*]/g, 'x')
     .replace(/,/g, '.')
     .replace(/\r/g, '\n');
+  const x3 = [];
   const x2 = [];
   const x1 = [];
   let descartados = 0;
@@ -4157,19 +4208,21 @@ function m3ParsearListaPesos(texto) {
   while ((m = patron.exec(normalizado)) !== null) {
     const cantidad = parseInt(m[2], 10);
     const peso = m3AjustarPesoLeido(parseFloat(m[1]), String(cantidad));
-    if (isNaN(peso) || peso < 1 || peso > 32) { descartados++; continue; }
-    if (cantidad === 2) x2.push(peso);
+    const tope = cantidad === 1 ? 16 : cantidad === 3 ? 45 : 32;
+    if (isNaN(peso) || peso < 1 || peso > tope) { descartados++; continue; }
+    if (cantidad === 3) x3.push(peso);
+    else if (cantidad === 2) x2.push(peso);
     else if (cantidad === 1) x1.push(peso);
     else descartados++;
   }
-  const conMarcas = x2.length + x1.length > 0;
-  return { x2, x1, conMarcas, descartados, sueltos: conMarcas ? [] : m3ExtraerPesosDeTexto(normalizado) };
+  const conMarcas = x3.length + x2.length + x1.length > 0;
+  return { x3, x2, x1, conMarcas, descartados, sueltos: conMarcas ? [] : m3ExtraerPesosDeTexto(normalizado) };
 }
 
 // Marca los pesos que se salen de lo normal para que el operador los revise.
 function m3MarcarDudosos(lista, cantidad) {
-  const minimo = cantidad === '1' ? 4 : 9;
-  const maximo = cantidad === '1' ? 16 : 32;
+  const minimo = cantidad === '1' ? 4 : cantidad === '3' ? 14 : 9;
+  const maximo = cantidad === '1' ? 16 : cantidad === '3' ? 45 : 32;
   const orden = lista.slice().sort((a, b) => a - b);
   const mediana = orden.length ? orden[Math.floor(orden.length / 2)] : 0;
   return lista.map(v => {
@@ -4199,9 +4252,10 @@ function m3ExtraerPesosDeTexto(texto) {
 
 // Si la cantidad leída no coincide exactamente, una lista entre el número de
 // bolsas y el de pavos se toma como lista por pavo (lectura incompleta).
-function m3ModoAutoPesos(cantidad, cantX2, cantX1) {
-  const totalBolsas = cantX2 + cantX1;
-  const totalPavos = cantX2 * 2 + cantX1;
+function m3ModoAutoPesos(cantidad, cantX2, cantX1, cantX3) {
+  const x3 = cantX3 || 0;
+  const totalBolsas = x3 + cantX2 + cantX1;
+  const totalPavos = x3 * 3 + cantX2 * 2 + cantX1;
   if (cantidad === totalBolsas) return 'bolsa';
   if (cantidad === totalPavos) return 'pavo';
   return (cantidad > totalBolsas && cantidad <= totalPavos) ? 'pavo' : 'bolsa';
@@ -4209,42 +4263,61 @@ function m3ModoAutoPesos(cantidad, cantX2, cantX1) {
 
 // Reparte los pesos en las casillas del viaje. En modo "pavo" se agrupan de dos
 // en dos para las bolsas X2 (cada bolsa x2 lleva dos pavos).
-function m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo) {
-  const totalBolsas = cantX2 + cantX1;
-  const totalPavos = cantX2 * 2 + cantX1;
+function m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo, cantX3) {
+  const x3 = cantX3 || 0;
+  const totalBolsas = x3 + cantX2 + cantX1;
+  const totalPavos = x3 * 3 + cantX2 * 2 + cantX1;
   let usar = modo || 'auto';
   if (usar === 'auto') {
-    usar = m3ModoAutoPesos(pesos.length, cantX2, cantX1);
+    usar = m3ModoAutoPesos(pesos.length, cantX2, cantX1, x3);
   }
 
+  const bolsasX3 = [];
   const x2 = [];
   const x1 = [];
+  let cursor = 0;
 
   if (usar === 'pavo') {
+    for (let i = 0; i < x3; i++) {
+      const grupo = pesos.slice(cursor, cursor + 3);
+      if (!grupo.length) break;
+      bolsasX3.push(+grupo.reduce((a, b) => a + b, 0).toFixed(2));
+      cursor += grupo.length;
+      if (grupo.length < 3) break;
+    }
     for (let i = 0; i < cantX2; i++) {
-      const a = pesos[i * 2];
-      const b = pesos[i * 2 + 1];
+      const a = pesos[cursor];
+      const b = pesos[cursor + 1];
       if (a === undefined && b === undefined) break;
       x2.push(+(((a || 0) + (b || 0))).toFixed(2));
+      cursor += (b === undefined ? 1 : 2);
     }
-    for (let i = cantX2 * 2; i < cantX2 * 2 + cantX1; i++) {
-      if (pesos[i] === undefined) break;
-      x1.push(+pesos[i].toFixed(2));
+    for (let i = 0; i < cantX1; i++) {
+      if (pesos[cursor] === undefined) break;
+      x1.push(+pesos[cursor].toFixed(2));
+      cursor += 1;
     }
   } else {
-    for (let i = 0; i < cantX2; i++) {
-      if (pesos[i] === undefined) break;
-      x2.push(+pesos[i].toFixed(2));
+    for (let i = 0; i < x3; i++) {
+      if (pesos[cursor] === undefined) break;
+      bolsasX3.push(+pesos[cursor].toFixed(2));
+      cursor += 1;
     }
-    for (let i = cantX2; i < cantX2 + cantX1; i++) {
-      if (pesos[i] === undefined) break;
-      x1.push(+pesos[i].toFixed(2));
+    for (let i = 0; i < cantX2; i++) {
+      if (pesos[cursor] === undefined) break;
+      x2.push(+pesos[cursor].toFixed(2));
+      cursor += 1;
+    }
+    for (let i = 0; i < cantX1; i++) {
+      if (pesos[cursor] === undefined) break;
+      x1.push(+pesos[cursor].toFixed(2));
+      cursor += 1;
     }
   }
 
-  const usados = x2.length + x1.length;
-  const consumidos = usar === 'pavo' ? (x2.length * 2 + x1.length) : usados;
-  return { x2, x1, usados, modo: usar, sobrantes: Math.max(0, pesos.length - consumidos) };
+  const usados = bolsasX3.length + x2.length + x1.length;
+  const consumidos = usar === 'pavo' ? (bolsasX3.length * 3 + x2.length * 2 + x1.length) : usados;
+  return { x3: bolsasX3, x2, x1, usados, modo: usar, sobrantes: Math.max(0, pesos.length - consumidos) };
 }
 
 function ocrEstirarContraste(datos) {
@@ -4409,7 +4482,7 @@ async function m3ProcesarFotoPesos(input) {
   }
 
   try {
-    const esperados = (appState.ui.m3CantX2 || 0) + (appState.ui.m3CantX1 || 0);
+    const esperados = (appState.ui.m3CantX3 || 0) + (appState.ui.m3CantX2 || 0) + (appState.ui.m3CantX1 || 0);
     let leidos = null;
     let avisoIA = '';
     if (conIA) {
@@ -4438,8 +4511,8 @@ async function m3ProcesarFotoPesos(input) {
 
 function m3RenderPesosLeidos(leidos, nota) {
   const datos = Array.isArray(leidos)
-    ? { x2: [], x1: [], conMarcas: false, sueltos: leidos.slice() }
-    : leidos;
+    ? { x3: [], x2: [], x1: [], conMarcas: false, sueltos: leidos.slice() }
+    : Object.assign({ x3: [] }, leidos);
   m3OcrPesos = datos;
   const cont = document.getElementById('m3OcrResultado');
   if (!cont) return;
@@ -4447,16 +4520,23 @@ function m3RenderPesosLeidos(leidos, nota) {
   const campo = (valor, color, dudoso) => `<input type="number" step="0.01" value="${valor}"${dudoso ? ' title="Revisa este peso"' : ''} class="w-full px-1 py-1 rounded-lg border ${dudoso ? 'border-amber-500 bg-amber-50' : `border-${color}-300 bg-white`} text-center font-mono text-xs font-bold" />`;
 
   if (datos.conMarcas) {
+    const dudososX3 = m3MarcarDudosos(datos.x3, '3');
     const dudososX2 = m3MarcarDudosos(datos.x2, '2');
     const dudososX1 = m3MarcarDudosos(datos.x1, '1');
-    const totalDudosos = dudososX2.filter(Boolean).length + dudososX1.filter(Boolean).length;
+    const totalDudosos = dudososX3.filter(Boolean).length + dudososX2.filter(Boolean).length + dudososX1.filter(Boolean).length;
     cont.innerHTML = `
       <div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-extrabold text-emerald-900">${datos.x2.length} bolsas x2 + ${datos.x1.length} bolsas x1</span>
+          <span class="text-xs font-extrabold text-emerald-900">${datos.x3.length} bolsas x3 + ${datos.x2.length} bolsas x2 + ${datos.x1.length} bolsas x1</span>
           <button type="button" onclick="m3QuitarPesosDetectados()" class="text-[11px] font-bold text-red-700 underline">Quitar todos</button>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <div class="text-[10px] font-bold text-emerald-800 uppercase mb-1">Bolsas x3 pavos (${datos.x3.length})</div>
+            <div id="m3OcrListaX3" class="grid grid-cols-3 gap-1.5">
+              ${datos.x3.length ? datos.x3.map((p, i) => campo(p, 'emerald', dudososX3[i])).join('') : '<span class="text-[11px] text-slate-500">Sin bolsas x3 en la hoja.</span>'}
+            </div>
+          </div>
           <div>
             <div class="text-[10px] font-bold text-blue-800 uppercase mb-1">Bolsas x2 pavos (${datos.x2.length})</div>
             <div id="m3OcrListaX2" class="grid grid-cols-3 gap-1.5">
@@ -4471,10 +4551,10 @@ function m3RenderPesosLeidos(leidos, nota) {
           </div>
         </div>
         ${totalDudosos ? `<div class="text-[11px] font-bold text-amber-800">⚠ ${totalDudosos} peso(s) marcados en amarillo: revisa si se leyeron bien antes de aplicar.</div>` : ''}
-        ${datos.descartados ? `<div class="text-[11px] text-slate-600">Se ignoraron ${datos.descartados} línea(s) que no eran peso x1 / x2.</div>` : ''}
+        ${datos.descartados ? `<div class="text-[11px] text-slate-600">Se ignoraron ${datos.descartados} línea(s) que no eran peso x1 / x2 / x3.</div>` : ''}
         <label class="flex items-center gap-2 text-[11px] font-bold text-emerald-900">
           <input type="checkbox" id="m3OcrAjustarCant" checked class="w-3.5 h-3.5" />
-          <span>Ajustar las cantidades del viaje a lo leído (${datos.x2.length} x2 y ${datos.x1.length} x1)</span>
+          <span>Ajustar las cantidades del viaje a lo leído (${datos.x3.length} x3, ${datos.x2.length} x2 y ${datos.x1.length} x1)</span>
         </label>
         <div class="text-[11px] text-emerald-900">${nota || 'Revisa y corrige los números antes de aplicarlos.'}</div>
       </div>
@@ -4483,14 +4563,15 @@ function m3RenderPesosLeidos(leidos, nota) {
   }
 
   const pesos = datos.sueltos;
+  const cantX3 = appState.ui.m3CantX3 || 0;
   const cantX2 = appState.ui.m3CantX2;
   const cantX1 = appState.ui.m3CantX1;
-  const totalBolsas = cantX2 + cantX1;
-  const totalPavos = cantX2 * 2 + cantX1;
-  const modoSugerido = m3ModoAutoPesos(pesos.length, cantX2, cantX1);
+  const totalBolsas = cantX3 + cantX2 + cantX1;
+  const totalPavos = cantX3 * 3 + cantX2 * 2 + cantX1;
+  const modoSugerido = m3ModoAutoPesos(pesos.length, cantX2, cantX1, cantX3);
   const detalle = nota || (modoSugerido === 'pavo'
-    ? `La foto trae ${pesos.length} pesos y el viaje ${totalPavos} pavos (${totalBolsas} bolsas): se agrupan de dos en dos para las bolsas X2.`
-    : `La foto trae ${pesos.length} pesos para ${totalBolsas} bolsas (${cantX2} x2 + ${cantX1} x1).`);
+    ? `La foto trae ${pesos.length} pesos y el viaje ${totalPavos} pavos (${totalBolsas} bolsas): se agrupan según los pavos de cada bolsa.`
+    : `La foto trae ${pesos.length} pesos para ${totalBolsas} bolsas (${m3ResumenBolsas({ cantX3, cantX2, cantX1 })}).`);
 
   cont.innerHTML = `
     <div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 space-y-2">
@@ -4498,7 +4579,7 @@ function m3RenderPesosLeidos(leidos, nota) {
         <span class="text-xs font-extrabold text-emerald-900">${pesos.length} pesos detectados</span>
         <button type="button" onclick="m3QuitarPesosDetectados()" class="text-[11px] font-bold text-red-700 underline">Quitar todos</button>
       </div>
-      <div class="text-[11px] text-amber-800 font-bold">No se vio la marca x1 / x2 en la hoja. Revisa la cantidad de bolsas o indica abajo cómo repartirlas.</div>
+      <div class="text-[11px] text-amber-800 font-bold">No se vio la marca x1 / x2 / x3 en la hoja. Revisa la cantidad de bolsas o indica abajo cómo repartirlas.</div>
       <div id="m3OcrLista" class="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
         ${pesos.map(p => campo(p, 'emerald')).join('')}
       </div>
@@ -4507,8 +4588,8 @@ function m3RenderPesosLeidos(leidos, nota) {
         <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Los pesos de la foto son</label>
         <select id="m3OcrModo" class="w-full px-2.5 py-2 rounded-lg border border-emerald-300 bg-white text-xs font-bold">
           <option value="auto" selected>Detectar automáticamente</option>
-          <option value="bolsa">Por bolsa (${totalBolsas} bolsas: ${cantX2} x2 + ${cantX1} x1)</option>
-          <option value="pavo">Por pavo (${totalPavos} pavos: agrupar en bolsas x2)</option>
+          <option value="bolsa">Por bolsa (${totalBolsas} bolsas: ${m3ResumenBolsas({ cantX3, cantX2, cantX1 })})</option>
+          <option value="pavo">Por pavo (${totalPavos} pavos: agrupar según la medida)</option>
         </select>
       </div>
     </div>
@@ -4525,8 +4606,8 @@ function m3LeerPesosPegados() {
   const area = document.getElementById('m3OcrPegar');
   const leidos = m3ParsearListaPesos(area ? area.value : '');
   const estado = document.getElementById('m3OcrEstado');
-  if (!(leidos.x2.length + leidos.x1.length + leidos.sueltos.length)) {
-    if (estado) estado.innerHTML = '<span class="text-red-700 font-bold">No se encontraron números válidos</span> (se aceptan de 1 a 30 kg).';
+  if (!(leidos.x3.length + leidos.x2.length + leidos.x1.length + leidos.sueltos.length)) {
+    if (estado) estado.innerHTML = '<span class="text-red-700 font-bold">No se encontraron números válidos</span> (se aceptan de 1 a 45 kg).';
     return;
   }
   if (estado) estado.innerHTML = '';
@@ -4542,32 +4623,36 @@ function m3LeerInputsPesos(id) {
 }
 
 function m3AplicarPesosDetectados() {
-  const conMarcas = !!document.getElementById('m3OcrListaX2') || !!document.getElementById('m3OcrListaX1');
+  const conMarcas = !!document.getElementById('m3OcrListaX3') || !!document.getElementById('m3OcrListaX2') || !!document.getElementById('m3OcrListaX1');
 
   if (conMarcas) {
+    const x3 = m3LeerInputsPesos('m3OcrListaX3') || [];
     const x2 = m3LeerInputsPesos('m3OcrListaX2') || [];
     const x1 = m3LeerInputsPesos('m3OcrListaX1') || [];
-    if (!x2.length && !x1.length) {
+    if (!x3.length && !x2.length && !x1.length) {
       showToast('No hay pesos para aplicar. Toma la foto o pega los números.', 'error');
       return;
     }
     const chk = document.getElementById('m3OcrAjustarCant');
     if (!chk || chk.checked) {
+      appState.ui.m3CantX3 = Math.min(40, x3.length);
       appState.ui.m3CantX2 = Math.min(80, x2.length);
       appState.ui.m3CantX1 = Math.min(40, x1.length);
     }
+    const cantX3 = appState.ui.m3CantX3 || 0;
     const cantX2 = appState.ui.m3CantX2;
     const cantX1 = appState.ui.m3CantX1;
+    appState.ui.m3PesosX3Grid = Array.from({ length: cantX3 }, (_, i) => (x3[i] !== undefined ? String(x3[i]) : ''));
     appState.ui.m3PesosX2Grid = Array.from({ length: cantX2 }, (_, i) => (x2[i] !== undefined ? String(x2[i]) : ''));
     appState.ui.m3PesosX1Grid = Array.from({ length: cantX1 }, (_, i) => (x1[i] !== undefined ? String(x1[i]) : ''));
 
     closeModal();
     renderModuleOnly();
-    registrarLog('M3', `Pesos cargados por foto: ${x2.length} bolsas x2 y ${x1.length} bolsas x1`);
-    const recorte = (x2.length > cantX2 || x1.length > cantX1)
-      ? ` Se usaron solo ${cantX2} x2 y ${cantX1} x1 (las cantidades configuradas).`
+    registrarLog('M3', `Pesos cargados por foto: ${x3.length} bolsas x3, ${x2.length} bolsas x2 y ${x1.length} bolsas x1`);
+    const recorte = (x3.length > cantX3 || x2.length > cantX2 || x1.length > cantX1)
+      ? ` Se usaron solo ${cantX3} x3, ${cantX2} x2 y ${cantX1} x1 (las cantidades configuradas).`
       : '';
-    showToast(`Se cargaron ${Math.min(x2.length, cantX2)} bolsas x2 y ${Math.min(x1.length, cantX1)} x1 desde la hoja.${recorte} Revisa y guarda la salida.`, 'success');
+    showToast(`Se cargaron ${Math.min(x3.length, cantX3)} bolsas x3, ${Math.min(x2.length, cantX2)} x2 y ${Math.min(x1.length, cantX1)} x1 desde la hoja.${recorte} Revisa y guarda la salida.`, 'success');
     return;
   }
 
@@ -4581,41 +4666,45 @@ function m3AplicarPesosDetectados() {
 
   const select = document.getElementById('m3OcrModo');
   const modo = select ? select.value : 'auto';
+  const cantX3 = appState.ui.m3CantX3 || 0;
   const cantX2 = appState.ui.m3CantX2;
   const cantX1 = appState.ui.m3CantX1;
-  const r = m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo);
+  const r = m3DistribuirPesosEnBolsas(pesos, cantX2, cantX1, modo, cantX3);
 
   if (!r.usados) {
     showToast('Los pesos detectados no alcanzan para llenar una bolsa.', 'error');
     return;
   }
 
+  appState.ui.m3PesosX3Grid = Array.from({ length: cantX3 }, (_, i) => (r.x3[i] !== undefined ? String(r.x3[i]) : ''));
   appState.ui.m3PesosX2Grid = Array.from({ length: cantX2 }, (_, i) => (r.x2[i] !== undefined ? String(r.x2[i]) : ''));
   appState.ui.m3PesosX1Grid = Array.from({ length: cantX1 }, (_, i) => (r.x1[i] !== undefined ? String(r.x1[i]) : ''));
 
   closeModal();
   renderModuleOnly();
-  registrarLog('M3', `Pesos cargados por foto: ${r.usados} bolsas (${r.modo === 'pavo' ? 'agrupados de 2' : 'directos'})`);
+  registrarLog('M3', `Pesos cargados por foto: ${r.usados} bolsas (${r.modo === 'pavo' ? 'agrupados por pavos' : 'directos'})`);
   const sobra = r.sobrantes > 0 ? ` Se ignoraron ${r.sobrantes} números que no entraban en el viaje.` : '';
   showToast(`Se cargaron ${r.usados} bolsas con los pesos de la foto.${sobra} Revisa y guarda la salida.`, 'success');
 }
 
 function m3AbrirModalFotoPesos() {
   m3OcrPesos = null;
+  const cantX3 = appState.ui.m3CantX3 || 0;
   const cantX2 = appState.ui.m3CantX2;
   const cantX1 = appState.ui.m3CantX1;
   openModal('Pesos por foto — lista de faenado', `
     <div class="space-y-3">
       <p class="text-xs text-slate-600">
         Toma la foto de la hoja de faenado (hoja plana, con buena luz y sin sombras).
-        Escribe cada peso con su marca: <span class="font-mono font-bold">14.5 x2</span> o
-        <span class="font-mono font-bold">7.5 x1</span>, así la app sabe si la bolsa lleva dos pavos o uno.
+        Escribe cada peso con su marca: <span class="font-mono font-bold">14.5 x2</span>,
+        <span class="font-mono font-bold">7.5 x1</span> o <span class="font-mono font-bold">24.8 x3</span>,
+        así la app sabe cuántos pavos lleva cada bolsa.
       </p>
       <div class="bg-slate-100 border border-slate-200 rounded-xl p-2.5 font-mono text-[11px] text-slate-700 leading-relaxed">
-        14.5 x2<br />16.7x2<br />7.5 x1
+        24.8 x3<br />14.5 x2<br />16.7x2<br />7.5 x1
       </div>
       <p class="text-[11px] text-slate-500">
-        Viaje configurado: ${cantX2} bolsas x2 y ${cantX1} bolsas x1. Si la hoja trae otra cantidad, la app puede ajustarla.
+        Viaje configurado: ${cantX3} bolsas x3, ${cantX2} bolsas x2 y ${cantX1} bolsas x1. Si la hoja trae otra cantidad, la app puede ajustarla.
       </p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <label class="cursor-pointer px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
@@ -4735,19 +4824,22 @@ async function iaFotoParaEnviar(file) {
 function iaMapearRespuesta(datos) {
   const fuente = datos && datos.resultado ? datos.resultado : datos;
   const filas = Array.isArray(fuente && fuente.filas) ? fuente.filas : [];
+  const x3 = [];
   const x2 = [];
   const x1 = [];
   let descartados = 0;
   filas.forEach(fila => {
     const peso = parseFloat(String((fila && fila.peso) || '').replace(',', '.'));
     const cantidad = parseInt(fila && fila.cantidad, 10) || 2;
-    if (isNaN(peso) || peso < 1 || peso > 32) { descartados++; return; }
+    const tope = cantidad === 3 ? 45 : 32;
+    if (isNaN(peso) || peso < 1 || peso > tope) { descartados++; return; }
     if (cantidad === 1) x1.push(+peso.toFixed(2));
     else if (cantidad === 2) x2.push(+peso.toFixed(2));
+    else if (cantidad === 3) x3.push(+peso.toFixed(2));
     else descartados++;
   });
-  const conMarcas = x2.length + x1.length > 0;
-  return { x2, x1, conMarcas, descartados, sueltos: [], origen: 'ia' };
+  const conMarcas = x3.length + x2.length + x1.length > 0;
+  return { x3, x2, x1, conMarcas, descartados, sueltos: [], origen: 'ia' };
 }
 
 async function iaLeerPesos(file) {
@@ -4925,6 +5017,10 @@ function handleSaveViajeCarro(e) {
     return;
   }
 
+  const pesosX3 = appState.ui.m3PesosX3Grid
+    .slice(0, appState.ui.m3CantX3 || 0)
+    .map(v => parseFloat(v))
+    .filter(v => !isNaN(v) && v > 0);
   const pesosX2 = appState.ui.m3PesosX2Grid
     .slice(0, appState.ui.m3CantX2)
     .map(v => parseFloat(v))
@@ -4934,7 +5030,7 @@ function handleSaveViajeCarro(e) {
     .map(v => parseFloat(v))
     .filter(v => !isNaN(v) && v > 0);
 
-  if (pesosX2.length === 0 && pesosX1.length === 0) {
+  if (pesosX3.length === 0 && pesosX2.length === 0 && pesosX1.length === 0) {
     showToast('Ingresa al menos el peso de una bolsa para emitir la constancia.', 'error');
     return;
   }
@@ -4949,6 +5045,7 @@ function handleSaveViajeCarro(e) {
     chofer,
     colaborador,
     placa: cfg.placa,
+    pesosX3,
     pesosX2,
     pesosX1,
     observacion: 'Constancia de salida de planta emitida.'
@@ -4990,10 +5087,20 @@ function openConstanciaViajePDF(viajeId) {
           <div><strong>UNIDAD / CARRO:</strong> ${getCanalLabel(v.canal)} (${v.placa})</div>
           <div><strong>CHOFER RESPONSABLE:</strong> ${v.chofer}</div>
           <div><strong>COLABORADOR DEL CHOFER:</strong> ${v.colaborador || '—'}</div>
+          <div><strong>BOLSAS X3 PAVOS:</strong> ${m.cantX3} bolsas (${m.kgX3.toFixed(2)} kg)</div>
           <div><strong>BOLSAS X2 PAVOS:</strong> ${m.cantX2} bolsas (${m.kgX2.toFixed(2)} kg)</div>
           <div><strong>BOLSAS X1 PAVO:</strong> ${m.cantX1} bolsas (${m.kgX1.toFixed(2)} kg)</div>
           <div><strong>HORA DE SALIDA:</strong> ${v.horaSalida}</div>
         </div>
+
+        ${m.cantX3 > 0 ? `
+          <div>
+            <div class="font-bold text-slate-900 uppercase text-[11px] mb-1.5">Detalle Individual Bolsas X3 (${m.cantX3} bolsas):</div>
+            <div class="grid grid-cols-5 sm:grid-cols-10 gap-1 font-mono text-[11px]">
+              ${v.pesosX3.map((w, i) => `<div class="border border-emerald-300 bg-emerald-50/50 rounded px-1 py-0.5 text-center"><span class="text-[9px] text-emerald-700 block">T${i+1}</span><strong>${Number(w).toFixed(1)}</strong></div>`).join('')}
+            </div>
+          </div>
+        ` : ''}
 
         ${m.cantX2 > 0 ? `
           <div>
