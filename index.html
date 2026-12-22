@@ -1863,8 +1863,35 @@ function getTipoProductoBadge(tipo) {
   return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-400">❄️ PAVO FAENADO</span>`;
 }
 
+// ---------------------------------------------------------------
+// Sincronización Módulo 4 -> Módulo 1
+// Los pavos realmente despachados (guías del M4, sin las anuladas) completan
+// la distribución diaria y el saldo pendiente de cada pedido.
+// ---------------------------------------------------------------
+function getAtendidoPorCliente() {
+  const mapa = {};
+  appState.despachos.filter(d => !estaAnulada(d)).forEach(d => {
+    const codigo = String(d.codigoCliente == null ? '' : d.codigoCliente).trim();
+    if (!codigo) return;
+    const tipo = getDespachoTipoProducto(d) || 'FAENADO';
+    const key = `${codigo}|${tipo}`;
+    if (!mapa[key]) mapa[key] = { porDia: {}, total: 0, guias: 0 };
+    const pavos = getDespachoMetrics(d).totalPavos;
+    mapa[key].porDia[d.fecha] = (mapa[key].porDia[d.fecha] || 0) + pavos;
+    mapa[key].total += pavos;
+    mapa[key].guias += 1;
+  });
+  return mapa;
+}
+
+function getAtendidoPedido(mapa, codigo, tipoProducto) {
+  const key = `${String(codigo == null ? '' : codigo).trim()}|${tipoProducto || 'FAENADO'}`;
+  return mapa[key] || { porDia: {}, total: 0, guias: 0 };
+}
+
 function renderModule1() {
   const perms = getPerms();
+  const atendidoMapa = getAtendidoPorCliente();
   const isAdmin = puedeGestionarRegistros();
   const isVendedor = appState.currentRole === 'VENDEDOR';
   const soloIngreso = isVendedor && perms.soloIngreso;
@@ -2066,9 +2093,14 @@ function renderModule1() {
             <tbody class="divide-y divide-slate-200">
               ${filtered.map(p => {
                 const totalPed = p.totalPedido !== undefined ? p.totalPedido : ((p.d20 || 0) + (p.d21 || 0) + (p.d22 || 0) + (p.d23 || 0) + (p.d24 || 0));
-                const asignado = (p.d20 || 0) + (p.d21 || 0) + (p.d22 || 0) + (p.d23 || 0) + (p.d24 || 0);
-                const saldo = totalPed - asignado;
                 const tipoProd = p.tipoProducto || 'FAENADO';
+                const atendido = getAtendidoPedido(atendidoMapa, p.codigo, tipoProd);
+                const pendiente = totalPed - atendido.total;
+                const badgeSaldo = pendiente === 0
+                  ? { cls: 'bg-emerald-100 text-emerald-800', txt: '✓ Completado' }
+                  : pendiente > 0
+                    ? { cls: 'bg-amber-100 text-amber-800', txt: `${pendiente} x ${atendido.total > 0 ? 'atender' : 'asignar'}` }
+                    : { cls: 'bg-purple-100 text-purple-800', txt: `+${Math.abs(pendiente)} excedido` };
                 return `
                   <tr class="hover:bg-slate-50">
                     <td class="px-3 py-2.5 font-mono font-bold text-blue-800">${p.codigo}</td>
@@ -2088,17 +2120,23 @@ function renderModule1() {
                     <td class="px-3 py-2.5 text-center font-extrabold text-blue-950 bg-blue-50/60">
                       ${isAdmin ? `<input type="number" min="0" value="${totalPed}" onchange="updatePedidoField('${p.id}', 'totalPedido', this.value)" class="w-16 text-center font-extrabold border border-blue-300 rounded px-1 py-0.5 bg-white" />` : totalPed}
                     </td>
-                    ${['d20','d21','d22','d23','d24'].map(dayKey => `
+                    ${['d20','d21','d22','d23','d24'].map((dayKey, idx) => {
+                      const entregadoDia = atendido.porDia[CAMPAIGN_DAYS[idx].date] || 0;
+                      const proyectado = p[dayKey] || 0;
+                      return `
                       <td class="px-2 py-2.5 text-center ${dayKey==='d24'?'bg-emerald-50/50':''}">
                         ${isAdmin ? `
-                          <input type="number" min="0" value="${p[dayKey] || 0}" onchange="updatePedidoField('${p.id}', '${dayKey}', this.value)" class="w-14 text-center font-bold border border-slate-300 rounded px-1 py-0.5 bg-white" />
-                        ` : `<span class="font-bold">${p[dayKey] || 0}</span>`}
+                          <input type="number" min="0" value="${proyectado}" onchange="updatePedidoField('${p.id}', '${dayKey}', this.value)" class="w-14 text-center font-bold border border-slate-300 rounded px-1 py-0.5 bg-white" />
+                        ` : `<span class="font-bold">${proyectado || entregadoDia}</span>`}
+                        ${entregadoDia > 0 ? `<div class="mt-0.5 text-[9px] font-extrabold text-emerald-700 leading-none" title="Pavos entregados en el Módulo 4">✔ ${entregadoDia}</div>` : ''}
                       </td>
-                    `).join('')}
+                      `;
+                    }).join('')}
                     <td class="px-3 py-2.5 text-center">
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${saldo === 0 ? 'bg-emerald-100 text-emerald-800' : saldo > 0 ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'}">
-                        ${saldo === 0 ? '✓ Completo' : saldo > 0 ? `${saldo} x asignar` : `Excede ${Math.abs(saldo)}`}
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${badgeSaldo.cls}">
+                        ${badgeSaldo.txt}
                       </span>
+                      ${atendido.total > 0 ? `<div class="mt-1 text-[9px] font-bold text-slate-500" title="Pavos despachados en el Módulo 4">Atendido: ${atendido.total}</div>` : ''}
                     </td>
                   </tr>
                 `;

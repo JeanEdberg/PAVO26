@@ -260,6 +260,21 @@ El 7/8 son solo ADMIN: `getPerms()` filtra ambos para el resto de roles y
 - M7 → panel Supabase muestra "Datos en este equipo" (conteo de cada colección) para
   comparar contra la nube.
 
+## Sincronización Módulo 4 → Módulo 1
+
+- `getAtendidoPorCliente()` agrega los pavos realmente despachados (`appState.despachos`
+  sin anuladas) por `codigoCliente|tipoProducto` y por fecha; `getAtendidoPedido()`
+  devuelve la fila de un pedido.
+- La tabla de M1 usa esos datos: cada celda de día muestra `✔ X` con lo entregado
+  (y el número entregado cuando no hay proyección manual y el usuario no es ADMIN) y
+  el badge final pasa a `X x atender` (ámbar), `✓ Completado` (verde) o
+  `+X excedido` (morado) con el total `Atendido: X`.
+- El pendiente se calcula con lo entregado, no con la proyección manual; la proyección
+  sigue siendo editable y se conserva. El reporte Excel/PDF de M1 mantiene sus columnas
+  de proyección.
+- Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
+  `renderApp()`, así que las guías de otro dispositivo también se reflejan.
+
 ## Módulo 7 — Cuentas CAMAL
 
 - Misma dinámica que M6 pero filtrando `canal === 'CAMAL'`: `getConsolidadoCamal()`,
