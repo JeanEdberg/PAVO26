@@ -5016,6 +5016,314 @@ function openConstanciaViajePDF(viajeId) {
 }
 
 // ============================================================================
+// 7D. LECTURA DE LA GUÍA DE PAPEL EN M4 (FOTO → GUÍA DE DESPACHO)
+// ============================================================================
+
+function m4SinTildes(t) {
+  return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// El OCR devuelve la guía en texto libre: se limpia para poder buscar etiquetas.
+function m4NormalizarOcr(texto) {
+  return m4SinTildes(texto)
+    .toUpperCase()
+    .replace(/[|¦]/g, ' ')
+    .replace(/[“”"'`´]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function m4NumeroOcr(txt) {
+  const n = parseFloat(String(txt == null ? '' : txt).replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+// Cada renglón del talonario trae la cantidad (3, 2 o 1) junto a su peso.
+function m4ParesCantidadPeso(texto) {
+  const filas = [];
+  String(texto || '').split(/\r?\n/).forEach(linea => {
+    const tokens = linea.replace(/[|¦]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    for (let i = 0; i < tokens.length; i++) {
+      const cant = tokens[i].replace(/[^\d]/g, '');
+      if (!/^[123]$/.test(cant)) continue;
+      const peso = m4NumeroOcr((tokens[i + 1] || '').replace(/[^\d.,]/g, ''));
+      if (peso !== null && peso >= 1 && peso <= 40) {
+        filas.push({ cantidad: parseInt(cant, 10), peso: +peso.toFixed(2) });
+        i++;
+      }
+    }
+  });
+  return filas;
+}
+
+function m4ClientePorTexto(texto) {
+  const plano = m4NormalizarOcr(texto);
+  let mejor = null;
+  CLIENTES_CATALOGO.forEach(c => {
+    const nombre = m4NormalizarOcr(c.nombre);
+    if (nombre.length < 5) return;
+    if (plano.includes(nombre) && (!mejor || nombre.length > mejor.largo)) {
+      mejor = { codigo: c.codigo, nombre: c.nombre, largo: nombre.length };
+    }
+  });
+  return mejor;
+}
+
+// Interpreta el texto de la guía: N° interno, cliente, cantidades y pesos.
+function m4ParsearGuiaTexto(textoOriginal) {
+  const texto = m4NormalizarOcr(textoOriginal);
+  const avisos = [];
+  const datos = { guia: '', codigo: '', cliente: '', fecha: '', pesos: [], bolsasX3: 0, bolsasX2: 0, bolsasX1: 0, avisos };
+
+  // "ANO 2026" del talonario también parece un "NO": solo se acepta el N° con
+  // su símbolo, la palabra NRO/NÚMERO o el formato de 6 dígitos con cero inicial.
+  const mGuia = texto.match(/N\s*[°º]\s*[:.\-]?\s*0*(\d{2,6})\b/)
+    || texto.match(/\bNRO\.?\s*[:.\-]?\s*0*(\d{2,6})\b/)
+    || texto.match(/\bNUMERO\s*[:.\-]?\s*0*(\d{2,6})\b/)
+    || texto.match(/\bNO\s+0(\d{5})\b/)
+    || texto.match(/\b0(\d{5})\b/);
+  if (mGuia) datos.guia = mGuia[1];
+  if (!datos.guia) avisos.push('No se leyó el N° de guía; se usará el correlativo del carro.');
+
+  const mCod = texto.match(/(?:COD|CODIGO)\s*[:.\-]?\s*(\d{2,4})\b/);
+  let codigo = mCod ? String(parseInt(mCod[1], 10)).padStart(3, '0') : '';
+  if (!codigo || !CLIENTES_CATALOGO.some(c => c.codigo === codigo)) {
+    const porNombre = m4ClientePorTexto(textoOriginal);
+    if (porNombre) codigo = porNombre.codigo;
+    else if (codigo && !CLIENTES_CATALOGO.some(c => c.codigo === codigo)) codigo = '';
+  }
+  if (codigo) {
+    const c = CLIENTES_CATALOGO.find(x => x.codigo === codigo);
+    datos.codigo = codigo;
+    datos.cliente = c ? c.nombre : '';
+  } else {
+    avisos.push('No se reconoció el cliente; elígelo a mano antes de generar la guía.');
+  }
+
+  const mFecha = texto.match(/(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2,4})/)
+    || texto.match(/DIA\s+(\d{1,2})\s+MES\s+(\d{1,2})\s+AN[O0]\s+(\d{2,4})/);
+  if (mFecha) {
+    const anio = mFecha[3].length === 2 ? '20' + mFecha[3] : mFecha[3];
+    datos.fecha = `${String(mFecha[1]).padStart(2, '0')}/${String(mFecha[2]).padStart(2, '0')}/${anio}`;
+  }
+
+  const pares = m4ParesCantidadPeso(textoOriginal);
+  if (pares.length) {
+    pares.forEach(p => {
+      if (p.cantidad === 3) datos.bolsasX3 += 1;
+      else if (p.cantidad === 2) datos.bolsasX2 += 1;
+      else datos.bolsasX1 += 1;
+      datos.pesos.push(p.peso);
+    });
+    return datos;
+  }
+
+  // Sin la columna de cantidad: se toman los decimales sueltos y se deduce la
+  // medida de las bolsas con los totales impresos en la guía.
+  const pesos = [];
+  String(textoOriginal || '').split(/\r?\n/).forEach(linea => {
+    if (/TOTAL|SUMA|JABAS|PAVOS|PESO\s+BRUTO|NETO/i.test(linea)) return;
+    (linea.match(/\d{1,2}[.,]\d{1,2}/g) || []).forEach(t => {
+      const n = m4NumeroOcr(t);
+      if (n !== null && n >= 1 && n <= 40) pesos.push(+n.toFixed(2));
+    });
+  });
+  if (!pesos.length) {
+    avisos.push('No se leyeron pesos en la foto. Escríbelos a mano o usa el texto pegado.');
+    return datos;
+  }
+
+  const mJabas = texto.match(/TOTAL\s+DE\s+JABAS\s*[:.\-]?\s*(\d{1,3})/);
+  const mPavos = texto.match(/TOTAL\s+DE\s+PAVOS\s*[:.\-]?\s*(\d{1,3})/);
+  const jabas = mJabas ? parseInt(mJabas[1], 10) : pesos.length;
+  const pavos = mPavos ? parseInt(mPavos[1], 10) : 0;
+  datos.pesos = pesos;
+  if (pavos && jabas) {
+    if (pavos === jabas * 3) datos.bolsasX3 = pesos.length;
+    else if (pavos === jabas * 2) datos.bolsasX2 = pesos.length;
+    else if (pavos === jabas) datos.bolsasX1 = pesos.length;
+  }
+  if (!datos.bolsasX1 && !datos.bolsasX2 && !datos.bolsasX3) {
+    datos.bolsasX2 = pesos.length;
+    avisos.push('No se pudo deducir cuántos pavos lleva cada bolsa: se asumió x2. Revísalo antes de guardar.');
+  }
+  return datos;
+}
+
+function m4OcrEstado(html) {
+  const el = document.getElementById('m4ScanEstado');
+  if (el) el.innerHTML = html;
+}
+
+function m4AbrirEscanerGuia(carroKey) {
+  openModal('Escanear guía de papel', `
+    <div class="space-y-3">
+      <p class="text-xs text-slate-600">
+        Toma la foto de la guía interna (o de la guía pluma) con la hoja plana y buena luz.
+        La app lee el N° de guía, el cliente, las bolsas (x3, x2, x1) y los pesos, y abre la
+        guía de despacho lista para revisar y guardar.
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label class="cursor-pointer px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="camera" class="w-4 h-4"></i>
+          <span>Tomar foto</span>
+          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="m4ProcesarFotoGuia(this, '${carroKey}')" />
+        </label>
+        <label class="cursor-pointer px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="image" class="w-4 h-4"></i>
+          <span>Elegir imagen</span>
+          <input type="file" accept="image/*" class="hidden" onchange="m4ProcesarFotoGuia(this, '${carroKey}')" />
+        </label>
+      </div>
+      <div id="m4ScanEstado" class="text-xs text-slate-500"></div>
+      <div id="m4ScanPreview"></div>
+      <div id="m4ScanResultado"></div>
+      <div class="border-t border-slate-200 pt-3 space-y-1.5">
+        <label class="block text-[10px] font-bold text-slate-600 uppercase">Si la foto no se lee, pega el texto de la guía</label>
+        <textarea id="m4ScanPegar" rows="3" placeholder="CLIENTE: WALTER CENTENO&#10;COD. 197&#10;2 14.6&#10;2 14.2&#10;1 8.0" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono text-xs"></textarea>
+        <button type="button" onclick="m4LeerGuiaPegada('${carroKey}')" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold">
+          Leer texto pegado
+        </button>
+      </div>
+    </div>
+  `, `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-slate-800 font-semibold text-xs">Cancelar</button>`);
+}
+
+async function m4ProcesarFotoGuia(input, carroKey) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  const preview = document.getElementById('m4ScanPreview');
+  const resultado = document.getElementById('m4ScanResultado');
+  if (resultado) resultado.innerHTML = '';
+  if (preview) {
+    const url = URL.createObjectURL(file);
+    preview.innerHTML = `<img src="${url}" alt="Guía de papel" class="w-full max-h-52 object-contain rounded-xl border border-slate-200 bg-slate-50" />`;
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+  }
+  m4OcrEstado('Leyendo la guía… <span id="m4ScanPct" class="font-mono font-bold">0%</span>');
+
+  try {
+    const Tesseract = await m3CargarOcr();
+    let mejorTexto = '';
+    let mejorPares = -1;
+    const intentos = [{ modo: 'contraste', psm: 6 }, { modo: 'contraste', psm: 4 }];
+    for (const intento of intentos) {
+      const canvas = await m3PrepararImagenParaOcr(file, intento.modo);
+      const { data } = await Tesseract.recognize(canvas, 'eng', {
+        tessedit_pageseg_mode: String(intento.psm),
+        preserve_interword_spaces: '1',
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            const el = document.getElementById('m4ScanPct');
+            if (el) el.textContent = `${Math.round((m.progress || 0) * 100)}%`;
+          }
+        }
+      });
+      const texto = (data && data.text) || '';
+      const pares = m4ParesCantidadPeso(texto).length;
+      if (pares > mejorPares) { mejorPares = pares; mejorTexto = texto; }
+      if (mejorPares >= 2) break;
+    }
+    const datos = m4ParsearGuiaTexto(mejorTexto);
+    if (!datos.pesos.length) {
+      m4OcrEstado('<span class="text-red-700 font-bold">No se reconocieron datos.</span> Prueba con más luz, la hoja plana y la cámara recta; o pega el texto abajo.');
+      return;
+    }
+    m4OcrEstado('<span class="text-emerald-700 font-bold">Guía leída.</span> Revisa los datos antes de generar la guía.');
+    m4RenderGuiaLeida(datos, carroKey);
+  } catch (error) {
+    const motivo = error && error.message === 'sin-conexion'
+      ? 'El lector de fotos necesita internet la primera vez. Revisa tu conexión o pega el texto de la guía.'
+      : 'El lector de fotos no está disponible ahora. Pega el texto de la guía para continuar.';
+    m4OcrEstado(`<span class="text-red-700 font-bold">No se pudo leer la foto.</span> ${motivo}`);
+  }
+}
+
+function m4LeerGuiaPegada(carroKey) {
+  const el = document.getElementById('m4ScanPegar');
+  const texto = el ? el.value : '';
+  if (!texto.trim()) {
+    showToast('Pega el texto de la guía primero.', 'error');
+    return;
+  }
+  const datos = m4ParsearGuiaTexto(texto);
+  if (!datos.pesos.length) {
+    showToast('No se encontraron pesos en el texto pegado.', 'error');
+    return;
+  }
+  m4OcrEstado('<span class="text-emerald-700 font-bold">Texto leído.</span> Revisa los datos antes de generar la guía.');
+  m4RenderGuiaLeida(datos, carroKey);
+}
+
+function m4RenderGuiaLeida(datos, carroKey) {
+  const cont = document.getElementById('m4ScanResultado');
+  if (!cont) return;
+  const avisos = datos.avisos.length
+    ? `<div class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-900 space-y-0.5">${datos.avisos.map(a => `<div>• ${a}</div>`).join('')}</div>`
+    : '';
+  cont.innerHTML = `
+    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3">
+      ${avisos}
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Guía</label>
+          <input type="text" id="m4ScanGuia" value="${escAttr(datos.guia || '')}" class="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-mono text-xs font-bold text-center" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Bolsas x3</label>
+          <input type="number" id="m4ScanX3" min="0" value="${datos.bolsasX3}" class="w-full px-2 py-1.5 rounded-lg border border-emerald-300 text-xs font-extrabold text-center" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-blue-900 uppercase mb-1">Bolsas x2</label>
+          <input type="number" id="m4ScanX2" min="0" value="${datos.bolsasX2}" class="w-full px-2 py-1.5 rounded-lg border border-blue-300 text-xs font-extrabold text-center" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">Bolsas x1</label>
+          <input type="number" id="m4ScanX1" min="0" value="${datos.bolsasX1}" class="w-full px-2 py-1.5 rounded-lg border border-amber-300 text-xs font-extrabold text-center" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Cliente de la guía</label>
+        ${clientePickerHTML('m4ScanCliente', datos.codigo || '', 'Elige el cliente…', true)}
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Pesos por bolsa (kg)</label>
+        <textarea id="m4ScanPesos" rows="2" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono text-xs">${escHtml(datos.pesos.join(', '))}</textarea>
+      </div>
+      <button type="button" onclick="m4AplicarGuiaLeida('${carroKey}')" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+        Generar guía de despacho con estos datos
+      </button>
+    </div>
+  `;
+  if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+}
+
+function m4AplicarGuiaLeida(carroKey) {
+  const codigo = (document.getElementById('m4ScanClienteCod') || {}).value || '';
+  if (!codigo) {
+    showToast('Elige el cliente antes de generar la guía.', 'error');
+    return;
+  }
+  const pesos = ((document.getElementById('m4ScanPesos') || {}).value || '')
+    .split(/[\s,;]+/)
+    .map(t => m4NumeroOcr(t))
+    .filter(n => n !== null && n > 0);
+  if (!pesos.length) {
+    showToast('Falta el peso de las bolsas.', 'error');
+    return;
+  }
+  const prefill = {
+    guia: ((document.getElementById('m4ScanGuia') || {}).value || '').trim(),
+    bolsasX3: parseInt((document.getElementById('m4ScanX3') || {}).value, 10) || 0,
+    bolsasX2: parseInt((document.getElementById('m4ScanX2') || {}).value, 10) || 0,
+    bolsasX1: parseInt((document.getElementById('m4ScanX1') || {}).value, 10) || 0,
+    pesos
+  };
+  closeModal();
+  openNuevaGuiaChoferModal(carroKey, codigo, '', prefill);
+}
+
+// ============================================================================
 // 8. MÓDULO 4: DESPACHO A CLIENTE — APP MÓVIL CHOFER (PESO X PESO + FOTO)
 // ============================================================================
 
@@ -5063,6 +5371,10 @@ function renderModule4() {
               <i data-lucide="calendar-clock" class="w-4 h-4"></i>
               <span>Corregir día (${rutaList.length})</span>
             </button>` : ''}
+          <button onclick="m4AbrirEscanerGuia('${carroKey}')" class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <i data-lucide="scan-line" class="w-4 h-4"></i>
+            <span>Escanear guía</span>
+          </button>
           <button onclick="openNuevaGuiaChoferModal('${carroKey}')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
             <i data-lucide="plus-circle" class="w-4 h-4"></i>
             <span>+ Nueva Guía Entrega</span>
@@ -5196,11 +5508,13 @@ function renderModule4() {
   `;
 }
 
-function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios = '') {
+function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios = '', prefill = null) {
   const cfg = CARROS_CONFIG[carroKey];
-  const nextGuia = String(cfg.nextNum).padStart(6, '0');
-  const defaultB2 = 4;
-  const defaultB1 = 2;
+  const leida = !!(prefill && (prefill.guia || (prefill.pesos || []).length));
+  const nextGuia = String(leida && prefill.guia ? prefill.guia : cfg.nextNum).padStart(6, '0');
+  const defaultB2 = leida ? (prefill.bolsasX2 || 0) : 4;
+  const defaultB1 = leida ? (prefill.bolsasX1 || 0) : 2;
+  const defaultB3 = leida ? (prefill.bolsasX3 || 0) : 0;
   const viajesCarro = getViajesDeCanal(carroKey);
   const viajeDefault = viajesCarro.find(v => v.fecha === appState.activeDay) || viajesCarro[0] || null;
 
@@ -5208,6 +5522,11 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
     `Nueva Guía Entrega — Carro ${carroKey}`,
     `
       <form onsubmit="saveNuevaGuiaChofer(event, '${carroKey}')" class="space-y-4">
+        ${leida ? `
+          <div class="bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-2 text-[11px] text-emerald-900 font-semibold flex items-center gap-2">
+            <i data-lucide="scan-line" class="w-4 h-4 text-emerald-700"></i>
+            <span>Datos leídos de la foto de la guía. Revisa el cliente, las bolsas y los pesos antes de guardar.</span>
+          </div>` : ''}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente *</label>
@@ -5245,7 +5564,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
           </div>
           <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
             <label class="block text-[10px] font-bold text-emerald-900 uppercase mb-1">Bolsas X3 Pavos</label>
-            <input type="number" id="ngBolsasX3" min="0" max="20" value="0" oninput="rebuildChoferPesosGrid('ng')" class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-sm font-extrabold text-center" />
+            <input type="number" id="ngBolsasX3" min="0" max="20" value="${defaultB3}" oninput="rebuildChoferPesosGrid('ng')" class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-sm font-extrabold text-center" />
           </div>
         </div>
 
@@ -5306,7 +5625,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
 
         <div>
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Observación de Entrega</label>
-          <input type="text" id="ngObs" placeholder="Ej. Entregado conforme en puesto..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input type="text" id="ngObs" value="${leida ? escAttr(prefill.observacion || '') : ''}" placeholder="Ej. Entregado conforme en puesto..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
         </div>
 
         <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow">
@@ -5317,7 +5636,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
     `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 text-slate-800 font-semibold text-xs">Cancelar</button>`
   );
 
-  rebuildChoferPesosGrid('ng');
+  rebuildChoferPesosGrid('ng', (prefill && prefill.pesos) || []);
   updateNgViajeInfo(carroKey);
   updateNgTaraFields();
   if (preselectVarios) {
@@ -5565,7 +5884,12 @@ function saveNuevaGuiaChofer(e, carroKey) {
     return;
   }
 
-  CARROS_CONFIG[carroKey].nextNum += 1;
+  const numGuia = parseInt(String(guiaInterna).replace(/\D/g, ''), 10);
+  if (!isNaN(numGuia) && numGuia >= CARROS_CONFIG[carroKey].nextNum) {
+    CARROS_CONFIG[carroKey].nextNum = numGuia + 1;
+  } else {
+    CARROS_CONFIG[carroKey].nextNum += 1;
+  }
 
   const now = new Date();
   const hora = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');

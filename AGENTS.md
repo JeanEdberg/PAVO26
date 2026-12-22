@@ -286,6 +286,20 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
   `renderApp()`, así que las guías de otro dispositivo también se reflejan.
 
+## Escanear la guía de papel (M4)
+
+- Botón "Escanear guía" en la cabecera de M4 (`m4AbrirEscanerGuia`): foto con la cámara
+  o imagen de galería, OCR en el navegador (reutiliza `m3CargarOcr` +
+  `m3PrepararImagenParaOcr`) y `m4ParsearGuiaTexto()` extrae N° de guía, cliente
+  (por `COD.` o por nombre del catálogo), fecha, bolsas x3/x2/x1 y pesos.
+- Los pares cantidad/peso salen de `m4ParesCantidadPeso()` (columna CANTD del talonario);
+  si no hay columna, deduce la medida con `TOTAL DE JABAS` / `TOTAL DE PAVOS` y avisa
+  cuando asume x2.
+- Antes de crear nada se muestra un resumen editable; al confirmar se abre
+  `openNuevaGuiaChoferModal(carroKey, codigo, '', prefill)` con los datos cargados y el
+  correlativo del carro se ajusta si el N° leído es mayor.
+- Si el OCR falla, el mismo modal acepta pegar el texto de la guía (`m4LeerGuiaPegada`).
+
 ## Reportes de la base de datos (M5)
 
 - `m5BaseDatosDatos()` arma la base consolidada del día activo respetando los filtros de
