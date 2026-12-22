@@ -980,7 +980,7 @@ const ROLES_PERMISSIONS = {
     name: 'Gerencia / Admin',
     label: 'Administración',
     emoji: '👑',
-    allowedModules: [1, 2, 3, 4, 5, 6, 7],
+    allowedModules: [1, 2, 3, 4, 5, 6, 7, 8],
     defaultModule: 1,
     lockedCarro: null,
     badgeText: 'Acceso Total',
@@ -1028,7 +1028,7 @@ const DEV_USER = {
   nombre: 'Jean Edberg Guevara Escobar (Desarrollador)',
   rol: 'ADMIN',
   estado: 'ACTIVO',
-  modulos: [1, 2, 3, 4, 5, 6, 7],
+  modulos: [1, 2, 3, 4, 5, 6, 7, 8],
   lockedCarro: null,
   soloIngreso: false,
   esDev: true
@@ -1052,7 +1052,7 @@ function getPerms() {
   const u = getActiveUser();
   const base = ROLES_PERMISSIONS[u.rol] || ROLES_PERMISSIONS.ADMIN;
   let modulos = Array.isArray(u.modulos) && u.modulos.length ? u.modulos.slice() : base.allowedModules.slice();
-  if (u.rol !== 'ADMIN') modulos = modulos.filter(m => m !== 7);
+  if (u.rol !== 'ADMIN') modulos = modulos.filter(m => m !== 7 && m !== 8);
   modulos.sort((a, b) => a - b);
   const lockedCarro = u.rol === 'CHOFER' ? (u.lockedCarro || null) : null;
   return {
@@ -1064,7 +1064,7 @@ function getPerms() {
     defaultModule: modulos.includes(base.defaultModule) ? base.defaultModule : (modulos[0] || 1),
     lockedCarro,
     soloIngreso: u.rol === 'VENDEDOR' && !!u.soloIngreso,
-    badgeText: u.rol === 'ADMIN' ? `${modulos.length}/7 Módulos (Maestro)` : `${modulos.length}/7 Módulos`,
+    badgeText: u.rol === 'ADMIN' ? `${modulos.length}/8 Módulos (Maestro)` : `${modulos.length}/8 Módulos`,
     bannerClass: base.bannerClass,
     bannerMsg: u.rol === 'CHOFER' && lockedCarro
       ? `Perfil Chofer (${CARROS_CONFIG[lockedCarro] ? CARROS_CONFIG[lockedCarro].label : lockedCarro}): Acceso exclusivo a tu hoja de ruta para registrar guías peso por peso y tomar foto de conformidad.`
@@ -1631,7 +1631,8 @@ const MODULES_META = [
   { id: 4, title: '4. Despacho Chofer', icon: 'truck' },
   { id: 5, title: '5. Resumen General', icon: 'database' },
   { id: 6, title: '6. Cálculo de Cuenta', icon: 'calculator' },
-  { id: 7, title: '7. Configuración y Maestros', icon: 'settings' }
+  { id: 7, title: '7. Cuentas CAMAL', icon: 'receipt-text' },
+  { id: 8, title: '8. Configuración y Maestros', icon: 'settings' }
 ];
 
 const CAMPAIGN_YEAR = 2026;
@@ -1671,6 +1672,18 @@ function migrarFechasCampana() {
     appState.ui.diaInicialAjustado = true;
     if (diaBloqueado(appState.activeDay)) appState.activeDay = diaOperativoInicial();
   }
+  migrarModulosUsuarios();
+}
+
+// El 7 pasó a ser Cuentas CAMAL y Configuración es el 8: quien tenía el 7
+// (Configuración) recibe también el 8 para no perder el acceso.
+function migrarModulosUsuarios() {
+  (appState.usuarios || []).forEach(u => {
+    if (!Array.isArray(u.modulos)) return;
+    if (u.modulos.includes(7) && !u.modulos.includes(8)) {
+      u.modulos = u.modulos.concat([8]).sort((a, b) => a - b);
+    }
+  });
 }
 
 function changeActiveUser(userId) {
@@ -6110,12 +6123,38 @@ function renderModule5() {
 
 const M6_FORMAS_PAGO = ['TRANSFERENCIA', 'YAPE', 'PLIN', 'EFECTIVO'];
 
-function fechaKey(f) {
-  const partes = String(f || '').split('/');
+// Fecha interna del sistema: DD/MM/YYYY. Un <input type="date"> entrega
+// YYYY-MM-DD, así que se convierte al guardar para que el orden cronológico
+// del extracto siga funcionando con fechas fuera de la campaña (30/12, 05/01...).
+function isoADdMmAaaa(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso || '').trim();
+}
+
+function ddMmAaaaAIso(fecha) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(fecha || '').trim());
+  if (!m) return '';
+  return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+}
+
+// Clave de orden: acepta DD/MM/YYYY y YYYY-MM-DD.
+function parseCampaignDateSortKey(fecha) {
+  const s = String(fecha || '').trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (iso) return `${iso[1]}${iso[2]}${iso[3]}`;
+  const partes = s.split('/');
   if (partes.length === 3) {
     return `${partes[2]}${partes[1].padStart(2, '0')}${partes[0].padStart(2, '0')}`;
   }
-  return String(f || '');
+  return s;
+}
+
+function fechaKey(f) {
+  return parseCampaignDateSortKey(f);
+}
+
+function esFechaValida(fecha) {
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(String(fecha || '').trim());
 }
 
 function m6SetVista(vista) {
@@ -6610,9 +6649,8 @@ function renderM6Extracto() {
             </div>
             <div>
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Fecha Pago</label>
-              <select id="m6AbFecha" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
-                ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${d.date === fechaDefault ? 'selected' : ''}>${d.date}</option>`).join('')}
-              </select>
+              <input type="date" id="m6AbFecha" value="${ddMmAaaaAIso(fechaDefault)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
+              <span class="block text-[9px] text-slate-500 mt-1">Libre: puede ser cualquier fecha (ej. 30/12 o 02/01).</span>
             </div>
             <div>
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Monto (S/)</label>
@@ -6683,13 +6721,13 @@ function m6SetClienteVarios(valor) {
 
 function m6RegistrarAbono(e) {
   e.preventDefault();
-  if (diaBloqueado(document.getElementById('m6AbFecha').value)) {
-    avisoDiaBloqueado(document.getElementById('m6AbFecha').value);
-    return;
-  }
   const cuentaKey = appState.ui.m6CodigoCliente;
   const { codigo, varios } = m6SplitCuentaKey(cuentaKey);
-  const fecha = document.getElementById('m6AbFecha').value;
+  const fecha = isoADdMmAaaa(document.getElementById('m6AbFecha').value);
+  if (!esFechaValida(fecha)) {
+    showToast('Ingresa la fecha de pago.', 'error');
+    return;
+  }
   const monto = parseFloat(document.getElementById('m6AbMonto').value);
   const formaPago = document.getElementById('m6AbForma').value;
   const operacion = (document.getElementById('m6AbOperacion').value || '').trim();
@@ -6732,8 +6770,8 @@ function m6EditarAbono(id) {
     `
       <div class="space-y-3 text-xs">
         <div>
-          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Día</label>
-          ${selectorDiaHTML('abEdFecha', ab.fecha)}
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Fecha del abono</label>
+          <input type="date" id="abEdFecha" value="${ddMmAaaaAIso(ab.fecha)}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-bold" />
         </div>
         <div>
           <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Monto (S/)</label>
@@ -6759,9 +6797,13 @@ function m6GuardarAbonoEditado(id) {
   }
   const ab = appState.abonos.find(a => a.id === id);
   if (!ab) return;
-  const fecha = document.getElementById('abEdFecha').value;
+  const fecha = isoADdMmAaaa(document.getElementById('abEdFecha').value);
   const monto = parseFloat(document.getElementById('abEdMonto').value);
   const formaPago = document.getElementById('abEdForma').value;
+  if (!esFechaValida(fecha)) {
+    showToast('Ingresa una fecha válida para el abono.', 'error');
+    return;
+  }
   if (isNaN(monto) || monto <= 0) {
     showToast('Ingresa un monto válido mayor a 0.', 'error');
     return;
@@ -6897,7 +6939,7 @@ function m6ImprimirConsolidado() {
         </tr>
       </tfoot>
     </table>
-    <div class="foot">Peso neto = peso bruto − tara de jabas (jabas &times; kg por jaba, pavo vivo) − descuento manual por merma / buche / agua (pavo faenado). Precios del maestro de clientes (Módulo 7).</div>
+    <div class="foot">Peso neto = peso bruto − tara de jabas (jabas &times; kg por jaba, pavo vivo) − descuento manual por merma / buche / agua (pavo faenado). Precios del maestro de clientes (Módulo 8 - Configuración).</div>
   `);
 }
 
@@ -6992,7 +7034,776 @@ function exportCuentaWhatsApp(cuentaKey) {
 }
 
 // ============================================================================
-// 11. MÓDULO 7: CONFIGURACIÓN Y MAESTROS (SOLO ADMINISTRACIÓN)
+// 11. MÓDULO 7: CUENTAS CAMAL (PLANTA DE FAENAMIENTO)
+//     Misma dinámica que el Módulo 6, pero solo con las guías del canal CAMAL.
+// ============================================================================
+
+const M7C_CANAL = 'CAMAL';
+const M7C_FORMAS_PAGO = ['EFECTIVO', 'YAPE', 'PLIN', 'TRANSFERENCIA'];
+
+function m7cSetVista(vista) {
+  appState.ui.m7cVista = vista;
+  renderModuleOnly();
+}
+
+function m7cSetDia(dia) {
+  appState.ui.m7cDiaFiltro = dia;
+  renderModuleOnly();
+}
+
+function m7cSetCuenta(cuentaKey) {
+  appState.ui.m7cCuenta = cuentaKey;
+  renderModuleOnly();
+}
+
+function m7cDiaLabel(dia) {
+  if (dia === 'TODOS') return 'Todos los Días (General 20-24/12)';
+  const d = CAMPAIGN_DAYS.find(x => x.date === dia);
+  return d ? `${d.date} — ${d.label}` : dia;
+}
+
+function m7cGuias() {
+  return appState.despachos.filter(d => d.canal === M7C_CANAL && !estaAnulada(d));
+}
+
+// Solo se pueden elegir cuentas con guías CAMAL.
+function m7cCuentasDisponibles() {
+  const mapa = new Map();
+  m7cGuias().forEach(d => {
+    const key = m6CuentaKey(d.codigoCliente, d.clienteVarios);
+    if (!mapa.has(key)) {
+      mapa.set(key, { key, codigo: d.codigoCliente, varios: d.clienteVarios || null, nombre: m6NombreCuenta(key) });
+    }
+  });
+  return Array.from(mapa.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+function m7cCuentaActual() {
+  const lista = m7cCuentasDisponibles();
+  const sel = appState.ui.m7cCuenta;
+  if (lista.some(c => c.key === sel)) return sel;
+  return lista.length ? lista[0].key : '';
+}
+
+// Los abonos son por cliente: si el cliente solo compra en CAMAL se descuentan
+// todos; si además tiene guías de otros canales, solo los marcados como CAMAL.
+function m7cAbonosDeCuenta(cuentaKey) {
+  const tieneOtrasGuias = appState.despachos.some(d =>
+    !estaAnulada(d) && d.canal !== M7C_CANAL && m6CoincideCuenta(cuentaKey, d.codigoCliente, d.clienteVarios));
+  return appState.abonos.filter(a =>
+    !estaAnulada(a) &&
+    m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios) &&
+    (tieneOtrasGuias ? a.canal === M7C_CANAL : true));
+}
+
+function getConsolidadoCamal() {
+  const dia = appState.ui.m7cDiaFiltro || 'TODOS';
+  const guias = m7cGuias()
+    .filter(d => dia === 'TODOS' || d.fecha === dia)
+    .slice()
+    .sort((a, b) => fechaKey(a.fecha).localeCompare(fechaKey(b.fecha)) || String(a.guiaInterna).localeCompare(String(b.guiaInterna)));
+
+  const total = { guias: 0, bolsas: 0, pavos: 0, bruto: 0, taraJabas: 0, descuento: 0, neto: 0, monto: 0 };
+
+  const filas = guias.map(d => {
+    const m = getDespachoMetrics(d);
+    const cfg = getCuentaCfg(d.codigoCliente);
+    const tar = getGuiaTaras(d);
+    const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
+    const monto = neto * cfg.precioKg;
+
+    total.guias += 1;
+    total.bolsas += m.totalBolsas;
+    total.pavos += m.totalPavos;
+    total.bruto += m.pesoBruto;
+    total.taraJabas += tar.taraJabas;
+    total.descuento += tar.descuentoKg;
+    total.neto += neto;
+    total.monto += monto;
+
+    return {
+      d,
+      m,
+      cfg,
+      tar,
+      nombre: d.cliente || m6NombreCuenta(m6CuentaKey(d.codigoCliente, d.clienteVarios)),
+      taraJabas: tar.taraJabas,
+      descuento: tar.descuentoKg,
+      tara: tar.taraJabas + tar.descuentoKg,
+      neto,
+      monto
+    };
+  });
+
+  return { dia, filas, total };
+}
+
+function getExtractoCamal(cuentaKey) {
+  const cfg = getCuentaCfg(cuentaKey);
+  const movs = [];
+
+  m7cGuias()
+    .filter(d => m6CoincideCuenta(cuentaKey, d.codigoCliente, d.clienteVarios))
+    .forEach(d => {
+      const cfgGuia = getCuentaCfg(m6CuentaKey(d.codigoCliente, d.clienteVarios));
+      const m = getDespachoMetrics(d);
+      const tar = getGuiaTaras(d);
+      const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
+      movs.push({
+        tipo: 'CARGO',
+        fecha: d.fecha,
+        orden: 0,
+        canal: d.canal,
+        guia: d.guiaInterna,
+        guiaPluma: d.guiaPluma || '',
+        bolsas: m.totalBolsas,
+        pavos: m.totalPavos,
+        bruto: m.pesoBruto,
+        taraJabas: tar.taraJabas,
+        descuento: tar.descuentoKg,
+        descuentoMotivo: tar.descuentoMotivo,
+        pesoJabaKg: tar.pesoJabaKg,
+        tara: tar.taraJabas + tar.descuentoKg,
+        neto,
+        precio: cfgGuia.precioKg,
+        monto: neto * cfgGuia.precioKg,
+        tipoProducto: getDespachoTipoProducto(d)
+      });
+    });
+
+  m7cAbonosDeCuenta(cuentaKey).forEach(a => {
+    movs.push({
+      tipo: 'ABONO',
+      fecha: a.fecha,
+      orden: 1,
+      formaPago: a.formaPago || 'EFECTIVO',
+      operacion: a.operacion || '',
+      nota: a.nota || '',
+      canal: a.canal || '',
+      monto: a.monto,
+      abonoId: a.id
+    });
+  });
+
+  movs.sort((a, b) =>
+    parseCampaignDateSortKey(a.fecha).localeCompare(parseCampaignDateSortKey(b.fecha)) ||
+    a.orden - b.orden ||
+    String(a.guia || '').localeCompare(String(b.guia || '')));
+
+  let saldo = 0;
+  movs.forEach(mv => {
+    saldo += mv.tipo === 'CARGO' ? mv.monto : -mv.monto;
+    mv.saldo = saldo;
+  });
+
+  const kpis = movs.reduce((acc, mv) => {
+    if (mv.tipo === 'CARGO') {
+      acc.pavos += mv.pavos;
+      acc.neto += mv.neto;
+      acc.guias += 1;
+      acc.consumo += mv.monto;
+    } else {
+      acc.abonos += mv.monto;
+    }
+    return acc;
+  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0 });
+  kpis.saldo = kpis.consumo - kpis.abonos;
+
+  return { cfg, movs, kpis };
+}
+
+function m7cKpi(label, value, sub, cls) {
+  return `
+    <div class="bg-white rounded-2xl border border-purple-200 p-3.5 shadow-sm">
+      <span class="block text-[10px] font-bold uppercase tracking-wide text-purple-700">${label}</span>
+      <div class="text-lg font-mono font-extrabold mt-1 ${cls || 'text-purple-950'}">${value}</div>
+      ${sub ? `<div class="text-[10px] text-slate-400 mt-0.5">${sub}</div>` : ''}
+    </div>
+  `;
+}
+
+function renderModule7() {
+  const vista = appState.ui.m7cVista || 'CONSOLIDADO';
+  const dia = appState.ui.m7cDiaFiltro || 'TODOS';
+
+  return `
+    <div class="space-y-5">
+      <div class="bg-gradient-to-r from-purple-900 via-purple-800 to-purple-700 text-white rounded-2xl p-4 sm:p-5 shadow-md">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-mono text-purple-200">PLANTA DE FAENAMIENTO &bull; CANAL EXCLUSIVO</span>
+            <h2 class="text-xl font-bree mt-0.5">Cuentas CAMAL</h2>
+            <p class="text-xs text-purple-100">Liquidación de las guías atendidas por la planta de faenamiento (canal CAMAL).</p>
+          </div>
+          <span class="self-start px-3 py-1.5 rounded-xl bg-purple-50 text-purple-900 text-[11px] font-extrabold tracking-wide">CAMAL</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200 p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+          <button onclick="m7cSetVista('CONSOLIDADO')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition ${vista === 'CONSOLIDADO' ? 'bg-purple-900 text-white shadow' : 'bg-purple-50 text-purple-800 hover:bg-purple-100'}">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            <span>Consolidado CAMAL por Día</span>
+          </button>
+          <button onclick="m7cSetVista('EXTRACTO')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition ${vista === 'EXTRACTO' ? 'bg-purple-900 text-white shadow' : 'bg-purple-50 text-purple-800 hover:bg-purple-100'}">
+            <i data-lucide="file-text" class="w-4 h-4"></i>
+            <span>Extracto Cliente CAMAL</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-1.5 text-[10px] font-bold uppercase text-purple-800">
+            <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
+            Filtrar Día
+          </label>
+          <select onchange="m7cSetDia(this.value)" class="px-3 py-2 rounded-xl border-2 border-purple-600 bg-purple-50/40 text-xs font-extrabold text-slate-900">
+            <option value="TODOS" ${dia === 'TODOS' ? 'selected' : ''}>Todos los Días (General 20-24/12)</option>
+            ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${dia === d.date ? 'selected' : ''}>${d.date}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      ${vista === 'EXTRACTO' ? renderM7Extracto() : renderM7Consolidado()}
+    </div>
+  `;
+}
+
+// ------------------------------------------------ VISTA 1: CONSOLIDADO CAMAL
+function renderM7Consolidado() {
+  const { dia, filas, total } = getConsolidadoCamal();
+
+  const rowsHtml = filas.map(f => `
+    <tr class="hover:bg-purple-50/60">
+      <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${f.d.fecha}</td>
+      <td class="px-3 py-2.5">
+        <div class="font-bold text-slate-900 leading-tight">${f.nombre}</div>
+        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+          <span class="font-mono text-[10px] font-extrabold text-purple-800">[${f.d.codigoCliente}]</span>
+          ${getTipoProductoBadge(getDespachoTipoProducto(f.d))}
+        </div>
+      </td>
+      <td class="px-3 py-2.5">${getCanalBadge(f.d.canal)}</td>
+      <td class="px-3 py-2.5">
+        <div class="font-mono font-bold text-slate-900">#${f.d.guiaInterna}</div>
+        ${f.d.guiaPluma ? `<div class="text-[10px] text-slate-500">GP: ${f.d.guiaPluma}</div>` : ''}
+      </td>
+      <td class="px-3 py-2.5 text-center font-bold">${f.m.totalBolsas}</td>
+      <td class="px-3 py-2.5 text-right font-mono">${f.m.pesoBruto.toFixed(2)} kg</td>
+      <td class="px-3 py-2.5 text-right font-mono ${f.tara > 0 ? 'text-red-600' : 'text-slate-400'}">
+        ${f.tara > 0 ? `-${f.tara.toFixed(2)} kg` : '0.00 kg'}
+        ${f.tara > 0 ? `<div class="text-[9px] text-slate-400 font-sans">${f.taraJabas > 0 ? `${f.m.totalBolsas} &times; ${f.tar.pesoJabaKg.toFixed(2)}` : ''}${f.taraJabas > 0 && f.descuento > 0 ? ' + ' : ''}${f.descuento > 0 ? (f.tar.descuentoMotivo || 'Merma') : ''}</div>` : ''}
+      </td>
+      <td class="px-3 py-2.5 text-right font-mono font-bold text-purple-950 bg-purple-50/70">${f.neto.toFixed(2)} kg</td>
+      <td class="px-3 py-2.5 text-right font-mono">S/ ${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/60">S/ ${fmtMoney(f.monto)}</td>
+    </tr>
+  `).join('');
+
+  return `
+    <div class="space-y-4">
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        ${m7cKpi('Guías CAMAL', `${total.guias}`, `${total.bolsas} bolsas / jabas`)}
+        ${m7cKpi('Total Pavos CAMAL', `${total.pavos} und`, 'Aves despachadas a planta', 'text-emerald-800')}
+        ${m7cKpi('Peso Bruto / Tara', `${total.bruto.toFixed(2)} kg`, `Tara: ${(total.taraJabas + total.descuento).toFixed(2)} kg &bull; Neto: ${total.neto.toFixed(2)} kg`)}
+        ${m7cKpi('Peso Neto CAMAL', `${total.neto.toFixed(2)} kg`, 'Base de liquidación CAMAL', 'text-purple-950')}
+        <div class="bg-purple-900 text-white rounded-2xl border border-purple-800 p-3.5 shadow-md">
+          <span class="block text-[10px] font-bold uppercase tracking-wide text-purple-200">Venta Total CAMAL (S/)</span>
+          <div class="text-lg font-mono font-extrabold mt-1">S/ ${fmtMoney(total.monto)}</div>
+          <div class="text-[10px] text-purple-200/80 mt-0.5">Peso neto &times; precio x kg</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200 overflow-hidden">
+        <div class="bg-purple-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-mono text-purple-200">CONSOLIDADO CAMAL &bull; ${m7cDiaLabel(dia).toUpperCase()}</span>
+            <h2 class="text-lg font-bree">Cuentas por Cobrar — Planta de Faenamiento</h2>
+            <p class="text-xs text-purple-100">${total.guias} guías CAMAL &bull; vivo: tara de jabas pesada &bull; faenado: descuento por merma / buche / agua</p>
+          </div>
+          <button onclick="m7cImprimirConsolidado()" class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-600 border border-purple-500 text-white text-xs font-bold shadow flex items-center gap-1.5 shrink-0">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span>Imprimir Cuadre CAMAL</span>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-purple-950 text-purple-100 uppercase text-[10px]">
+              <tr>
+                <th class="px-3 py-2.5">Fecha</th>
+                <th class="px-3 py-2.5">Cliente</th>
+                <th class="px-3 py-2.5">Canal</th>
+                <th class="px-3 py-2.5">Guía CAMAL</th>
+                <th class="px-3 py-2.5 text-center">Bolsas / Jaba</th>
+                <th class="px-3 py-2.5 text-right">Peso Bruto</th>
+                <th class="px-3 py-2.5 text-right">Tara</th>
+                <th class="px-3 py-2.5 text-right bg-purple-900 text-purple-100">Peso Neto</th>
+                <th class="px-3 py-2.5 text-right">Precio</th>
+                <th class="px-3 py-2.5 text-right bg-emerald-950 text-emerald-300">Monto S/</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${rowsHtml || `<tr><td colspan="10" class="p-6 text-center text-slate-500">No hay guías CAMAL registradas para el día seleccionado.</td></tr>`}
+            </tbody>
+            <tfoot class="bg-purple-50 font-bold text-slate-900 border-t-2 border-purple-300">
+              <tr>
+                <td colspan="4" class="px-3 py-3 text-right uppercase">Totales CAMAL (${total.guias} guías):</td>
+                <td class="px-3 py-3 text-center">${total.bolsas}</td>
+                <td class="px-3 py-3 text-right font-mono">${total.bruto.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-red-600">-${(total.taraJabas + total.descuento).toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-purple-950 font-extrabold">${total.neto.toFixed(2)} kg</td>
+                <td class="px-3 py-3"></td>
+                <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${fmtMoney(total.monto)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="px-5 py-3 bg-purple-50/60 border-t border-purple-200 text-[11px] text-slate-600">
+          Solo guías del canal CAMAL. Peso neto = peso bruto − tara de jabas − descuento manual (merma / buche / agua), con el precio por kg del maestro de clientes.
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// --------------------------------------------------- VISTA 2: EXTRACTO CAMAL
+function renderM7Extracto() {
+  const cuentas = m7cCuentasDisponibles();
+  const cuentaKey = m7cCuentaActual();
+  const dia = appState.ui.m7cDiaFiltro || 'TODOS';
+
+  if (!cuentaKey) {
+    return `
+      <div class="bg-white rounded-2xl border border-purple-200 p-8 text-center text-sm text-slate-500">
+        Aún no hay guías del canal CAMAL. Registra o corrige guías en el Módulo 4 (unidad PLANTA DE FAENAMIENTO) para ver sus cuentas.
+      </div>
+    `;
+  }
+
+  const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
+  const { cfg, movs, kpis } = getExtractoCamal(cuentaKey);
+  const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
+
+  const formaPagoBadge = (fp) => {
+    const estilos = {
+      TRANSFERENCIA: 'bg-blue-100 text-blue-900 border-blue-300',
+      YAPE: 'bg-violet-100 text-violet-900 border-violet-300',
+      PLIN: 'bg-amber-100 text-amber-900 border-amber-300',
+      EFECTIVO: 'bg-emerald-100 text-emerald-900 border-emerald-300'
+    };
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${estilos[fp] || 'bg-slate-100 text-slate-700 border-slate-300'}">${fp}</span>`;
+  };
+
+  const rowsHtml = visibles.map(mv => {
+    if (mv.tipo === 'CARGO') {
+      return `
+        <tr class="hover:bg-purple-50/60">
+          <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
+          <td class="px-3 py-2.5">${getCanalBadge(mv.canal)}</td>
+          <td class="px-3 py-2.5">
+            <div class="font-mono font-bold text-slate-900">#${mv.guia}</div>
+            <div class="text-[10px] text-slate-500">${mv.pavos} pavos ${mv.tipoProducto === 'VIVO' ? '(vivo)' : '(faenado)'}</div>
+          </td>
+          <td class="px-3 py-2.5 text-center font-bold">${mv.bolsas}</td>
+          <td class="px-3 py-2.5 text-right font-mono">${mv.bruto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono ${mv.taraJabas > 0 ? 'text-red-600' : 'text-slate-400'}">
+            ${mv.taraJabas > 0 ? `-${mv.taraJabas.toFixed(2)} kg` : '0.00 kg'}
+            ${mv.taraJabas > 0 ? `<div class="text-[9px] text-slate-400 font-sans">${mv.bolsas} &times; ${mv.pesoJabaKg.toFixed(2)}</div>` : ''}
+          </td>
+          <td class="px-3 py-2.5 text-right font-mono ${mv.descuento > 0 ? 'text-amber-700' : 'text-slate-400'}">
+            ${mv.descuento > 0 ? `-${mv.descuento.toFixed(2)} kg` : '0.00 kg'}
+            ${mv.descuento > 0 ? `<div class="text-[9px] text-amber-700 font-sans">${mv.descuentoMotivo || 'Merma'}</div>` : ''}
+          </td>
+          <td class="px-3 py-2.5 text-right font-mono font-bold text-purple-950 bg-purple-50/70">${mv.neto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono">S/ ${mv.precio.toFixed(2)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-purple-800 bg-purple-50/70">+ S/ ${fmtMoney(mv.monto)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-slate-100">S/ ${fmtMoney(mv.saldo)}</td>
+        </tr>
+      `;
+    }
+    return `
+      <tr class="bg-emerald-50/50 hover:bg-emerald-50">
+        <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
+        <td class="px-3 py-2.5">${formaPagoBadge(mv.formaPago)}</td>
+        <td class="px-3 py-2.5">
+          <div class="font-bold text-emerald-900">Abono / Adelanto</div>
+          <div class="text-[10px] text-slate-500">${mv.operacion ? `Op. N° ${mv.operacion}` : (mv.nota || 'Sin N° de operación')}</div>
+        </td>
+        <td class="px-3 py-2.5 text-center text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right text-slate-400">—</td>
+        <td class="px-3 py-2.5 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50">- S/ ${fmtMoney(mv.monto)}</td>
+        <td class="px-3 py-2.5 text-right">
+          <div class="flex items-center justify-end gap-1.5">
+            <span class="font-mono font-extrabold text-emerald-900 bg-emerald-100/70 px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
+            <button onclick="m6EditarAbono('${mv.abonoId}')" title="Editar abono" class="text-purple-500 hover:text-purple-700">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button onclick="m6EliminarAbono('${mv.abonoId}')" title="Eliminar abono" class="text-red-500 hover:text-red-700">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  const fechaDefault = ddMmAaaaAIso(dia !== 'TODOS' ? dia : (appState.activeDay || '24/12/2026')) || '';
+  const saldoVista = visibles.length ? visibles[visibles.length - 1].saldo : 0;
+  const totalesVista = visibles.reduce((acc, mv) => {
+    if (mv.tipo === 'CARGO') {
+      acc.bolsas += mv.bolsas;
+      acc.bruto += mv.bruto;
+      acc.tara += mv.tara;
+      acc.neto += mv.neto;
+      acc.consumo += mv.monto;
+    } else {
+      acc.abonos += mv.monto;
+    }
+    return acc;
+  }, { bolsas: 0, bruto: 0, tara: 0, neto: 0, consumo: 0, abonos: 0 });
+
+  return `
+    <div class="space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-6">
+          <label class="block text-[11px] font-bold text-purple-800 uppercase mb-1">Cliente con guías CAMAL</label>
+          <select onchange="m7cSetCuenta(this.value)" class="w-full px-3 py-2 rounded-xl border-2 border-purple-500 bg-purple-50/40 text-xs font-bold">
+            ${cuentas.map(c => `<option value="${escAttr(c.key)}" ${c.key === cuentaKey ? 'selected' : ''}>[${escHtml(c.codigo)}] ${escHtml(c.nombre)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio Venta x Kg (S/)</label>
+          <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara Jabas por Bolsa (kg)</label>
+          <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'taraPorBolsa', this.value)" title="Peso de referencia por jaba para guías de pavo vivo sin peso manual registrado" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+          <span class="block text-[9px] text-slate-500 mt-1">Respaldo para guías de vivo sin peso manual de jaba</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        ${m7cKpi('Pavos CAMAL', `${kpis.pavos} und`, `${kpis.guias} guías CAMAL`, 'text-emerald-800')}
+        ${m7cKpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Bruto − tara jabas − merma', 'text-purple-950')}
+        ${m7cKpi('Total Consumo CAMAL', `S/ ${fmtMoney(kpis.consumo)}`, 'Cargos por guía')}
+        ${m7cKpi('(-) Total Abonos', `S/ ${fmtMoney(kpis.abonos)}`, 'Pagos registrados', 'text-emerald-700')}
+        <div class="bg-purple-900 text-white rounded-2xl border border-purple-800 p-3.5 shadow-md">
+          <span class="block text-[10px] font-bold uppercase tracking-wide text-purple-200">Saldo Final CAMAL</span>
+          <div class="text-lg font-mono font-extrabold mt-1">S/ ${fmtMoney(kpis.saldo)}</div>
+          <div class="text-[10px] text-purple-200/80 mt-0.5">Consumo − abonos</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-purple-200 overflow-hidden">
+        <div class="bg-purple-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-mono text-purple-200">EXTRACTO CAMAL &bull; CÓD. ${codBase} &bull; ${m7cDiaLabel(dia).toUpperCase()}</span>
+            <h2 class="text-lg font-bree">${m6NombreCuenta(cuentaKey)}</h2>
+            <p class="text-xs text-purple-100">Movimientos cronológicos: cargos por guía CAMAL y abonos recibidos</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="m7cImprimirExtracto()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/30 text-white text-xs font-bold shadow flex items-center gap-1.5">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+              <span>PDF Cuenta CAMAL</span>
+            </button>
+            <button onclick="exportCuentaCamalWhatsApp()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
+              <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+              <span>Copiar WhatsApp</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-purple-950 text-purple-100 uppercase text-[10px]">
+              <tr>
+                <th class="px-3 py-2.5">Fecha</th>
+                <th class="px-3 py-2.5">Canal / Medio de Pago</th>
+                <th class="px-3 py-2.5">Guía / Detalle</th>
+                <th class="px-3 py-2.5 text-center">Bolsas / Jaba</th>
+                <th class="px-3 py-2.5 text-right">Peso Bruto</th>
+                <th class="px-3 py-2.5 text-right">Tara Jabas</th>
+                <th class="px-3 py-2.5 text-right">Desc. Merma</th>
+                <th class="px-3 py-2.5 text-right bg-purple-900 text-purple-100">Peso Neto</th>
+                <th class="px-3 py-2.5 text-right">Precio</th>
+                <th class="px-3 py-2.5 text-right bg-emerald-950 text-emerald-300">Monto / Abono</th>
+                <th class="px-3 py-2.5 text-right bg-slate-950 text-amber-300">Saldo Acumulado</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${rowsHtml || `<tr><td colspan="11" class="p-6 text-center text-slate-500">Este cliente no registra movimientos CAMAL para el filtro seleccionado.</td></tr>`}
+            </tbody>
+            <tfoot class="bg-purple-50 font-bold text-slate-900 border-t-2 border-purple-300">
+              <tr>
+                <td colspan="3" class="px-3 py-3 text-right uppercase">${dia === 'TODOS' ? 'Totales CAMAL de la campaña:' : `Totales CAMAL del ${dia}:`}</td>
+                <td class="px-3 py-3 text-center">${totalesVista.bolsas}</td>
+                <td class="px-3 py-3 text-right font-mono">${totalesVista.bruto.toFixed(2)} kg</td>
+                <td class="px-3 py-3 text-right font-mono text-red-600">-${totalesVista.tara.toFixed(2)} kg</td>
+                <td class="px-3 py-3"></td>
+                <td class="px-3 py-3 text-right font-mono text-purple-950 font-extrabold">${totalesVista.neto.toFixed(2)} kg</td>
+                <td class="px-3 py-3"></td>
+                <td class="px-3 py-3 text-right font-mono font-extrabold">S/ ${fmtMoney(totalesVista.consumo)}</td>
+                <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${fmtMoney(saldoVista)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="p-5 bg-purple-50/50 border-t border-purple-200">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div class="lg:col-span-5 flex items-center gap-2">
+              <i data-lucide="plus-circle" class="w-4 h-4 text-purple-800"></i>
+              <span class="text-sm font-bree text-slate-900">+ Registrar Nuevo Abono CAMAL</span>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Fecha de pago</label>
+              <input type="date" id="m7cAbFecha" value="${fechaDefault}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold" />
+              <span class="block text-[9px] text-slate-500 mt-1">Libre: cualquier fecha (ej. 30/12 o 02/01).</span>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Monto (S/)</label>
+              <input id="m7cAbMonto" type="number" step="0.10" min="0.01" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-extrabold text-right" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Forma de Pago</label>
+              <select id="m7cAbForma" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                ${M7C_FORMAS_PAGO.map(fp => `<option value="${fp}">${fp}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">N° Operación / Recibo</label>
+              <input id="m7cAbOperacion" placeholder="Ej. OP-88231" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs" />
+            </div>
+            <button type="button" onclick="handleAddAbonoCamal(event)" class="py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow flex items-center justify-center gap-1.5">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              <span>Registrar Abono</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="px-5 py-3 bg-white border-t border-purple-200 text-[11px] text-slate-500">
+          El saldo acumulado suma cada guía CAMAL y resta cada abono en orden cronológico (fechas libres incluidas). Los cargos del mismo día se muestran antes que los abonos de esa fecha.
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function handleAddAbonoCamal(e) {
+  e.preventDefault();
+  const cuentaKey = m7cCuentaActual();
+  if (!cuentaKey) {
+    showToast('No hay clientes con guías CAMAL.', 'error');
+    return;
+  }
+  const { codigo, varios } = m6SplitCuentaKey(cuentaKey);
+  const fecha = isoADdMmAaaa(document.getElementById('m7cAbFecha').value);
+  const monto = parseFloat(document.getElementById('m7cAbMonto').value);
+  const formaPago = document.getElementById('m7cAbForma').value;
+  const operacion = (document.getElementById('m7cAbOperacion').value || '').trim();
+
+  if (!esFechaValida(fecha)) {
+    showToast('Ingresa la fecha de pago.', 'error');
+    return;
+  }
+  if (isNaN(monto) || monto <= 0) {
+    showToast('Ingresa un monto válido mayor a 0.', 'error');
+    return;
+  }
+
+  appState.abonos.push({
+    id: 'AB-' + Date.now(),
+    fecha,
+    codigo,
+    clienteVarios: varios || null,
+    monto: +monto.toFixed(2),
+    formaPago,
+    operacion,
+    canal: M7C_CANAL,
+    nota: 'Registrado en Módulo 7 (CAMAL)'
+  });
+  syncAbonosConfig(cuentaKey);
+  const nombre = m6NombreCuenta(cuentaKey);
+  registrarLog('ABONO', `Abono CAMAL S/ ${fmtMoney(monto)} registrado — ${nombre} (${formaPago}, ${fecha})`);
+  showToast(`Abono CAMAL de S/ ${fmtMoney(monto)} registrado para ${nombre} (${fecha}).`, 'success');
+  renderModuleOnly();
+}
+
+// ------------------------------------------------------------- IMPRESIÓN
+function m7cEncabezadoImpresion(titulo, subtitulo) {
+  return `
+    <div class="brand">
+      <div>
+        <h1>7POLLITOS - PAVO</h1>
+        <div class="sub">${titulo}</div>
+        <div class="sub">${subtitulo}</div>
+      </div>
+      <div class="tag">CAMAL &bull; CAMPAÑA 20 - 24/12</div>
+    </div>
+  `;
+}
+
+function m7cImprimirConsolidado() {
+  const { dia, filas, total } = getConsolidadoCamal();
+
+  const cuerpo = filas.map(f => `
+    <tr>
+      <td>${f.d.fecha}</td>
+      <td>${f.nombre} [${f.d.codigoCliente}]</td>
+      <td>CAMAL</td>
+      <td>#${f.d.guiaInterna}</td>
+      <td class="c">${f.m.totalBolsas}</td>
+      <td class="r">${f.m.pesoBruto.toFixed(2)}</td>
+      <td class="r">${f.tara.toFixed(2)}</td>
+      <td class="r">${f.neto.toFixed(2)}</td>
+      <td class="r">${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="r">${fmtMoney(f.monto)}</td>
+    </tr>
+  `).join('');
+
+  abrirVentanaImpresion('Cuadre CAMAL', `
+    ${m7cEncabezadoImpresion('CUADRE CAMAL — PLANTA DE FAENAMIENTO', m7cDiaLabel(dia))}
+    <div class="kpis">
+      <div class="kpi"><span>Guías CAMAL</span><strong>${total.guias}</strong></div>
+      <div class="kpi"><span>Pavos</span><strong>${total.pavos} und</strong></div>
+      <div class="kpi"><span>Peso Bruto</span><strong>${total.bruto.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Tara</span><strong>${(total.taraJabas + total.descuento).toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Peso Neto</span><strong>${total.neto.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Venta CAMAL</span><strong>S/ ${fmtMoney(total.monto)}</strong></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha</th><th>Cliente</th><th>Canal</th><th>Guía</th>
+          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara</th>
+          <th class="r">P. Neto</th><th class="r">Precio</th><th class="r">Monto</th>
+        </tr>
+      </thead>
+      <tbody>${cuerpo || '<tr><td colspan="10" class="c">Sin guías CAMAL para el día seleccionado.</td></tr>'}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="4">TOTALES CAMAL (${total.guias} guías)</td>
+          <td class="c">${total.bolsas}</td>
+          <td class="r">${total.bruto.toFixed(2)}</td>
+          <td class="r">${(total.taraJabas + total.descuento).toFixed(2)}</td>
+          <td class="r">${total.neto.toFixed(2)}</td>
+          <td></td>
+          <td class="r">S/ ${fmtMoney(total.monto)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="firmas">
+      <div><div class="linea">Gerencia / Administración</div></div>
+      <div><div class="linea">Planta de Faenamiento (CAMAL)</div></div>
+    </div>
+    <div class="foot">Documento generado el ${new Date().toLocaleString('es-PE')}. Solo incluye guías del canal CAMAL.</div>
+  `, 'landscape');
+}
+
+function m7cImprimirExtracto() {
+  const cuentaKey = m7cCuentaActual();
+  if (!cuentaKey) return;
+  const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
+  const { cfg, movs, kpis } = getExtractoCamal(cuentaKey);
+  const dia = appState.ui.m7cDiaFiltro || 'TODOS';
+  const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
+
+  const cuerpo = visibles.map(mv => {
+    if (mv.tipo === 'CARGO') {
+      return `
+        <tr>
+          <td>${mv.fecha}</td>
+          <td>CAMAL</td>
+          <td>#${mv.guia} (${mv.pavos} pavos)</td>
+          <td class="c">${mv.bolsas}</td>
+          <td class="r">${mv.bruto.toFixed(2)}</td>
+          <td class="r">${mv.taraJabas.toFixed(2)}</td>
+          <td class="r">${mv.descuento.toFixed(2)}${mv.descuento > 0 ? ` <small>${mv.descuentoMotivo || 'Merma'}</small>` : ''}</td>
+          <td class="r">${mv.neto.toFixed(2)}</td>
+          <td class="r">${mv.precio.toFixed(2)}</td>
+          <td class="r">+ ${fmtMoney(mv.monto)}</td>
+          <td class="r">${fmtMoney(mv.saldo)}</td>
+        </tr>
+      `;
+    }
+    return `
+      <tr>
+        <td>${mv.fecha}</td>
+        <td>${mv.formaPago}</td>
+        <td>Abono ${mv.operacion ? `Op. ${mv.operacion}` : ''}</td>
+        <td class="c">—</td>
+        <td class="r">—</td>
+        <td class="r">—</td>
+        <td class="r">—</td>
+        <td class="r">—</td>
+        <td class="r">—</td>
+        <td class="r">- ${fmtMoney(mv.monto)}</td>
+        <td class="r">${fmtMoney(mv.saldo)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  abrirVentanaImpresion('Cuenta CAMAL', `
+    ${m7cEncabezadoImpresion('ESTADO DE CUENTA CAMAL — EXTRACTO POR CLIENTE', `Cliente: [${codBase}] ${m6NombreCuenta(cuentaKey)} &bull; ${m7cDiaLabel(dia)}`)}
+    <div class="kpis">
+      <div class="kpi"><span>Pavos CAMAL</span><strong>${kpis.pavos} und</strong></div>
+      <div class="kpi"><span>Peso Neto</span><strong>${kpis.neto.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Consumo CAMAL</span><strong>S/ ${fmtMoney(kpis.consumo)}</strong></div>
+      <div class="kpi"><span>Abonos</span><strong>S/ ${fmtMoney(kpis.abonos)}</strong></div>
+      <div class="kpi"><span>Saldo Final</span><strong>S/ ${fmtMoney(kpis.saldo)}</strong></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha</th><th>Canal / Medio</th><th>Guía / Detalle</th>
+          <th class="c">Bolsas</th><th class="r">P. Bruto</th><th class="r">Tara jabas</th><th class="r">Desc. merma</th>
+          <th class="r">P. Neto</th><th class="r">Precio</th><th class="r">Monto / Abono</th><th class="r">Saldo</th>
+        </tr>
+      </thead>
+      <tbody>${cuerpo || '<tr><td colspan="11" class="c">Sin movimientos CAMAL.</td></tr>'}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="9">SALDO FINAL CAMAL</td>
+          <td class="r">S/ ${fmtMoney(kpis.saldo)}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+    <div class="firmas">
+      <div><div class="linea">Gerencia / Administración</div></div>
+      <div><div class="linea">Cliente</div></div>
+    </div>
+    <div class="foot">Precio por kg: S/ ${cfg.precioKg.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+  `);
+}
+
+function exportCuentaCamalWhatsApp() {
+  const cuentaKey = m7cCuentaActual();
+  if (!cuentaKey) return;
+  const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
+  const { cfg, movs, kpis } = getExtractoCamal(cuentaKey);
+
+  const lineas = movs.map(mv => {
+    if (mv.tipo === 'CARGO') {
+      const tara = mv.taraJabas > 0 ? ` - tara ${mv.taraJabas.toFixed(2)}kg` : '';
+      const merma = mv.descuento > 0 ? ` - ${(mv.descuentoMotivo || 'merma').toLowerCase()} ${mv.descuento.toFixed(2)}kg` : '';
+      return `• ${mv.fecha} Guía CAMAL #${mv.guia}: ${mv.pavos} pavos | ${mv.bruto.toFixed(2)}kg${tara}${merma} = ${mv.neto.toFixed(2)} kg = S/ ${fmtMoney(mv.monto)}`;
+    }
+    return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''} (${mv.fecha}): -S/ ${fmtMoney(mv.monto)}`;
+  }).join('\n');
+
+  const msg = `*7POLLITOS - PAVO — CUENTA CAMAL (PLANTA DE FAENAMIENTO)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg (S/ ${cfg.precioKg.toFixed(2)}/kg)\nTotal Consumo CAMAL: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+
+  copyTextFallback(msg);
+}
+
+// ============================================================================
+// 12. MÓDULO 8: CONFIGURACIÓN Y MAESTROS (SOLO ADMINISTRACIÓN)
 // ============================================================================
 
 const M7_TABS = [
@@ -7011,7 +7822,8 @@ const M7_MODULOS = [
   { id: 4, short: 'M4', label: 'Despacho' },
   { id: 5, short: 'M5', label: 'Resumen' },
   { id: 6, short: 'M6', label: 'Liquidación' },
-  { id: 7, short: 'M7', label: 'Configuración' }
+  { id: 7, short: 'M7', label: 'Cuentas CAMAL' },
+  { id: 8, short: 'M8', label: 'Configuración' }
 ];
 
 const M7_ROLES_COLAB = [
@@ -7045,7 +7857,7 @@ function m7Select(options, value, handler) {
   </select>`;
 }
 
-function renderModule7() {
+function renderModuleConfig() {
   if (!puedeGestionarRegistros()) {
     return `
       <div class="bg-amber-50 border border-amber-300 rounded-2xl p-6 text-center">
@@ -8177,8 +8989,8 @@ function m7UpdateUsuario(id, field, val) {
 function m7ToggleModulo(id, mod) {
   const u = appState.usuarios.find(x => x.id === id);
   if (!u) return;
-  if (mod === 7 && u.rol !== 'ADMIN') {
-    showToast('Solo el rol ADMIN puede acceder al Módulo 7.', 'error');
+  if ((mod === 7 || mod === 8) && u.rol !== 'ADMIN') {
+    showToast('Solo el rol ADMIN puede acceder a Cuentas CAMAL y Configuración.', 'error');
     renderModuleOnly();
     return;
   }
@@ -8276,6 +9088,7 @@ function renderModuleOnly() {
     case 5: container.innerHTML = renderModule5(); break;
     case 6: container.innerHTML = renderModule6(); break;
     case 7: container.innerHTML = renderModule7(); break;
+    case 8: container.innerHTML = renderModuleConfig(); break;
     default: container.innerHTML = renderModule1();
   }
 
@@ -8866,7 +9679,7 @@ async function nubeGuardar(serializado) {
     nubeReintentoTimer = null;
   }
   actualizarChipNube();
-  if (appState.activeModule === 7) renderModuleOnly();
+  if (appState.activeModule === 8) renderModuleOnly();
 }
 
 function nubeAutoGuardar() {
@@ -8924,7 +9737,7 @@ function actualizarChipNube() {
 }
 
 function abrirPanelNube() {
-  appState.activeModule = 7;
+  appState.activeModule = 8;
   renderApp();
   setTimeout(() => {
     const el = document.getElementById('nubePanel');
@@ -8948,7 +9761,7 @@ async function nubeProbarConexion() {
     showToast('Conexión con Supabase correcta.', 'success');
   }
   actualizarChipNube();
-  if (appState.activeModule === 7) renderModuleOnly();
+  if (appState.activeModule === 8) renderModuleOnly();
 }
 
 function renderNubePanel() {

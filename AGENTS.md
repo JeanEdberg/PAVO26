@@ -2,7 +2,11 @@
 
 Single-page app: everything lives in `index.html` (Tailwind CDN + Lucide + `font-bree`).
 Modules: M1 Pedidos, M2 Ingreso/Matadas, M3 Salida Pesos, M4 Despacho Chofer,
-M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
+M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Cuentas CAMAL
+(consolidado + extracto, solo canal `CAMAL`), M8 Configuración y Maestros.
+El 7/8 son solo ADMIN: `getPerms()` filtra ambos para el resto de roles y
+`migrarModulosUsuarios()` agrega el 8 a quien tenía el 7 (antes Configuración).
+`renderModuleConfig()` (no `renderModule7`) es el render de Configuración.
 
 ## Workflow
 - Preview: `python3 -m http.server 12000` in repo root (proxy: work-1 host).
@@ -255,6 +259,26 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   aparecen en los demás equipos aunque la publicación realtime no esté activa.
 - M7 → panel Supabase muestra "Datos en este equipo" (conteo de cada colección) para
   comparar contra la nube.
+
+## Módulo 7 — Cuentas CAMAL
+
+- Misma dinámica que M6 pero filtrando `canal === 'CAMAL'`: `getConsolidadoCamal()`,
+  `getExtractoCamal(cuentaKey)`, `renderM7Consolidado()`, `renderM7Extracto()`.
+- El selector de clientes solo lista cuentas con guías CAMAL (`m7cCuentasDisponibles`).
+- Precio por kg y tara por bolsa se editan con `updateCuentaParam` (misma cuenta del cliente que M6).
+- Abonos: `handleAddAbonoCamal()` guarda `canal: 'CAMAL'`. `m7cAbonosDeCuenta()` descuenta
+  todos los abonos del cliente si solo compra en CAMAL, y solo los marcados CAMAL si también
+  tiene guías de otros canales (evita doble conteo con M6).
+- Impresión: `m7cImprimirConsolidado()` (cuadre A4 horizontal) y `m7cImprimirExtracto()`;
+  `exportCuentaCamalWhatsApp()` copia el resumen.
+
+## Fecha de pago libre en abonos
+
+- Los formularios de abono (M6 `#m6AbFecha`, M7 `#m7cAbFecha`, modal de edición `#abEdFecha`)
+  usan `<input type="date">` sin límites: se puede registrar 30/12, 02/01, etc.
+- Al guardar, `isoADdMmAaaa()` pasa `YYYY-MM-DD` a `DD/MM/YYYY`; el orden del extracto usa
+  `parseCampaignDateSortKey()` (acepta ambos formatos). Los abonos no pasan por el candado
+  de días futuros: son pagos, no movimientos de campaña.
 
 ## Respaldo y tiempo real
 
