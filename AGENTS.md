@@ -278,6 +278,17 @@ El 7/8 son solo ADMIN: `getPerms()` filtra ambos para el resto de roles y
 - Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
   `renderApp()`, así que las guías de otro dispositivo también se reflejan.
 
+## Reportes de la base de datos (M5)
+
+- `m5BaseDatosDatos()` arma la base consolidada del día activo respetando los filtros de
+  búsqueda y canal; `m5BaseDatosXlsxPartes()` genera el Excel (hojas "Base de Datos" y
+  "Resumen" por canal) y `m5ImprimirBaseDatos()` el PDF A4 horizontal con KPIs, totales,
+  resumen por canal y firmas. Botones `Excel` y `PDF A4` en la cabecera de la tabla.
+- Las guías anuladas se listan pero no suman; el nombre del archivo usa la fecha del día
+  (`base_datos_pavo_YYYY-MM-DD.xlsx`).
+- `abrirVentanaImpresion()` fija `@page{size:A4 portrait|landscape}`, así que todos los
+  reportes (pedidos, cuadre CAMAL, base de datos) salen en A4.
+
 ## Módulo 7 — Cuentas CAMAL
 
 - Misma dinámica que M6 pero filtrando `canal === 'CAMAL'`: `getConsolidadoCamal()`,

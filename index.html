@@ -6129,6 +6129,16 @@ function renderModule5() {
               <option value="TODOS" ${cFilter==='TODOS'?'selected':''}>Todos los Canales</option>
               ${getCanales().map(k => `<option value="${k}" ${cFilter===k?'selected':''}>${CARROS_CONFIG[k].label}</option>`).join('')}
             </select>
+            <div class="flex items-center gap-2">
+              <button onclick="m5DescargarExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>Excel</span>
+              </button>
+              <button onclick="m5ImprimirBaseDatos()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow flex items-center gap-1.5">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                <span>PDF A4</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -6184,6 +6194,266 @@ function renderModule5() {
       ${renderConsolidadoCampania()}
     </div>
   `;
+}
+
+
+// ---------------------------------------------------------------
+// M5: Base de datos consolidada del día -> Excel y PDF A4
+// ---------------------------------------------------------------
+function m5BaseDatosDatos() {
+  const day = appState.activeDay;
+  const canal = appState.ui.m5CanalFilter || 'TODOS';
+  const q = (appState.ui.m5Search || '').toLowerCase().trim();
+
+  const filas = appState.despachos
+    .filter(d => d.fecha === day)
+    .filter(d => canal === 'TODOS' || d.canal === canal)
+    .filter(d => !q ||
+      String(d.codigoCliente).toLowerCase().includes(q) ||
+      String(d.cliente).toLowerCase().includes(q) ||
+      String(d.guiaInterna).includes(q))
+    .slice()
+    .sort((a, b) => String(a.canal).localeCompare(String(b.canal)) || String(a.guiaInterna).localeCompare(String(b.guiaInterna)))
+    .map(d => {
+      const m = getDespachoMetrics(d);
+      return {
+        fecha: d.fecha,
+        canal: d.canal,
+        canalLabel: getCanalLabel(d.canal),
+        guia: d.guiaInterna,
+        codigo: d.codigoCliente,
+        cliente: d.cliente,
+        bolsasX2: d.bolsasX2 || 0,
+        bolsasX1: d.bolsasX1 || 0,
+        totalBolsas: m.totalBolsas,
+        pavos: m.totalPavos,
+        pesoBruto: m.pesoBruto,
+        conformidad: d.estadoEntrega === 'ENTREGADO_OK' ? 'OK' : 'PENDIENTE',
+        hora: d.horaEntrega || '',
+        anulada: estaAnulada(d)
+      };
+    });
+
+  const vigentes = filas.filter(f => !f.anulada);
+  const totales = vigentes.reduce((acc, f) => {
+    acc.bolsasX2 += f.bolsasX2;
+    acc.bolsasX1 += f.bolsasX1;
+    acc.bolsas += f.totalBolsas;
+    acc.pavos += f.pavos;
+    acc.kg += f.pesoBruto;
+    return acc;
+  }, { bolsasX2: 0, bolsasX1: 0, bolsas: 0, pavos: 0, kg: 0 });
+  totales.guias = vigentes.length;
+  totales.anuladas = filas.length - vigentes.length;
+
+  const porCanal = getCanales().map(k => {
+    const lista = vigentes.filter(f => f.canal === k);
+    return {
+      canal: k,
+      label: getCanalLabel(k),
+      guias: lista.length,
+      bolsas: lista.reduce((a, f) => a + f.totalBolsas, 0),
+      pavos: lista.reduce((a, f) => a + f.pavos, 0),
+      kg: lista.reduce((a, f) => a + f.pesoBruto, 0)
+    };
+  });
+
+  return {
+    day,
+    canal,
+    busqueda: q,
+    filas,
+    totales,
+    porCanal,
+    usuario: (getPerms() && getPerms().name) || 'Sistema',
+    generadoEn: new Date()
+  };
+}
+
+function m5FiltroTexto(datos) {
+  const canal = datos.canal === 'TODOS' ? 'Todos los canales' : getCanalLabel(datos.canal);
+  return datos.busqueda ? `${canal} • Búsqueda: "${datos.busqueda}"` : canal;
+}
+
+function m5BaseDatosXlsxPartes(datos) {
+  const E = XLSX_ESTILO;
+  const encabezado = ['FECHA', 'CANAL', 'N° GUÍA', 'CÓD.', 'CLIENTE', 'BOLSAS X2', 'BOLSAS X1', 'TOT. BOLSAS', 'CANT. PAVOS', 'PESO BRUTO (KG)', 'CONFORMIDAD', 'ESTADO', 'HORA'];
+
+  const filasBase = [
+    [{ v: '7POLLITOS - PAVO — BASE DE DATOS CONSOLIDADA', s: E.titulo }],
+    [{ v: `Día ${datos.day} • Generado: ${reportePedidosFechaHora(datos.generadoEn)} • Usuario: ${datos.usuario}`, s: E.normal }],
+    [{ v: `Filtro: ${m5FiltroTexto(datos)}`, s: E.normal }],
+    [],
+    encabezado.map(t => ({ v: t, s: E.encabezado })),
+    ...datos.filas.map(f => [
+      { v: f.fecha, s: E.normal },
+      { v: f.canalLabel, s: E.normal },
+      { v: f.guia, s: E.normal },
+      { v: f.codigo, s: E.normal },
+      { v: f.cliente, s: E.normal },
+      { v: f.bolsasX2, t: 'n', s: E.entero },
+      { v: f.bolsasX1, t: 'n', s: E.entero },
+      { v: f.totalBolsas, t: 'n', s: E.entero },
+      { v: f.pavos, t: 'n', s: E.entero },
+      { v: Number(f.pesoBruto.toFixed(2)), t: 'n', s: E.normal },
+      { v: f.conformidad, s: E.normal },
+      { v: f.anulada ? 'ANULADA' : 'VIGENTE', s: E.normal },
+      { v: f.hora, s: E.normal }
+    ]),
+    [
+      { v: `TOTALES (${datos.totales.guias} guías vigentes)`, s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: datos.totales.bolsasX2, t: 'n', s: E.negrita },
+      { v: datos.totales.bolsasX1, t: 'n', s: E.negrita },
+      { v: datos.totales.bolsas, t: 'n', s: E.negrita },
+      { v: datos.totales.pavos, t: 'n', s: E.negrita },
+      { v: Number(datos.totales.kg.toFixed(2)), t: 'n', s: E.negrita }
+    ]
+  ];
+
+  const filasResumen = [
+    [{ v: '7POLLITOS - PAVO — RESUMEN POR CANAL', s: E.titulo }],
+    [{ v: `Día ${datos.day} • Generado: ${reportePedidosFechaHora(datos.generadoEn)}`, s: E.normal }],
+    [],
+    ['CANAL', 'GUÍAS', 'BOLSAS', 'PAVOS', 'PESO BRUTO (KG)'].map(t => ({ v: t, s: E.encabezado })),
+    ...datos.porCanal.map(c => [
+      { v: c.label, s: E.normal },
+      { v: c.guias, t: 'n', s: E.entero },
+      { v: c.bolsas, t: 'n', s: E.entero },
+      { v: c.pavos, t: 'n', s: E.entero },
+      { v: Number(c.kg.toFixed(2)), t: 'n', s: E.normal }
+    ]),
+    [
+      { v: 'TOTAL DEL DÍA', s: E.negrita },
+      { v: datos.totales.guias, t: 'n', s: E.negrita },
+      { v: datos.totales.bolsas, t: 'n', s: E.negrita },
+      { v: datos.totales.pavos, t: 'n', s: E.negrita },
+      { v: Number(datos.totales.kg.toFixed(2)), t: 'n', s: E.negrita }
+    ],
+    [],
+    [{ v: `Guías anuladas (no suman): ${datos.totales.anuladas}`, s: E.normal }]
+  ];
+
+  return xlsxCrear([
+    { nombre: 'Base de Datos', filas: filasBase, anchos: [12, 22, 12, 8, 38, 11, 11, 12, 12, 16, 13, 12, 8] },
+    { nombre: 'Resumen', filas: filasResumen, anchos: [24, 10, 10, 10, 16] }
+  ]);
+}
+
+function m5DescargarExcel() {
+  const datos = m5BaseDatosDatos();
+  if (!datos.filas.length) {
+    showToast('No hay guías para exportar con el filtro actual.', 'error');
+    return;
+  }
+  const partes = m5BaseDatosXlsxPartes(datos);
+  descargarBinario(`base_datos_pavo_${datos.day.split('/').reverse().join('-')}.xlsx`, partes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  registrarLog('REPORTE', `Base de datos del ${datos.day} descargada en Excel (${datos.filas.length} guías)`);
+  showToast(`Excel descargado (${datos.filas.length} guías del ${datos.day}).`, 'success');
+}
+
+function m5ImprimirBaseDatos() {
+  const datos = m5BaseDatosDatos();
+  const t = datos.totales;
+
+  const filas = datos.filas.map(f => `
+    <tr>
+      <td>${escHtml(f.fecha)}</td>
+      <td>${escHtml(f.canalLabel)}</td>
+      <td class="mono">#${escHtml(f.guia)}</td>
+      <td class="mono">${escHtml(f.codigo)}</td>
+      <td>${escHtml(f.cliente)}${f.anulada ? ' <small class="alerta">ANULADA</small>' : ''}</td>
+      <td class="c">${f.bolsasX2}</td>
+      <td class="c">${f.bolsasX1}</td>
+      <td class="c b">${f.totalBolsas}</td>
+      <td class="c b">${f.pavos}</td>
+      <td class="r">${f.pesoBruto.toFixed(2)}</td>
+      <td class="c">${f.conformidad}</td>
+    </tr>
+  `).join('');
+
+  const canales = datos.porCanal.map(c => `
+    <tr>
+      <td>${escHtml(c.label)}</td>
+      <td class="c">${c.guias}</td>
+      <td class="c">${c.bolsas}</td>
+      <td class="c b">${c.pavos}</td>
+      <td class="r">${c.kg.toFixed(2)}</td>
+    </tr>
+  `).join('');
+
+  abrirVentanaImpresion('Base de Datos Consolidada', `
+    <div class="brand">
+      <div>
+        <h1>7POLLITOS - PAVO</h1>
+        <div class="sub">BASE DE DATOS CONSOLIDADA — GUÍAS DE DESPACHO DEL DÍA</div>
+        <div class="sub">Día ${datos.day} • ${escHtml(m5FiltroTexto(datos))}</div>
+      </div>
+      <div class="tag">CAMPAÑA 20 - 24/12</div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span>Guías vigentes</span><strong>${t.guias}</strong></div>
+      <div class="kpi"><span>Bolsas / jabas</span><strong>${t.bolsas}</strong></div>
+      <div class="kpi"><span>Pavos</span><strong>${t.pavos} und</strong></div>
+      <div class="kpi"><span>Peso bruto</span><strong>${t.kg.toFixed(2)} kg</strong></div>
+      <div class="kpi"><span>Anuladas</span><strong>${t.anuladas}</strong></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Fecha</th><th>Canal</th><th>N° Guía</th><th>Cód.</th><th>Cliente</th>
+          <th class="c">Bolsas x2</th><th class="c">Bolsas x1</th><th class="c">Tot. bolsas</th>
+          <th class="c">Pavos</th><th class="r">Peso bruto</th><th class="c">Conformidad</th>
+        </tr>
+      </thead>
+      <tbody>${filas || '<tr><td colspan="11" class="c">Sin guías para el día y filtro seleccionados.</td></tr>'}</tbody>
+      <tfoot>
+        <tr>
+          <td colspan="5">TOTALES DEL DÍA (${t.guias} guías vigentes)</td>
+          <td class="c">${t.bolsasX2}</td>
+          <td class="c">${t.bolsasX1}</td>
+          <td class="c">${t.bolsas}</td>
+          <td class="c">${t.pavos}</td>
+          <td class="r">${t.kg.toFixed(2)}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <table style="margin-top:10px">
+      <thead>
+        <tr><th>Canal</th><th class="c">Guías</th><th class="c">Bolsas</th><th class="c">Pavos</th><th class="r">Peso bruto (kg)</th></tr>
+      </thead>
+      <tbody>${canales}</tbody>
+      <tfoot>
+        <tr>
+          <td>TOTAL DEL DÍA</td>
+          <td class="c">${t.guias}</td>
+          <td class="c">${t.bolsas}</td>
+          <td class="c">${t.pavos}</td>
+          <td class="r">${t.kg.toFixed(2)}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="foot">
+      Base de datos unificada de ${getCanales().map(k => getCanalLabel(k)).join(', ')} para el día ${datos.day}.
+      Las guías anuladas se listan pero no suman en los totales. Documento generado el ${reportePedidosFechaHora(datos.generadoEn)}.
+    </div>
+
+    <div class="firmas">
+      <div>Elaborado por<div class="linea">${escHtml(datos.usuario)}</div></div>
+      <div>Revisado por Gerencia<div class="linea">&nbsp;</div></div>
+      <div>Fecha de emisión<div class="linea">${reportePedidosFechaHora(datos.generadoEn)}</div></div>
+    </div>
+  `, 'landscape');
+
+  registrarLog('REPORTE', `Base de datos del ${datos.day} impresa / PDF (${datos.filas.length} guías)`);
 }
 
 // ============================================================================
@@ -6934,7 +7204,7 @@ function abrirVentanaImpresion(titulo, contenidoHtml, orientacion) {
       .firmas{display:flex;gap:18px;margin-top:30px}
       .firmas>div{flex:1;font-size:8px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
       .linea{margin-top:26px;border-top:1px solid #94a3b8;padding-top:3px;font-size:9px;color:#0f172a;font-weight:600;text-transform:none}
-      @page{size:${orientacion === 'landscape' ? 'landscape' : 'portrait'};margin:10mm}
+      @page{size:A4 ${orientacion === 'landscape' ? 'landscape' : 'portrait'};margin:10mm}
     </style></head><body>${contenidoHtml}</body></html>`);
   win.document.close();
   win.focus();
