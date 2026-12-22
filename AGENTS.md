@@ -21,7 +21,12 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - Commit messages in Spanish, `Co-authored-by: openhands <openhands@all-hands.dev>`.
 
 ## Domain rules (do not regress)
-- Bolsas por guía: `bolsasX3` (3 pavos), `bolsasX2` (2) y `bolsasX1` (1). Las tres
+- Pavo VIVO en el despacho (M4) usa **jabas**: `jabas` (cantidad) × `pavosPorJaba`
+  (manual, 1, 2, 3, 5…). La tara es `jabas × pesoJabaKg`, con 7 kg por jaba por
+  defecto y editable en cada guía. La UI cambia sola al elegir un cliente con
+  pedido VIVO (`modalEsVivo` → `toggleMedidaBoxes`), la grilla rotula J1, J2… y
+  el talonario imprime esa cantidad en CANTD y "N J" en TOTAL DE JABAS.
+- Bolsas por guía (pavo FAENADO): `bolsasX3` (3 pavos), `bolsasX2` (2) y `bolsasX1` (1). Las tres
   cuentan en `getDespachoMetrics()` (bolsas y pavos), en la tara por jabas, en el
   talonario (columna CANTD 3/2/1), en la base del M5 y en sus reportes. Las guías
   antiguas sin `bolsasX3` siguen funcionando igual (`|| 0`).
