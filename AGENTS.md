@@ -21,11 +21,20 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - Commit messages in Spanish, `Co-authored-by: openhands <openhands@all-hands.dev>`.
 
 ## Domain rules (do not regress)
-- Pavo VIVO en el despacho (M4) usa **jabas**: `jabas` (cantidad) × `pavosPorJaba`
-  (manual, 1, 2, 3, 5…). La tara es `jabas × pesoJabaKg`, con 7 kg por jaba por
-  defecto y editable en cada guía. La UI cambia sola al elegir un cliente con
-  pedido VIVO (`modalEsVivo` → `toggleMedidaBoxes`), la grilla rotula J1, J2… y
-  el talonario imprime esa cantidad en CANTD y "N J" en TOTAL DE JABAS.
+- El **producto se elige en cada guía** (`input[name=ngTipoProducto]`): un cliente
+  puede llevar vivo y faenado, y hay clientes que no están en pedidos. El valor
+  por defecto sale del pedido si existe; si no, FAENADO. Se guarda en
+  `d.tipoProducto` (antes se heredaba del pedido o quedaba en `null`).
+- Pavo VIVO en el despacho (M4) se registra **por bloques de jaba**, como la nota
+  de pedido del centro de acopio: `jabasDetalle: [{ pavos, peso }]`, con la
+  cantidad de pavos libre por jaba (2, 3, 4, 5…). `jabas` = nº de bloques y
+  `pavosPorJaba` solo se llena cuando todos los bloques traen la misma cantidad
+  (guías antiguas con `jabas` + `pavosPorJaba` sin detalle siguen funcionando).
+  La tara es `jabas × pesoJabaKg`, **7.5 kg por jaba por defecto** y editable en
+  cada guía. `getDespachoMetrics(d)` devuelve `jabas`, `pavosJabas`,
+  `totalBolsas`, `totalPavos` y `pesoBruto`; `getJabasDetalle(d)` normaliza el
+  detalle. El talonario imprime cada bloque en CANTD con su peso y "N J" en
+  TOTAL DE JABAS.
 - Bolsas por guía (pavo FAENADO): `bolsasX3` (3 pavos), `bolsasX2` (2) y `bolsasX1` (1). Las tres
   cuentan en `getDespachoMetrics()` (bolsas y pavos), en la tara por jabas, en el
   talonario (columna CANTD 3/2/1), en la base del M5 y en sus reportes. Las guías

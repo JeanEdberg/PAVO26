@@ -1230,14 +1230,25 @@ function getViajeMetrics(v) {
   };
 }
 
+// Pavo vivo: cada jaba (bloque) trae su cantidad de pavos y su peso, como la
+// nota de pedido del centro de acopio. Faenado: bolsas x3 / x2 / x1.
+function getJabasDetalle(d) {
+  return Array.isArray(d && d.jabasDetalle)
+    ? d.jabasDetalle.filter(j => j && (parseFloat(j.peso) > 0 || parseInt(j.pavos, 10) > 0))
+    : [];
+}
+
 function getDespachoMetrics(d) {
-  // Pavo vivo: jabas con N pavos por jaba (N manual). Faenado: bolsas x3 / x2 / x1.
-  const jabas = Math.max(0, parseInt(d.jabas, 10) || 0);
+  const detalle = getJabasDetalle(d);
+  const jabas = detalle.length || Math.max(0, parseInt(d.jabas, 10) || 0);
   const porJaba = Math.max(0, parseInt(d.pavosPorJaba, 10) || 0);
+  const pavosJabas = detalle.length
+    ? detalle.reduce((a, j) => a + (parseInt(j.pavos, 10) || 0), 0)
+    : jabas * porJaba;
   const totalBolsas = jabas + (d.bolsasX3 || 0) + (d.bolsasX2 || 0) + (d.bolsasX1 || 0);
-  const totalPavos = jabas * porJaba + (d.bolsasX3 || 0) * 3 + (d.bolsasX2 || 0) * 2 + (d.bolsasX1 || 0) * 1;
+  const totalPavos = pavosJabas + (d.bolsasX3 || 0) * 3 + (d.bolsasX2 || 0) * 2 + (d.bolsasX1 || 0) * 1;
   const pesoBruto = (d.pesos || []).reduce((a, b) => a + (parseFloat(b) || 0), 0);
-  return { totalBolsas, totalPavos, pesoBruto };
+  return { totalBolsas, totalPavos, pesoBruto, jabas, pavosJabas };
 }
 
 // El cliente 013 "ANULADO" es la marca que usa el equipo para dar de baja una
@@ -1463,7 +1474,7 @@ function getCuentaCfg(cuentaKey) {
   const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigo);
   return appState.cuentasConfig[cuentaKey]
     || appState.cuentasConfig[codigo]
-    || { precioKg: (clienteObj && clienteObj.precioKg) || 17.50, taraPorBolsa: 0.15, abonos: 0 };
+    || { precioKg: (clienteObj && clienteObj.precioKg) || 17.50, taraPorBolsa: 7.50, abonos: 0 };
 }
 
 // Tara manual: en pavo VIVO se pesa cada jaba (jabas x kg por jaba); en FAENADO
@@ -5048,9 +5059,9 @@ function m4ParesCantidadPeso(texto) {
     const tokens = linea.replace(/[|¦]/g, ' ').trim().split(/\s+/).filter(Boolean);
     for (let i = 0; i < tokens.length; i++) {
       const cant = tokens[i].replace(/[^\d]/g, '');
-      if (!/^[123]$/.test(cant)) continue;
+      if (!/^[1-9]$/.test(cant)) continue;
       const peso = m4NumeroOcr((tokens[i + 1] || '').replace(/[^\d.,]/g, ''));
-      if (peso !== null && peso >= 1 && peso <= 40) {
+      if (peso !== null && peso >= 1 && peso <= 400) {
         filas.push({ cantidad: parseInt(cant, 10), peso: +peso.toFixed(2) });
         i++;
       }
@@ -5076,7 +5087,7 @@ function m4ClientePorTexto(texto) {
 function m4ParsearGuiaTexto(textoOriginal) {
   const texto = m4NormalizarOcr(textoOriginal);
   const avisos = [];
-  const datos = { guia: '', codigo: '', cliente: '', fecha: '', pesos: [], bolsasX3: 0, bolsasX2: 0, bolsasX1: 0, avisos };
+  const datos = { guia: '', codigo: '', cliente: '', fecha: '', pesos: [], bolsasX3: 0, bolsasX2: 0, bolsasX1: 0, jabasDetalle: [], avisos };
 
   // "ANO 2026" del talonario también parece un "NO": solo se acepta el N° con
   // su símbolo, la palabra NRO/NÚMERO o el formato de 6 dígitos con cero inicial.
@@ -5115,8 +5126,9 @@ function m4ParsearGuiaTexto(textoOriginal) {
     pares.forEach(p => {
       if (p.cantidad === 3) datos.bolsasX3 += 1;
       else if (p.cantidad === 2) datos.bolsasX2 += 1;
-      else datos.bolsasX1 += 1;
+      else if (p.cantidad === 1) datos.bolsasX1 += 1;
       datos.pesos.push(p.peso);
+      datos.jabasDetalle.push({ pavos: p.cantidad, peso: p.peso });
     });
     return datos;
   }
@@ -5261,6 +5273,7 @@ function m4LeerGuiaPegada(carroKey) {
 function m4RenderGuiaLeida(datos, carroKey) {
   const cont = document.getElementById('m4ScanResultado');
   if (!cont) return;
+  appState.ui.m4ScanLeido = datos;
   const avisos = datos.avisos.length
     ? `<div class="bg-amber-50 border border-amber-300 rounded-xl p-2.5 text-[11px] text-amber-900 space-y-0.5">${datos.avisos.map(a => `<div>• ${a}</div>`).join('')}</div>`
     : '';
@@ -5290,9 +5303,14 @@ function m4RenderGuiaLeida(datos, carroKey) {
         ${clientePickerHTML('m4ScanCliente', datos.codigo || '', 'Elige el cliente…', true)}
       </div>
       <div>
-        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Pesos por bolsa (kg)</label>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Pesos leídos (kg)</label>
         <textarea id="m4ScanPesos" rows="2" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 font-mono text-xs">${escHtml(datos.pesos.join(', '))}</textarea>
       </div>
+      ${(datos.jabasDetalle || []).length ? `
+        <div class="bg-violet-50 border border-violet-200 rounded-xl p-2.5">
+          <div class="text-[10px] font-bold text-violet-900 uppercase mb-1">Bloques leídos (pavos × peso)</div>
+          <div class="text-[11px] font-mono text-violet-900">${datos.jabasDetalle.map(j => `${j.pavos} pavos → ${Number(j.peso).toFixed(1)} kg`).join(' &nbsp;|&nbsp; ')}</div>
+        </div>` : ''}
       <button type="button" onclick="m4AplicarGuiaLeida('${carroKey}')" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
         Generar guía de despacho con estos datos
       </button>
@@ -5321,10 +5339,16 @@ function m4AplicarGuiaLeida(carroKey) {
   const totalMedidas = x3 + x2 + x1;
   // Si todas las bolsas leídas traen la misma cantidad, ese es el pavos por jaba del vivo.
   const uniforme = totalMedidas && x3 === totalMedidas ? 3 : totalMedidas && x2 === totalMedidas ? 2 : totalMedidas && x1 === totalMedidas ? 1 : 0;
+  const leidos = appState.ui.m4ScanLeido || {};
+  const detalle = (leidos.jabasDetalle || []).length === pesos.length ? leidos.jabasDetalle : [];
+  // Bloques con 4 o más pavos, o pesos de jaba entera, delatan pavo vivo.
+  const pareceVivo = detalle.some(j => j.pavos >= 4 || j.peso > 40);
   const prefill = {
     guia: ((document.getElementById('m4ScanGuia') || {}).value || '').trim(),
-    jabas: totalMedidas,
+    jabas: detalle.length || totalMedidas,
     pavosPorJaba: uniforme || 2,
+    jabasDetalle: detalle,
+    tipoProducto: pareceVivo ? 'VIVO' : '',
     bolsasX3: x3,
     bolsasX2: x2,
     bolsasX1: x1,
@@ -5458,9 +5482,9 @@ function renderModule4() {
 
                 <div class="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center text-xs">
                   <div>
-                    <span class="text-[10px] text-slate-500 block">${d.jabas ? 'Jabas' : 'Bolsas'}</span>
-                    <strong class="text-slate-900">${d.jabas
-                      ? `${d.jabas} × ${d.pavosPorJaba || 0} pavos`
+                    <span class="text-[10px] text-slate-500 block">${m.jabas ? 'Jabas' : 'Bolsas'}</span>
+                    <strong class="text-slate-900">${m.jabas
+                      ? `${m.jabas} jabas · ${m.pavosJabas} pavos`
                       : ([d.bolsasX2 ? `${d.bolsasX2}x2` : '', d.bolsasX1 ? `${d.bolsasX1}x1` : '', d.bolsasX3 ? `${d.bolsasX3}x3` : ''].filter(Boolean).join(' + ') || '0')}</strong>
                   </div>
                   <div>
@@ -5474,9 +5498,9 @@ function renderModule4() {
                 </div>
 
                 <div class="text-[11px] text-slate-600">
-                  <strong>${d.jabas ? 'Peso por jaba' : 'Pesos por bolsa'}:</strong>
+                  <strong>${m.jabas ? 'Peso por jaba' : 'Pesos por bolsa'}:</strong>
                   <span class="font-mono">${(d.pesos || []).map(w => Number(w).toFixed(1)).join(' | ')}</span>
-                  ${d.jabas && d.pesoJabaKg ? `<span class="text-slate-500"> &bull; tara ${d.jabas} × ${Number(d.pesoJabaKg).toFixed(2)} = ${(d.jabas * Number(d.pesoJabaKg)).toFixed(2)} kg</span>` : ''}
+                  ${m.jabas && d.pesoJabaKg ? `<span class="text-slate-500"> &bull; tara ${m.jabas} × ${Number(d.pesoJabaKg).toFixed(2)} = ${(m.jabas * Number(d.pesoJabaKg)).toFixed(2)} kg</span>` : ''}
                 </div>
 
                 <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -5529,8 +5553,11 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
   const defaultB2 = leida ? (prefill.bolsasX2 || 0) : 4;
   const defaultB1 = leida ? (prefill.bolsasX1 || 0) : 2;
   const defaultB3 = leida ? (prefill.bolsasX3 || 0) : 0;
-  const defaultJabas = leida ? (prefill.jabas || 0) : 0;
   const defaultPorJaba = leida && prefill.pavosPorJaba ? prefill.pavosPorJaba : 2;
+  const pedidoPreseleccionado = preselectCod ? appState.pedidos.find(p => p.codigo === preselectCod) : null;
+  const tipoDefault = (prefill && prefill.tipoProducto)
+    || (pedidoPreseleccionado && pedidoPreseleccionado.tipoProducto)
+    || 'FAENADO';
   const viajesCarro = getViajesDeCanal(carroKey);
   const viajeDefault = viajesCarro.find(v => v.fecha === appState.activeDay) || viajesCarro[0] || null;
 
@@ -5554,6 +5581,20 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
           </div>
         </div>
 
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Producto *</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-300 bg-white flex items-center gap-2 text-xs font-bold text-slate-800">
+              <input type="radio" name="ngTipoProducto" value="VIVO" ${tipoDefault === 'VIVO' ? 'checked' : ''} onchange="updateNgTaraFields()" class="accent-violet-600" />
+              <span>Pavo VIVO (jabas)</span>
+            </label>
+            <label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-300 bg-white flex items-center gap-2 text-xs font-bold text-slate-800">
+              <input type="radio" name="ngTipoProducto" value="FAENADO" ${tipoDefault === 'FAENADO' ? 'checked' : ''} onchange="updateNgTaraFields()" class="accent-emerald-600" />
+              <span>Pavo FAENADO (bolsas)</span>
+            </label>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">N° Viaje (Módulo 3)</label>
@@ -5570,21 +5611,25 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
         </div>
 
         <div id="ngJabasBox" class="hidden">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div class="bg-violet-50 p-3 rounded-xl border border-violet-200">
-              <label class="block text-[10px] font-bold text-violet-900 uppercase mb-1">Jabas</label>
-              <input type="number" id="ngJabas" min="0" max="60" value="${defaultJabas}" oninput="rebuildChoferPesosGrid('ng')" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-sm font-extrabold text-center" />
+          <div class="bg-violet-50 border border-violet-200 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-violet-900 uppercase">Jabas — pavos y peso por bloque</span>
+              <button type="button" onclick="ngAgregarJaba()" class="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold">+ Agregar jaba</button>
             </div>
-            <div class="bg-violet-50 p-3 rounded-xl border border-violet-200">
-              <label class="block text-[10px] font-bold text-violet-900 uppercase mb-1">Pavos por jaba</label>
-              <input type="number" id="ngPavosPorJaba" min="1" max="30" value="${defaultPorJaba}" oninput="rebuildChoferPesosGrid('ng')" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-sm font-extrabold text-center" />
+            <div class="grid grid-cols-12 gap-1.5 text-[9px] font-bold text-violet-800 uppercase px-1">
+              <div class="col-span-1">N°</div>
+              <div class="col-span-5 text-center">Pavos en la jaba</div>
+              <div class="col-span-5 text-center">Peso de la jaba (kg)</div>
+              <div class="col-span-1"></div>
             </div>
-            <div class="bg-slate-50 p-3 rounded-xl border border-slate-300 flex flex-col justify-center">
-              <span class="text-[10px] font-bold text-slate-600 uppercase">Total pavos</span>
-              <strong id="ngTotalPavosVivo" class="text-lg font-mono text-violet-800">0</strong>
+            <div id="ngJabasRows" class="space-y-1.5"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg border border-violet-200 px-2.5 py-1.5 text-[11px] font-bold text-violet-900">
+              <span>Jabas: <strong id="ngJabasTot" class="font-mono">0</strong></span>
+              <span>Pavos: <strong id="ngPavosTot" class="font-mono">0</strong></span>
+              <span>Peso bruto: <strong id="ngPesoTot" class="font-mono">0.00 kg</strong></span>
             </div>
           </div>
-          <p class="text-[10px] text-violet-800 mt-1">Pavo vivo: cada jaba puede llevar 1, 2, 3 o más pavos. Escribe cuántos pavos lleva cada jaba y el peso de cada jaba abajo.</p>
+          <p class="text-[10px] text-violet-800 mt-1">Pavo vivo: cada jaba puede llevar 2, 3, 4 o más pavos. Anota el peso del bloque tal como viene en la nota de pedido.</p>
         </div>
 
         <div id="ngBolsasBox" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -5602,7 +5647,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
           </div>
         </div>
 
-        <div>
+        <div id="ngPesosWrap">
           <div class="flex items-center justify-between mb-1.5">
             <span id="ngPesosLabel" class="text-xs font-bold text-slate-800">Pesos por Bolsa (kg) — Ingreso Individual:</span>
             <span class="text-xs font-mono font-extrabold text-blue-900" id="ngTotalPreview">Total: 0.00 kg</span>
@@ -5615,14 +5660,14 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
             <div class="flex flex-wrap items-end gap-3">
               <div class="flex-1 min-w-[150px]">
                 <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">Peso de cada jaba (kg) — manual *</label>
-                <input type="number" step="0.10" min="0" id="ngPesoJaba" value="7.00" oninput="updateNgTaraPreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-sm font-extrabold text-center" />
+                <input type="number" step="0.10" min="0" id="ngPesoJaba" value="7.50" oninput="updateNgTaraPreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-sm font-extrabold text-center" />
               </div>
               <div class="text-[11px] text-amber-900 leading-tight">
                 Tara = <strong id="ngTaraPreview" class="font-mono">0.00 kg</strong><br>
                 <span class="text-[10px] text-amber-800">jabas &times; kg por jaba</span>
               </div>
             </div>
-            <p class="text-[10px] text-amber-800 mt-1">Pavo vivo: se pesa la jaba en cada entrega (ej. 3 jabas &times; 7.00 kg = 21.00 kg de tara).</p>
+            <p class="text-[10px] text-amber-800 mt-1">Pavo vivo: la jaba pesa 7.50 kg por defecto; ajústalo si esa jaba pesa distinto.</p>
           </div>
 
           <div id="ngDescFaenado" class="bg-sky-50 border border-sky-300 rounded-xl p-3 hidden">
@@ -5671,6 +5716,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
   );
 
   rebuildChoferPesosGrid('ng', (prefill && prefill.pesos) || []);
+  jabasRowsRender('ng', jabasIniciales(prefill, defaultPorJaba));
   updateNgViajeInfo(carroKey);
   updateNgTaraFields();
   if (preselectVarios) {
@@ -5712,18 +5758,22 @@ function openChoferCaptureModal(despId) {
         </div>
 
         <div id="edJabasBox" class="hidden">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div class="bg-violet-50 p-3 rounded-xl border border-violet-200">
-              <label class="block text-[10px] font-bold text-violet-900 uppercase mb-1">Jabas</label>
-              <input type="number" id="edJabas" min="0" max="60" value="${d.jabas || 0}" oninput="rebuildChoferPesosGrid('ed')" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-sm font-extrabold text-center" />
+          <div class="bg-violet-50 border border-violet-200 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-violet-900 uppercase">Jabas — pavos y peso por bloque</span>
+              <button type="button" onclick="jabasRowsAgregar('ed')" class="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold">+ Agregar jaba</button>
             </div>
-            <div class="bg-violet-50 p-3 rounded-xl border border-violet-200">
-              <label class="block text-[10px] font-bold text-violet-900 uppercase mb-1">Pavos por jaba</label>
-              <input type="number" id="edPavosPorJaba" min="1" max="30" value="${d.pavosPorJaba || 2}" oninput="rebuildChoferPesosGrid('ed')" class="w-full px-2.5 py-1.5 rounded-lg border border-violet-300 bg-white text-sm font-extrabold text-center" />
+            <div class="grid grid-cols-12 gap-1.5 text-[9px] font-bold text-violet-800 uppercase px-1">
+              <div class="col-span-1">N°</div>
+              <div class="col-span-5 text-center">Pavos en la jaba</div>
+              <div class="col-span-5 text-center">Peso de la jaba (kg)</div>
+              <div class="col-span-1"></div>
             </div>
-            <div class="bg-slate-50 p-3 rounded-xl border border-slate-300 flex flex-col justify-center">
-              <span class="text-[10px] font-bold text-slate-600 uppercase">Total pavos</span>
-              <strong id="edTotalPavosVivo" class="text-lg font-mono text-violet-800">0</strong>
+            <div id="edJabasRows" class="space-y-1.5"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg border border-violet-200 px-2.5 py-1.5 text-[11px] font-bold text-violet-900">
+              <span>Jabas: <strong id="edJabasTot" class="font-mono">0</strong></span>
+              <span>Pavos: <strong id="edPavosTot" class="font-mono">0</strong></span>
+              <span>Peso bruto: <strong id="edPesoTot" class="font-mono">0.00 kg</strong></span>
             </div>
           </div>
         </div>
@@ -5743,7 +5793,7 @@ function openChoferCaptureModal(despId) {
           </div>
         </div>
 
-        <div>
+        <div id="edPesosWrap">
           <div class="flex items-center justify-between mb-1.5">
             <span id="edPesosLabel" class="text-xs font-bold text-slate-800">Pesos por Bolsa (kg) — Peso por Peso:</span>
             <span class="text-xs font-mono font-extrabold text-blue-900" id="edTotalPreview">Total: 0.00 kg</span>
@@ -5756,14 +5806,14 @@ function openChoferCaptureModal(despId) {
             <div class="flex flex-wrap items-end gap-3">
               <div class="flex-1 min-w-[150px]">
                 <label class="block text-[10px] font-bold text-amber-900 uppercase mb-1">Peso de cada jaba (kg) — manual *</label>
-                <input type="number" step="0.10" min="0" id="edPesoJaba" value="${d.pesoJabaKg != null ? Number(d.pesoJabaKg).toFixed(2) : '7.00'}" oninput="updateEdTaraPreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-sm font-extrabold text-center" />
+                <input type="number" step="0.10" min="0" id="edPesoJaba" value="${d.pesoJabaKg != null ? Number(d.pesoJabaKg).toFixed(2) : '7.50'}" oninput="updateEdTaraPreview()" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-sm font-extrabold text-center" />
               </div>
               <div class="text-[11px] text-amber-900 leading-tight">
                 Tara = <strong id="edTaraPreview" class="font-mono">0.00 kg</strong><br>
                 <span class="text-[10px] text-amber-800">jabas &times; kg por jaba</span>
               </div>
             </div>
-            <p class="text-[10px] text-amber-800 mt-1">Pavo vivo: se pesa la jaba en cada entrega.</p>
+            <p class="text-[10px] text-amber-800 mt-1">Pavo vivo: la jaba pesa 7.50 kg por defecto; ajústalo si esa jaba pesa distinto.</p>
           </div>
 
           <div id="edDescFaenado" class="bg-sky-50 border border-sky-300 rounded-xl p-3 hidden">
@@ -5812,43 +5862,34 @@ function openChoferCaptureModal(despId) {
   );
 
   rebuildChoferPesosGrid('ed', d.pesos || []);
+  jabasRowsRender('ed', jabasIniciales({ jabasDetalle: getJabasDetalle(d), pesos: d.pesos || [] }, parseInt(d.pavosPorJaba, 10) || 0));
   updateEdTaraFields(d.id);
 }
 
 function rebuildChoferPesosGrid(prefix, existingPesos = []) {
   const esVivo = modalEsVivo(prefix);
-  const jabas = esVivo ? (parseInt(document.getElementById(prefix + 'Jabas')?.value) || 0) : 0;
-  const b2 = esVivo ? 0 : parseInt(document.getElementById(prefix + 'BolsasX2')?.value) || 0;
-  const b1 = esVivo ? 0 : parseInt(document.getElementById(prefix + 'BolsasX1')?.value) || 0;
-  const b3 = esVivo ? 0 : parseInt(document.getElementById(prefix + 'BolsasX3')?.value) || 0;
-  const totalBolsas = jabas + b2 + b1 + b3;
   const grid = document.getElementById(prefix + 'PesosGrid');
   if (!grid) return;
-
-  const etiquetaPesos = document.getElementById(prefix + 'PesosLabel');
-  if (etiquetaPesos) {
-    etiquetaPesos.textContent = esVivo ? 'Peso de cada jaba (kg) — Peso por Jaba:' : 'Pesos por Bolsa (kg) — Peso por Peso:';
+  if (esVivo) {
+    grid.innerHTML = '';
+    return;
   }
-  const totalVivo = document.getElementById(prefix + 'TotalPavosVivo');
-  if (totalVivo) {
-    const porJaba = parseInt(document.getElementById(prefix + 'PavosPorJaba')?.value) || 0;
-    totalVivo.textContent = String(jabas * porJaba);
-  }
+  const b2 = parseInt(document.getElementById(prefix + 'BolsasX2')?.value) || 0;
+  const b1 = parseInt(document.getElementById(prefix + 'BolsasX1')?.value) || 0;
+  const b3 = parseInt(document.getElementById(prefix + 'BolsasX3')?.value) || 0;
+  const totalBolsas = b2 + b1 + b3;
 
   const currentInputs = Array.from(grid.querySelectorAll('input')).map(inp => inp.value);
   const seed = currentInputs.length > 0 ? currentInputs : existingPesos;
 
   grid.innerHTML = Array.from({ length: totalBolsas }).map((_, idx) => {
-    const isJaba = idx < jabas;
-    const isX2 = !isJaba && idx < jabas + b2;
-    const isX1 = !isJaba && !isX2 && idx < jabas + b2 + b1;
-    const etiqueta = isJaba
-      ? 'J' + (idx + 1) + ' (jaba)'
-      : isX2 ? 'B' + (idx - jabas + 1) + ' (x2)'
-      : isX1 ? 'U' + (idx - jabas - b2 + 1) + ' (x1)'
-      : 'T' + (idx - jabas - b2 - b1 + 1) + ' (x3)';
-    const color = isJaba ? 'border-violet-300' : isX2 ? 'border-blue-200' : isX1 ? 'border-amber-200' : 'border-emerald-200';
-    const colorTexto = isJaba ? 'text-violet-800' : isX2 ? 'text-blue-700' : isX1 ? 'text-amber-700' : 'text-emerald-700';
+    const isX2 = idx < b2;
+    const isX1 = !isX2 && idx < b2 + b1;
+    const etiqueta = isX2 ? 'B' + (idx + 1) + ' (x2)'
+      : isX1 ? 'U' + (idx - b2 + 1) + ' (x1)'
+      : 'T' + (idx - b2 - b1 + 1) + ' (x3)';
+    const color = isX2 ? 'border-blue-200' : isX1 ? 'border-amber-200' : 'border-emerald-200';
+    const colorTexto = isX2 ? 'text-blue-700' : isX1 ? 'text-amber-700' : 'text-emerald-700';
     const val = seed[idx] !== undefined ? seed[idx] : '';
     return `
       <div class="bg-white border ${color} rounded-lg p-1 text-center">
@@ -5873,7 +5914,7 @@ function recalcChoferModalTotal(prefix) {
 
 function taraPreviewText(prefix) {
   const esVivo = modalEsVivo(prefix);
-  const jabas = esVivo ? (parseInt(document.getElementById(prefix + 'Jabas')?.value) || 0) : 0;
+  const jabas = esVivo ? jabasFilasValidas(jabasRowsDe(prefix)).length : 0;
   const b2 = esVivo ? 0 : parseInt(document.getElementById(prefix + 'BolsasX2')?.value) || 0;
   const b1 = esVivo ? 0 : parseInt(document.getElementById(prefix + 'BolsasX1')?.value) || 0;
   const b3 = esVivo ? 0 : parseInt(document.getElementById(prefix + 'BolsasX3')?.value) || 0;
@@ -5894,11 +5935,14 @@ function toggleTaraBoxes(prefix, esVivo) {
 }
 
 // Pavo vivo usa jabas con N pavos por jaba; el faenado sigue con bolsas x3/x2/x1.
+// En la guía nueva el producto se elige a mano (un cliente puede llevar los dos).
 function modalEsVivo(prefix) {
   if (prefix === 'ed') {
     const d = appState.despachos.find(x => x.id === appState.ui.m4EditDespId);
     return !!d && getDespachoTipoProducto(d) === 'VIVO';
   }
+  const radio = document.querySelector('input[name="ngTipoProducto"]:checked');
+  if (radio) return radio.value === 'VIVO';
   const sel = document.getElementById(prefix + 'ClienteCod');
   const ped = sel && sel.value ? appState.pedidos.find(p => p.codigo === sel.value) : null;
   return !!ped && ped.tipoProducto === 'VIVO';
@@ -5907,14 +5951,17 @@ function modalEsVivo(prefix) {
 function toggleMedidaBoxes(prefix, esVivo) {
   const jabas = document.getElementById(prefix + 'JabasBox');
   const bolsas = document.getElementById(prefix + 'BolsasBox');
+  const pesos = document.getElementById(prefix + 'PesosWrap');
   if (jabas) jabas.classList.toggle('hidden', !esVivo);
   if (bolsas) bolsas.classList.toggle('hidden', esVivo);
+  if (pesos) pesos.classList.toggle('hidden', esVivo);
 }
 
 function updateNgTaraFields() {
   const esVivo = modalEsVivo('ng');
   toggleTaraBoxes('ng', esVivo);
   toggleMedidaBoxes('ng', esVivo);
+  if (esVivo && !jabasRowsDe('ng').length) jabasRowsRender('ng', [{ pavos: '', peso: '' }]);
   rebuildChoferPesosGrid('ng');
 }
 
@@ -5923,6 +5970,77 @@ function updateEdTaraFields(despId) {
   const esVivo = !!d && getDespachoTipoProducto(d) === 'VIVO';
   toggleTaraBoxes('ed', esVivo);
   toggleMedidaBoxes('ed', esVivo);
+  if (esVivo) rebuildChoferPesosGrid('ed');
+}
+
+// --- Filas de jabas (pavo vivo): cada bloque trae sus pavos y su peso ---
+function jabasRowsDe(prefix) {
+  const cont = document.getElementById(prefix + 'JabasRows');
+  if (!cont) return [];
+  return Array.from(cont.querySelectorAll('[data-jaba-row]')).map(fila => ({
+    pavos: (fila.querySelector('[data-campo="pavos"]') || {}).value || '',
+    peso: (fila.querySelector('[data-campo="peso"]') || {}).value || ''
+  }));
+}
+
+function jabasFilasValidas(filas) {
+  return (filas || []).filter(f => (parseInt(f.pavos, 10) || 0) > 0 || (parseFloat(f.peso) || 0) > 0);
+}
+
+function jabasRowsRender(prefix, filas) {
+  const cont = document.getElementById(prefix + 'JabasRows');
+  if (!cont) return;
+  const lista = filas && filas.length ? filas : [{ pavos: '', peso: '' }];
+  cont.innerHTML = lista.map((f, i) => `
+    <div data-jaba-row class="grid grid-cols-12 gap-1.5 items-center bg-white p-1.5 rounded-lg border border-violet-200">
+      <div class="col-span-1 text-[11px] font-mono font-bold text-violet-400">${i + 1}</div>
+      <div class="col-span-5">
+        <input type="number" min="0" max="60" data-campo="pavos" value="${escAttr(f.pavos)}" placeholder="2" oninput="jabasRowsTotales('${prefix}')" class="w-full px-1.5 py-1 rounded border border-violet-300 text-xs font-extrabold text-center" />
+      </div>
+      <div class="col-span-5">
+        <input type="number" step="0.1" min="0" data-campo="peso" value="${escAttr(f.peso)}" placeholder="0.0" oninput="jabasRowsTotales('${prefix}')" class="w-full px-1.5 py-1 rounded border border-violet-300 font-mono text-xs text-center" />
+      </div>
+      <div class="col-span-1 text-center">
+        <button type="button" onclick="jabasRowsQuitar('${prefix}', ${i})" class="text-red-500 hover:text-red-700 font-bold text-sm">&times;</button>
+      </div>
+    </div>
+  `).join('');
+  jabasRowsTotales(prefix);
+}
+
+function jabasRowsTotales(prefix) {
+  const filas = jabasFilasValidas(jabasRowsDe(prefix));
+  const pavos = filas.reduce((a, f) => a + (parseInt(f.pavos, 10) || 0), 0);
+  const peso = filas.reduce((a, f) => a + (parseFloat(f.peso) || 0), 0);
+  const set = (id, valor) => { const el = document.getElementById(id); if (el) el.textContent = valor; };
+  set(prefix + 'JabasTot', String(filas.length));
+  set(prefix + 'PavosTot', String(pavos));
+  set(prefix + 'PesoTot', `${peso.toFixed(2)} kg`);
+  const total = document.getElementById(prefix + 'TotalPreview');
+  if (total) total.textContent = `Total: ${peso.toFixed(2)} kg`;
+  taraPreviewText(prefix);
+}
+
+function jabasRowsAgregar(prefix) {
+  const filas = jabasRowsDe(prefix);
+  filas.push({ pavos: '', peso: '' });
+  jabasRowsRender(prefix, filas);
+}
+
+function jabasRowsQuitar(prefix, idx) {
+  const filas = jabasRowsDe(prefix);
+  filas.splice(idx, 1);
+  jabasRowsRender(prefix, filas);
+}
+
+function ngAgregarJaba() { jabasRowsAgregar('ng'); }
+
+function jabasIniciales(prefill, porJaba) {
+  const detalle = prefill && Array.isArray(prefill.jabasDetalle) ? prefill.jabasDetalle : [];
+  if (detalle.length) return detalle.map(j => ({ pavos: j.pavos, peso: j.peso }));
+  const pesos = prefill && Array.isArray(prefill.pesos) ? prefill.pesos : [];
+  if (pesos.length) return pesos.map(p => ({ pavos: porJaba, peso: p }));
+  return [{ pavos: '', peso: '' }];
 }
 
 function readTaraInputs(prefix) {
@@ -5959,30 +6077,34 @@ function saveNuevaGuiaChofer(e, carroKey) {
   const pedidoCliente = appState.pedidos.find(p => p.codigo === codigoCliente
     && (!clienteVarios || normalizarNombreVarios(p.clienteVarios) === clienteVarios));
   const tara = readTaraInputs('ng');
-  const esVivo = !!pedidoCliente && pedidoCliente.tipoProducto === 'VIVO';
-  const jabas = esVivo ? (parseInt(document.getElementById('ngJabas')?.value) || 0) : 0;
-  const pavosPorJaba = esVivo ? (parseInt(document.getElementById('ngPavosPorJaba')?.value) || 0) : 0;
+  const esVivo = modalEsVivo('ng');
+  const tipoProducto = esVivo ? 'VIVO' : 'FAENADO';
+  const jabasDetalle = esVivo ? jabasFilasValidas(jabasRowsDe('ng')).map(f => ({
+    pavos: parseInt(f.pavos, 10) || 0,
+    peso: Number((parseFloat(f.peso) || 0).toFixed(2))
+  })) : [];
+  const jabas = jabasDetalle.length;
+  const todosIguales = jabasDetalle.length > 0 && jabasDetalle.every(j => j.pavos === jabasDetalle[0].pavos);
+  const pavosPorJaba = todosIguales ? jabasDetalle[0].pavos : 0;
   const bolsasX2 = esVivo ? 0 : (parseInt(document.getElementById('ngBolsasX2').value) || 0);
   const bolsasX1 = esVivo ? 0 : (parseInt(document.getElementById('ngBolsasX1').value) || 0);
   const bolsasX3 = esVivo ? 0 : (parseInt(document.getElementById('ngBolsasX3')?.value) || 0);
-  const pesos = Array.from(document.querySelectorAll('#ngPesosGrid input'))
-    .map(inp => parseFloat(inp.value))
-    .filter(v => !isNaN(v) && v > 0);
+  const pesos = esVivo
+    ? jabasDetalle.map(j => j.peso).filter(v => v > 0)
+    : Array.from(document.querySelectorAll('#ngPesosGrid input'))
+      .map(inp => parseFloat(inp.value))
+      .filter(v => !isNaN(v) && v > 0);
 
-  if (esVivo && jabas <= 0) {
-    showToast('Pavo vivo: escribe cuántas jabas se entregan.', 'error');
+  if (esVivo && jabas === 0) {
+    showToast('Pavo vivo: agrega al menos una jaba con sus pavos y su peso.', 'error');
     return;
   }
-  if (esVivo && pavosPorJaba <= 0) {
-    showToast('Pavo vivo: escribe cuántos pavos lleva cada jaba.', 'error');
+  if (esVivo && jabasDetalle.some(j => j.pavos <= 0 || j.peso <= 0)) {
+    showToast('Pavo vivo: cada jaba necesita su cantidad de pavos y su peso.', 'error');
     return;
   }
   if (pesos.length === 0) {
     showToast(esVivo ? 'Ingresa el peso de las jabas.' : 'Ingresa al menos el peso de una bolsa.', 'error');
-    return;
-  }
-  if (esVivo && pesos.length !== jabas) {
-    showToast(`Pavo vivo: faltan pesos. Son ${jabas} jabas y hay ${pesos.length} pesos.`, 'error');
     return;
   }
   if (esVivo && !(tara.pesoJabaKg > 0)) {
@@ -6008,10 +6130,11 @@ function saveNuevaGuiaChofer(e, carroKey) {
     codigoCliente,
     cliente: nombreCliente,
     clienteVarios: clienteVarios || null,
-    tipoProducto: pedidoCliente ? pedidoCliente.tipoProducto : null,
+    tipoProducto,
     viajeId: viajeId || null,
     jabas,
     pavosPorJaba,
+    jabasDetalle,
     bolsasX2,
     bolsasX1,
     bolsasX3,
@@ -6042,21 +6165,32 @@ function saveChoferEditEntrega(e, despId) {
   if (!d) return;
 
   const esVivo = getDespachoTipoProducto(d) === 'VIVO';
-  const jabas = esVivo ? (parseInt(document.getElementById('edJabas')?.value) || 0) : 0;
-  const pavosPorJaba = esVivo ? (parseInt(document.getElementById('edPavosPorJaba')?.value) || 0) : 0;
+  const jabasDetalle = esVivo ? jabasFilasValidas(jabasRowsDe('ed')).map(f => ({
+    pavos: parseInt(f.pavos, 10) || 0,
+    peso: Number((parseFloat(f.peso) || 0).toFixed(2))
+  })) : [];
+  const jabas = jabasDetalle.length;
+  const todosIguales = jabasDetalle.length > 0 && jabasDetalle.every(j => j.pavos === jabasDetalle[0].pavos);
+  const pavosPorJaba = todosIguales ? jabasDetalle[0].pavos : 0;
   const bolsasX2 = esVivo ? 0 : (parseInt(document.getElementById('edBolsasX2').value) || 0);
   const bolsasX1 = esVivo ? 0 : (parseInt(document.getElementById('edBolsasX1').value) || 0);
   const bolsasX3 = esVivo ? 0 : (parseInt(document.getElementById('edBolsasX3')?.value) || 0);
-  const pesosGrid = Array.from(document.querySelectorAll('#edPesosGrid input'))
-    .map(inp => parseFloat(inp.value))
-    .filter(v => !isNaN(v) && v > 0);
+  const pesosGrid = esVivo
+    ? jabasDetalle.map(j => j.peso).filter(v => v > 0)
+    : Array.from(document.querySelectorAll('#edPesosGrid input'))
+      .map(inp => parseFloat(inp.value))
+      .filter(v => !isNaN(v) && v > 0);
   const pesos = pesosGrid.length ? pesosGrid : (Array.isArray(d.pesos) ? d.pesos : []);
   const obs = document.getElementById('edObs').value.trim();
   const fechaNueva = document.getElementById('edFecha') ? document.getElementById('edFecha').value : d.fecha;
   const tara = readTaraInputs('ed');
 
-  if (esVivo && (jabas <= 0 || pavosPorJaba <= 0)) {
-    showToast('Pavo vivo: indica cuántas jabas y cuántos pavos lleva cada jaba.', 'error');
+  if (esVivo && jabas === 0) {
+    showToast('Pavo vivo: agrega al menos una jaba con sus pavos y su peso.', 'error');
+    return;
+  }
+  if (esVivo && jabasDetalle.some(j => j.pavos <= 0 || j.peso <= 0)) {
+    showToast('Pavo vivo: cada jaba necesita su cantidad de pavos y su peso.', 'error');
     return;
   }
   if (pesos.length === 0) {
@@ -6073,6 +6207,7 @@ function saveChoferEditEntrega(e, despId) {
 
   d.jabas = jabas;
   d.pavosPorJaba = pavosPorJaba;
+  d.jabasDetalle = jabasDetalle;
   d.bolsasX2 = bolsasX2;
   d.bolsasX1 = bolsasX1;
   d.bolsasX3 = bolsasX3;
@@ -6274,10 +6409,14 @@ function buildGuiaTalonarioHTML(d) {
   const filas = Array.from({ length: 10 }).map((_, i) => {
     const mk = (idx) => {
       if (idx >= m.totalBolsas) return { cantd: '', peso: '' };
-      const jabas = d.jabas || 0;
+      const detalle = getJabasDetalle(d);
+      const jabas = detalle.length || (d.jabas || 0);
       const b2 = d.bolsasX2 || 0;
       const b1 = d.bolsasX1 || 0;
-      const cantd = idx < jabas ? String(d.pavosPorJaba || 0) : idx < jabas + b2 ? '2' : idx < jabas + b2 + b1 ? '1' : '3';
+      const cantd = idx < detalle.length ? String(detalle[idx].pavos || 0)
+        : idx < jabas ? String(d.pavosPorJaba || 0)
+        : idx < jabas + b2 ? '2'
+        : idx < jabas + b2 + b1 ? '1' : '3';
       return { cantd, peso: Number(pesos[idx] || 0).toFixed(1) };
     };
     const izq = mk(i);
@@ -6636,7 +6775,7 @@ function renderModule5() {
                     <td class="px-3 py-2.5 font-mono font-bold text-slate-900">#${d.guiaInterna} ${badgeAnulada(d)}</td>
                     <td class="px-3 py-2.5 font-mono font-bold text-blue-800">${d.codigoCliente}</td>
                     <td class="px-3 py-2.5 font-bold text-slate-900">${d.cliente}</td>
-                    <td class="px-2 py-2.5 text-center">${d.jabas ? `${d.jabas}×${d.pavosPorJaba || 0}` : 0}</td>
+                    <td class="px-2 py-2.5 text-center">${m.jabas ? (d.pavosPorJaba ? `${m.jabas}×${d.pavosPorJaba}` : `${m.jabas} j / ${m.pavosJabas} p`) : 0}</td>
                     <td class="px-2 py-2.5 text-center">${d.bolsasX3 || 0}</td>
                     <td class="px-2 py-2.5 text-center">${d.bolsasX2 || 0}</td>
                     <td class="px-2 py-2.5 text-center">${d.bolsasX1 || 0}</td>
@@ -6691,8 +6830,8 @@ function m5BaseDatosDatos() {
         guia: d.guiaInterna,
         codigo: d.codigoCliente,
         cliente: d.cliente,
-        jabas: d.jabas ? `${d.jabas}x${d.pavosPorJaba || 0}` : 0,
-        jabasCount: d.jabas || 0,
+        jabas: m.jabas ? (d.pavosPorJaba ? `${m.jabas}x${d.pavosPorJaba}` : `${m.jabas} j / ${m.pavosJabas} p`) : 0,
+        jabasCount: m.jabas || 0,
         bolsasX3: d.bolsasX3 || 0,
         bolsasX2: d.bolsasX2 || 0,
         bolsasX1: d.bolsasX1 || 0,
@@ -6997,7 +7136,7 @@ function m6DiaLabel(dia) {
 
 function syncAbonosConfig(cod) {
   if (!appState.cuentasConfig[cod]) {
-    appState.cuentasConfig[cod] = { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0 };
+    appState.cuentasConfig[cod] = { precioKg: 17.50, taraPorBolsa: 7.50, abonos: 0 };
   }
   appState.cuentasConfig[cod].abonos = getAbonosCliente(cod);
 }
@@ -7508,7 +7647,7 @@ function updateCuentaParam(cuentaKey, field, val) {
   const split = m6SplitCuentaKey(cuentaKey);
   const key = split.varios === '*' ? split.codigo : cuentaKey;
   if (!appState.cuentasConfig[key]) {
-    appState.cuentasConfig[key] = { precioKg: 17.50, taraPorBolsa: 0.15, abonos: 0 };
+    appState.cuentasConfig[key] = { precioKg: 17.50, taraPorBolsa: 7.50, abonos: 0 };
   }
   const parsed = parseFloat(val);
   if (isNaN(parsed)) return;
@@ -8890,7 +9029,7 @@ function m7AddCliente(e) {
   if (CLIENTES_CATALOGO.some(c => c.codigo === codigo)) { showToast(`El código ${codigo} ya existe en el maestro.`, 'error'); return; }
 
   CLIENTES_CATALOGO.push({ codigo, nombre, zona, telefono, precioKg });
-  if (!appState.cuentasConfig[codigo]) appState.cuentasConfig[codigo] = { precioKg, taraPorBolsa: 0.15, abonos: 0 };
+  if (!appState.cuentasConfig[codigo]) appState.cuentasConfig[codigo] = { precioKg, taraPorBolsa: 7.50, abonos: 0 };
   showToast(`Cliente [${codigo}] ${nombre} registrado.`, 'success');
   renderModuleOnly();
 }
@@ -8926,7 +9065,7 @@ function m7UpdateCliente(codViejo, field, val) {
     const p = parseFloat(val);
     if (isNaN(p) || p <= 0) { showToast('Precio inválido.', 'error'); renderModuleOnly(); return; }
     c.precioKg = p;
-    if (!appState.cuentasConfig[c.codigo]) appState.cuentasConfig[c.codigo] = { precioKg: p, taraPorBolsa: 0.15, abonos: 0 };
+    if (!appState.cuentasConfig[c.codigo]) appState.cuentasConfig[c.codigo] = { precioKg: p, taraPorBolsa: 7.50, abonos: 0 };
     appState.cuentasConfig[c.codigo].precioKg = p;
     showToast(`Precio de ${c.nombre} actualizado a S/ ${p.toFixed(2)}.`, 'success');
     renderModuleOnly();
@@ -9091,7 +9230,7 @@ function m7ConfirmImport() {
   if (!rows.length) { showToast('No hay filas válidas para importar.', 'error'); return; }
   rows.forEach(r => {
     CLIENTES_CATALOGO.push({ codigo: r.codigo, nombre: r.nombre, zona: r.zona, telefono: r.telefono, precioKg: r.precioKg });
-    if (!appState.cuentasConfig[r.codigo]) appState.cuentasConfig[r.codigo] = { precioKg: r.precioKg, taraPorBolsa: 0.15, abonos: 0 };
+    if (!appState.cuentasConfig[r.codigo]) appState.cuentasConfig[r.codigo] = { precioKg: r.precioKg, taraPorBolsa: 7.50, abonos: 0 };
   });
   appState.ui.m7ImportRows = null;
   closeModal();
