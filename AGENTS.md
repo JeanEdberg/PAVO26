@@ -20,6 +20,25 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
     (Merma / Buche / Agua / Otro) subtracted from gross weight.
   - Central helpers: `getGuiaTaras(d)` and `getGuiaLiquidacion(d)` — M5/M6 must
     use them instead of computing tara locally.
+- Campaña 20-24/12/2026 (`CAMPAIGN_YEAR`, `campanaFecha`, `campanaEtiqueta`):
+  el día de la semana se calcula del calendario, nunca se escribe a mano
+  (Dom 20, Lun 21, Mar 22, Mié 23, Jue 24). `migrarFechasCampana()` reetiqueta
+  los registros guardados con `/12/2025` y corre al inicio de `renderApp()`.
+- Anulación: `anularRegistro(coleccion, id, motivo)` marca `anulada: true` +
+  `motivoAnulacion` / `anuladaPor` / `anuladaEl`; `reactivarRegistro` lo revierte.
+  `estaAnulada(reg)` también devuelve true para el cliente `013 ANULADO`
+  (`CODIGOS_CLIENTE_ANULADO`), la marca que usa el equipo para dar de baja una
+  guía. Los anulados se pintan en rojo (`badgeAnulada`) y NO suman en M2, M5,
+  M6, abonos ni en el consolidado de campaña: toda agregación nueva debe
+  filtrar con `!estaAnulada(x)`.
+- Edición y borrado (solo ADMIN): guías de ingreso (`openEditarIngresoGuia`,
+  `guardarIngresoGuia`, `eliminarIngresoGuia`), guías internas
+  (`editarObservacionGuia`, `eliminarDespacho`), constancias (`m3AbrirAnularViaje`),
+  matadas (`deleteMatada`) y pedidos (`eliminarPedido`).
+- La guía interna imprime `d.registradoPor` como VENDEDOR (quien registra, no el
+  dueño del pedido), la observación (`d.observacion`) y un sello ANULADO.
+- `getActiveUser()` sigue la sesión abierta (`appState.sesion.userId` / `dni`):
+  nunca debe caer al primer usuario del arreglo, o un vendedor vería al admin.
 - Guía interna = official talonario (`buildGuiaTalonarioHTML`): logo, "GUIA
   INTERNA PAVO", DIA/MES/AÑO boxes, group name, red N°, cliente/vendedor/chofer
   with N° viaje, 10×4 CANTD/PESO grid (bags 11-20 in the right half), TOTAL DE

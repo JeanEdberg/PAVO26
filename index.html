@@ -1035,7 +1035,16 @@ const DEV_USER = {
 };
 
 function getActiveUser() {
-  if (appState.sesion && appState.sesion.tipo === 'DESARROLLADOR') return DEV_USER;
+  const sesion = appState.sesion || {};
+  if (sesion.activa && sesion.tipo === 'DESARROLLADOR') return DEV_USER;
+  if (sesion.activa) {
+    const porId = appState.usuarios.find(u => u.id === sesion.userId);
+    if (porId) return porId;
+    if (sesion.dni) {
+      const porDni = appState.usuarios.find(u => String(u.dni) === String(sesion.dni));
+      if (porDni) return porDni;
+    }
+  }
   return appState.usuarios.find(u => u.id === appState.currentUser) || appState.usuarios[0] || DEV_USER;
 }
 
@@ -1089,7 +1098,7 @@ let appState = {
   currentRole: 'ADMIN',
   currentUser: 'U-01',
   activeModule: 1,
-  activeDay: '24/12/2025',
+  activeDay: '24/12/2026',
 
   // SESIÓN DE TRABAJO (login de colaboradores / desarrollador)
   sesion: { activa: false, userId: null, tipo: null, nombre: '', rol: '' },
@@ -1226,6 +1235,96 @@ function getDespachoMetrics(d) {
   return { totalBolsas, totalPavos, pesoBruto };
 }
 
+// El cliente 013 "ANULADO" es la marca que usa el equipo para dar de baja una
+// guía: esas guías se pintan en rojo y no suman en ningún total.
+const CODIGOS_CLIENTE_ANULADO = ['013'];
+
+function esClienteAnulado(codigo, cliente) {
+  const cod = String(codigo == null ? '' : codigo).trim();
+  const nom = String(cliente == null ? '' : cliente).trim();
+  return CODIGOS_CLIENTE_ANULADO.includes(cod) || /^anulado$/i.test(nom);
+}
+
+function estaAnulada(reg) {
+  if (!reg) return false;
+  if (reg.anulada) return true;
+  return esClienteAnulado(reg.codigoCliente || reg.codigo, reg.cliente);
+}
+
+function badgeAnulada(reg) {
+  return estaAnulada(reg)
+    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white">ANULADO</span>'
+    : '';
+}
+
+// Anular no borra: el registro queda a la vista en rojo y deja de sumar en
+// resumen, reportes y liquidación. Reactivar lo vuelve a contar.
+function anularRegistro(coleccion, id, motivo) {
+  const reg = (appState[coleccion] || []).find(x => x.id === id);
+  if (!reg) return false;
+  reg.anulada = true;
+  reg.motivoAnulacion = motivo || 'Sin motivo indicado';
+  reg.anuladaPor = getPerms().name;
+  reg.anuladaEl = new Date().toISOString();
+  return true;
+}
+
+function abrirModalAnular(coleccion, id, titulo, detalle, logTipo, etiqueta) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede anular registros.', 'error');
+    return;
+  }
+  openModal(
+    titulo,
+    `
+      <div class="space-y-3 text-xs">
+        <div class="bg-red-50 border border-red-300 rounded-xl p-3 text-red-900">${detalle}</div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Motivo (queda en la bitácora)</label>
+          <input id="anularMotivoInput" type="text" value="Registrado por error" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" />
+        </div>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="confirmarAnularRegistro('${coleccion}', '${id}', '${logTipo}', '${jsq(etiqueta)}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs">Sí, anular</button>`
+  );
+}
+
+function confirmarAnularRegistro(coleccion, id, logTipo, etiqueta) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede anular registros.', 'error');
+    return;
+  }
+  const campo = document.getElementById('anularMotivoInput');
+  const motivo = (campo && campo.value.trim()) || 'Sin motivo indicado';
+  if (!anularRegistro(coleccion, id, motivo)) return;
+  registrarLog(logTipo || 'ANULAR', `Anuló ${etiqueta || id}. Motivo: ${motivo}`);
+  closeModal();
+  renderApp();
+  showToast('Registro anulado: queda en rojo y ya no suma en los totales.', 'info');
+}
+
+function reactivarConAviso(coleccion, id, logTipo, etiqueta) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede reactivar registros.', 'error');
+    return;
+  }
+  if (!reactivarRegistro(coleccion, id)) return;
+  registrarLog(logTipo || 'ANULAR', `Reactivó ${etiqueta || id}`);
+  renderApp();
+  showToast('Registro reactivado: vuelve a sumar en los totales.', 'success');
+}
+
+function reactivarRegistro(coleccion, id) {
+  const reg = (appState[coleccion] || []).find(x => x.id === id);
+  if (!reg) return false;
+  delete reg.anulada;
+  delete reg.motivoAnulacion;
+  delete reg.anuladaPor;
+  delete reg.anuladaEl;
+  return true;
+}
+
 function getDespachoTipoProducto(d) {
   if (d.tipoProducto) return d.tipoProducto;
   const ped = appState.pedidos.find(p => p.codigo === d.codigoCliente);
@@ -1322,7 +1421,7 @@ function getGuiaLiquidacion(d) {
 
 function getAbonosCliente(cuentaKey) {
   return appState.abonos
-    .filter(a => m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios))
+    .filter(a => !estaAnulada(a) && m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios))
     .reduce((s, a) => s + a.monto, 0);
 }
 
@@ -1332,7 +1431,7 @@ function fmtMoney(n) {
 
 function getConsolidadoCampania() {
   const dias = CAMPAIGN_DAYS.map(({ date, label }) => {
-    const guias = appState.despachos.filter(d => d.fecha === date);
+    const guias = appState.despachos.filter(d => d.fecha === date && !estaAnulada(d));
     let pavosFaenado = 0, pavosVivo = 0, bruto = 0, tara = 0, neto = 0, venta = 0, bolsas = 0;
     guias.forEach(d => {
       const l = getGuiaLiquidacion(d);
@@ -1345,7 +1444,7 @@ function getConsolidadoCampania() {
       venta += l.monto;
     });
     const abonado = appState.abonos
-      .filter(a => a.fecha === date)
+      .filter(a => a.fecha === date && !estaAnulada(a))
       .reduce((s, a) => s + a.monto, 0);
     return {
       date,
@@ -1455,13 +1554,40 @@ const MODULES_META = [
   { id: 7, title: '7. Configuración y Maestros', icon: 'settings' }
 ];
 
-const CAMPAIGN_DAYS = [
-  { date: '20/12/2025', label: 'Sáb 20/12 (Inicio)' },
-  { date: '21/12/2025', label: 'Dom 21/12' },
-  { date: '22/12/2025', label: 'Lun 22/12' },
-  { date: '23/12/2025', label: 'Mar 23/12' },
-  { date: '24/12/2025', label: 'Mié 24/12 (Central)' }
-];
+const CAMPAIGN_YEAR = 2026;
+const DIAS_SEMANA_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+function campanaFecha(dia) {
+  return `${String(dia).padStart(2, '0')}/12/${CAMPAIGN_YEAR}`;
+}
+
+// El día de la semana se calcula del calendario real: nunca se escribe a mano.
+function campanaEtiqueta(dia, extra = '') {
+  const fecha = new Date(CAMPAIGN_YEAR, 11, dia);
+  return `${DIAS_SEMANA_ES[fecha.getDay()]} ${String(dia).padStart(2, '0')}/12${extra ? ' ' + extra : ''}`;
+}
+
+const CAMPAIGN_DAYS = [20, 21, 22, 23, 24].map((dia, idx) => ({
+  date: campanaFecha(dia),
+  label: campanaEtiqueta(dia, idx === 0 ? '(Inicio)' : (idx === 4 ? '(Central)' : ''))
+}));
+
+function campoDiaDeFecha(fecha) {
+  const idx = CAMPAIGN_DAYS.findIndex(d => d.date === fecha);
+  return 'd' + (idx >= 0 ? CAMPAIGN_DAYS[idx].date.slice(0, 2) : '24');
+}
+
+// Los registros guardados con la campaña 2025 se reetiquetan a la campaña real.
+function migrarFechasCampana() {
+  const mapa = {};
+  [20, 21, 22, 23, 24].forEach(dia => { mapa[`${String(dia).padStart(2, '0')}/12/2025`] = campanaFecha(dia); });
+  if (mapa[appState.activeDay]) appState.activeDay = mapa[appState.activeDay];
+  [appState.faenadoLotes, appState.matadasLog, appState.cargasViajes, appState.despachos, appState.abonos]
+    .forEach(lista => (lista || []).forEach(reg => {
+      if (reg && mapa[reg.fecha]) reg.fecha = mapa[reg.fecha];
+    }));
+  (appState.pedidos || []).forEach(p => { if (p && mapa[p.fechaReg]) p.fechaReg = mapa[p.fechaReg]; });
+}
 
 function changeActiveUser(userId) {
   const actual = getActiveUser();
@@ -1490,6 +1616,12 @@ function changeActiveUser(userId) {
   }
   appState.currentUser = userId;
   appState.currentRole = user.rol;
+  if (appState.sesion && appState.sesion.activa) {
+    appState.sesion.userId = user.id;
+    appState.sesion.dni = user.dni || '';
+    appState.sesion.nombre = user.nombre;
+    appState.sesion.rol = user.rol;
+  }
   const perms = getPerms();
   if (!perms.allowedModules.includes(appState.activeModule)) {
     appState.activeModule = perms.defaultModule;
@@ -1834,6 +1966,7 @@ function renderModule1() {
                     <td class="px-3 py-2.5">
                       <div class="font-bold text-slate-900">${p.cliente}</div>
                       <div class="text-[10px] text-slate-400">Reg: ${p.vendedor} (${p.fechaReg})</div>
+                      ${isAdmin ? `<button onclick="eliminarPedido('${p.id}')" class="text-[10px] font-bold text-red-600 hover:underline">Eliminar pedido</button>` : ''}
                     </td>
                     <td class="px-3 py-2.5 text-center">
                       ${isAdmin ? `
@@ -1928,6 +2061,32 @@ function handleAddPedido(e) {
 
   showToast(`Pedido de ${totalPedido} PAVO ${tipoProducto} registrado para ${newPed.cliente}.`, 'success');
   renderApp();
+}
+
+function eliminarPedido(pedId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede eliminar pedidos.', 'error');
+    return;
+  }
+  const p = appState.pedidos.find(x => x.id === pedId);
+  if (!p) return;
+  openModal(
+    'Eliminar pedido',
+    `<div class="text-xs bg-red-50 border border-red-300 rounded-xl p-3 text-red-900">
+       Se borra el pedido de <strong>${p.cliente}</strong> (${p.totalPedido} pavos ${p.tipoProducto}).
+     </div>`,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="confirmarEliminarPedido('${p.id}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs">Sí, eliminar</button>`
+  );
+}
+
+function confirmarEliminarPedido(pedId) {
+  const p = appState.pedidos.find(x => x.id === pedId);
+  appState.pedidos = appState.pedidos.filter(x => x.id !== pedId);
+  registrarLog('M1', `Eliminó el pedido de ${p ? p.cliente : pedId}`);
+  closeModal();
+  renderApp();
+  showToast('Pedido eliminado.', 'info');
 }
 
 function updatePedidoTipo(pedId, newTipo) {
@@ -2373,14 +2532,18 @@ function renderModule2() {
   const matadasDia = appState.matadasLog.filter(m => m.fecha === day);
   const viajesDia = appState.cargasViajes.filter(v => v.fecha === day);
 
-  const totalJabas = lotesDia.reduce((a, b) => a + (b.cantJabas || 0), 0);
-  const totalGuia = lotesDia.reduce((a, b) => a + b.cantidadGuia, 0);
-  const totalAnteMortem = lotesDia.reduce((a, b) => a + b.mermaAnteMortem, 0);
+  const lotesVigentes = lotesDia.filter(l => !estaAnulada(l));
+  const matadasVigentes = matadasDia.filter(m => !estaAnulada(m));
+  const viajesVigentes = viajesDia.filter(v => !estaAnulada(v));
+
+  const totalJabas = lotesVigentes.reduce((a, b) => a + (b.cantJabas || 0), 0);
+  const totalGuia = lotesVigentes.reduce((a, b) => a + b.cantidadGuia, 0);
+  const totalAnteMortem = lotesVigentes.reduce((a, b) => a + b.mermaAnteMortem, 0);
   const totalApto = totalGuia - totalAnteMortem;
-  const totalPeladoAcum = matadasDia.reduce((a, b) => a + b.cantidad, 0);
+  const totalPeladoAcum = matadasVigentes.reduce((a, b) => a + b.cantidad, 0);
   const pendientePelar = totalApto - totalPeladoAcum;
 
-  const totalViajesSalida = viajesDia.reduce((a, v) => a + getViajeMetrics(v).totalPavos, 0);
+  const totalViajesSalida = viajesVigentes.reduce((a, v) => a + getViajeMetrics(v).totalPavos, 0);
   const stockCamara = totalPeladoAcum - totalViajesSalida;
 
   const rowsJabas = appState.ui.m2JabasRows;
@@ -2410,7 +2573,7 @@ function renderModule2() {
         <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-300 shadow-sm">
           <div class="text-[10px] font-bold text-emerald-800 uppercase">Pelado Acumulado</div>
           <div class="text-xl font-extrabold text-emerald-700 mt-0.5">${totalPeladoAcum} <span class="text-xs font-normal">pavos</span></div>
-          <div class="text-[10px] text-emerald-700 font-bold">${matadasDia.length} matadas registradas</div>
+          <div class="text-[10px] text-emerald-700 font-bold">${matadasVigentes.length} matadas registradas</div>
         </div>
         <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-300 shadow-sm">
           <div class="text-[10px] font-bold text-amber-800 uppercase">Por Pelar (Vivo)</div>
@@ -2543,9 +2706,10 @@ function renderModule2() {
                 ? l.detalleJabas
                 : [{ jabas: l.cantJabas || 0, porJaba: l.pavosPorJaba || 0, subtotal: l.cantidadGuia, pesoKg: 0 }];
               return `
-                <div class="p-3 text-xs space-y-1.5 hover:bg-slate-50">
+                <div class="p-3 text-xs space-y-1.5 ${estaAnulada(l) ? 'bg-red-50' : 'hover:bg-slate-50'}">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5 flex-wrap">
+                      ${badgeAnulada(l)}
                       <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${l.turno === 'NOCHE_ANTERIOR' ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'}">
                         ${l.turno === 'NOCHE_ANTERIOR' ? '🌙 Noche' : '☀️ Día'} (${l.hora})
                       </span>
@@ -2568,6 +2732,15 @@ function renderModule2() {
                     <span>Total: <strong>${l.cantJabas} jabas</strong></span>
                     <span>Guía: <strong>${l.cantidadGuia}</strong> | AM: <strong class="text-red-600">-${l.mermaAnteMortem}</strong> | Apto: <strong class="text-emerald-700">${l.cantidadGuia - l.mermaAnteMortem}</strong></span>
                   </div>
+                  ${estaAnulada(l) ? `<div class="text-[10px] font-bold text-red-700">Motivo: ${l.motivoAnulacion || 'Sin motivo'} &bull; ${l.anuladaPor || ''} &bull; no suma en los totales</div>` : ''}
+                  ${puedeEditarMatadas ? `
+                  <div class="flex flex-wrap gap-1.5 pt-1">
+                    <button onclick="openEditarIngresoGuia('${l.id}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold">Editar</button>
+                    ${estaAnulada(l)
+                      ? `<button onclick="reactivarIngresoGuia('${l.id}')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-bold">Reactivar</button>`
+                      : `<button onclick="anularIngresoGuia('${l.id}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold">Anular</button>`}
+                    <button onclick="eliminarIngresoGuia('${l.id}')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-300 text-red-700 text-[10px] font-bold">Eliminar</button>
+                  </div>` : ''}
                 </div>
               `;
             }).join('')}
@@ -2624,11 +2797,12 @@ function renderModule2() {
               <tbody class="divide-y divide-slate-200">
                 ${matadasDia.length === 0 ? `<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">Aún no hay matadas registradas.</td></tr>` : ''}
                 ${matadasDia.map((m, idx) => {
-                  runningAcum += m.cantidad;
+                  const anulada = estaAnulada(m);
+                  if (!anulada) runningAcum += m.cantidad;
                   return `
-                    <tr class="hover:bg-slate-50">
+                    <tr class="${anulada ? 'bg-red-50' : 'hover:bg-slate-50'}">
                       <td class="px-3 py-1.5 font-extrabold text-slate-900 whitespace-nowrap">
-                        Matada #${idx + 1}
+                        Matada #${idx + 1} ${badgeAnulada(m)}
                         <span class="block text-[10px] font-normal text-slate-500">${m.registradoPor || 'Planta / Faenado'}</span>
                       </td>
                       <td class="px-3 py-1.5 font-mono text-slate-600">${m.hora}</td>
@@ -2640,7 +2814,12 @@ function renderModule2() {
                       <td class="px-3 py-1.5 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${runningAcum} und</td>
                       <td class="px-3 py-1.5 text-center">
                         ${puedeEditarMatadas
-                          ? `<button onclick="deleteMatada('${m.id}')" class="text-red-600 hover:underline font-bold text-[11px]">Quitar</button>`
+                          ? `<div class="flex items-center justify-center gap-1.5">
+                               ${anulada
+                                 ? `<button onclick="reactivarMatada('${m.id}')" class="text-emerald-700 hover:underline font-bold text-[11px]">Reactivar</button>`
+                                 : `<button onclick="anularMatada('${m.id}')" class="text-amber-700 hover:underline font-bold text-[11px]">Anular</button>`}
+                               <button onclick="deleteMatada('${m.id}')" class="text-red-600 hover:underline font-bold text-[11px]">Quitar</button>
+                             </div>`
                           : `<span class="text-[10px] font-bold text-slate-400">Solo Admin</span>`}
                       </td>
                     </tr>
@@ -2896,6 +3075,219 @@ function handleAddIngresoGuia(e) {
 
   showToast(`Guía ${guiaRemision || guiaPluma} (${cantJabas} jabas = ${cantidadGuia} aves) registrada.`, 'success');
   renderApp();
+}
+
+function openEditarIngresoGuia(loteId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede editar guías de ingreso.', 'error');
+    return;
+  }
+  const l = appState.faenadoLotes.find(x => x.id === loteId);
+  if (!l) {
+    showToast('Esa guía ya no existe.', 'error');
+    return;
+  }
+  const detalle = (l.detalleJabas && l.detalleJabas.length)
+    ? l.detalleJabas
+    : [{ jabas: l.cantJabas || 0, porJaba: l.pavosPorJaba || 0, pesoKg: 0 }];
+  const filas = detalle.concat([{ jabas: '', porJaba: '', pesoKg: '' }, { jabas: '', porJaba: '', pesoKg: '' }]);
+
+  openModal(
+    'Editar guía de ingreso',
+    `
+      <form onsubmit="guardarIngresoGuia(event, '${l.id}')" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Turno</label>
+            <select id="m2eTurno" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+              <option value="NOCHE_ANTERIOR" ${l.turno === 'NOCHE_ANTERIOR' ? 'selected' : ''}>Noche Anterior</option>
+              <option value="DURANTE_DIA" ${l.turno === 'DURANTE_DIA' ? 'selected' : ''}>Durante el Día</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Hora</label>
+            <input type="time" id="m2eHora" value="${l.hora || ''}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Remisión</label>
+            <input type="text" id="m2eGuiaRem" value="${l.guiaRemision || ''}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Guía Pluma</label>
+            <input type="text" id="m2eGuiaPluma" value="${l.guiaPluma || ''}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-red-700 uppercase mb-1">Ante-Mortem</label>
+            <input type="number" min="0" id="m2eAnteMortem" value="${l.mermaAnteMortem || 0}" class="w-full px-2.5 py-2 rounded-lg border border-red-300 bg-red-50/40 text-xs font-extrabold text-center text-red-800" />
+          </div>
+        </div>
+
+        <input type="hidden" id="m2eRows" value="${filas.length}" />
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-1.5">
+          <div class="grid grid-cols-12 gap-1.5 text-[9px] font-bold text-slate-500 uppercase px-1">
+            <div class="col-span-1">#</div>
+            <div class="col-span-3 text-center">Jabas</div>
+            <div class="col-span-3 text-center">Cant x Jaba</div>
+            <div class="col-span-2 text-center">Peso kg</div>
+            <div class="col-span-3 text-right">Total Aves</div>
+          </div>
+          ${filas.map((r, i) => `
+            <div class="grid grid-cols-12 gap-1.5 items-center bg-white p-1.5 rounded-lg border border-slate-200">
+              <div class="col-span-1 text-[11px] font-mono font-bold text-slate-400">${i + 1}</div>
+              <div class="col-span-3"><input type="number" min="0" id="m2eJabas_${i}" value="${r.jabas}" class="w-full px-1.5 py-1 rounded border border-slate-300 text-xs font-extrabold text-center" /></div>
+              <div class="col-span-3"><input type="number" min="0" id="m2ePor_${i}" value="${r.porJaba}" class="w-full px-1.5 py-1 rounded border border-slate-300 text-xs font-extrabold text-center" /></div>
+              <div class="col-span-2"><input type="number" step="0.1" min="0" id="m2ePeso_${i}" value="${r.pesoKg || ''}" class="w-full px-1.5 py-1 rounded border border-slate-300 text-xs font-mono text-center" /></div>
+              <div class="col-span-3 text-right font-mono text-xs font-extrabold text-blue-900">${(parseInt(r.jabas) || 0) * (parseInt(r.porJaba) || 0)}</div>
+            </div>
+          `).join('')}
+          <p class="text-[10px] text-slate-500 px-1">Las filas vacías se ignoran al guardar.</p>
+        </div>
+      </form>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="guardarIngresoGuia(event, '${l.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar cambios</button>`
+  );
+}
+
+function guardarIngresoGuia(e, loteId) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede editar guías de ingreso.', 'error');
+    return;
+  }
+  const l = appState.faenadoLotes.find(x => x.id === loteId);
+  if (!l) return;
+
+  const detalle = [];
+  const totalFilas = parseInt(document.getElementById('m2eRows').value) || 0;
+  for (let i = 0; i < totalFilas; i += 1) {
+    const jabas = parseInt(document.getElementById(`m2eJabas_${i}`).value) || 0;
+    const porJaba = parseInt(document.getElementById(`m2ePor_${i}`).value) || 0;
+    const pesoKg = parseFloat(document.getElementById(`m2ePeso_${i}`).value) || 0;
+    if (jabas > 0) detalle.push({ jabas, porJaba, pesoKg, subtotal: jabas * porJaba });
+  }
+  if (detalle.length === 0) {
+    showToast('Deja al menos una fila con jabas.', 'error');
+    return;
+  }
+
+  l.turno = document.getElementById('m2eTurno').value;
+  l.hora = document.getElementById('m2eHora').value;
+  l.guiaRemision = (document.getElementById('m2eGuiaRem').value || '').trim();
+  l.guiaPluma = (document.getElementById('m2eGuiaPluma').value || '').trim();
+  l.mermaAnteMortem = Math.max(0, parseInt(document.getElementById('m2eAnteMortem').value) || 0);
+  l.detalleJabas = detalle;
+  l.cantJabas = detalle.reduce((a, d) => a + d.jabas, 0);
+  l.cantidadGuia = detalle.reduce((a, d) => a + d.subtotal, 0);
+  l.pavosPorJaba = detalle[0].porJaba;
+  l.editadoPor = getPerms().name;
+
+  registrarLog('M2', `Guía de ingreso ${l.guiaRemision || l.guiaPluma || l.id} editada por ${getPerms().name}`);
+  closeModal();
+  renderApp();
+  showToast(`Guía ${l.guiaRemision || l.guiaPluma} actualizada.`, 'success');
+}
+
+function anularIngresoGuia(loteId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede anular guías.', 'error');
+    return;
+  }
+  const l = appState.faenadoLotes.find(x => x.id === loteId);
+  if (!l) return;
+  openModal(
+    'Anular guía de ingreso',
+    `
+      <div class="space-y-3 text-xs">
+        <div class="bg-red-50 border border-red-300 rounded-xl p-3 text-red-900">
+          La guía <strong>${l.guiaRemision || l.guiaPluma}</strong> quedará marcada como <strong>ANULADO</strong> en rojo.
+          Sus jabas, aves y ante-mortem dejan de sumar en el resumen y en los reportes.
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Motivo (queda en la bitácora)</label>
+          <input id="m2AnularMotivo" type="text" value="Guía registrada por error" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs" />
+        </div>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="confirmarAnularIngresoGuia('${l.id}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs">Sí, anular</button>`
+  );
+}
+
+function confirmarAnularIngresoGuia(loteId) {
+  const campo = document.getElementById('m2AnularMotivo');
+  const motivo = (campo && campo.value.trim()) || 'Sin motivo indicado';
+  const l = appState.faenadoLotes.find(x => x.id === loteId);
+  if (!anularRegistro('faenadoLotes', loteId, motivo)) return;
+  registrarLog('M2', `Anuló la guía de ingreso ${(l && (l.guiaRemision || l.guiaPluma)) || loteId}. Motivo: ${motivo}`);
+  closeModal();
+  renderApp();
+  showToast('Guía anulada: ya no suma en los totales.', 'info');
+}
+
+function reactivarIngresoGuia(loteId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede reactivar guías.', 'error');
+    return;
+  }
+  const l = appState.faenadoLotes.find(x => x.id === loteId);
+  if (!reactivarRegistro('faenadoLotes', loteId)) return;
+  registrarLog('M2', `Reactivó la guía de ingreso ${(l && (l.guiaRemision || l.guiaPluma)) || loteId}`);
+  renderApp();
+  showToast('Guía reactivada: vuelve a sumar en los totales.', 'success');
+}
+
+function eliminarIngresoGuia(loteId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede eliminar guías.', 'error');
+    return;
+  }
+  const l = appState.faenadoLotes.find(x => x.id === loteId);
+  if (!l) return;
+  openModal(
+    'Eliminar guía de ingreso',
+    `<div class="text-xs space-y-2">
+       <div class="bg-red-50 border border-red-300 rounded-xl p-3 text-red-900">
+         Se borra definitivamente la guía <strong>${l.guiaRemision || l.guiaPluma}</strong> (${l.cantJabas} jabas, ${l.cantidadGuia} aves).
+         Si solo quieres dejar de contarla, usa <strong>Anular</strong>.
+       </div>
+     </div>`,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="confirmarEliminarIngresoGuia('${l.id}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs">Sí, eliminar</button>`
+  );
+}
+
+function confirmarEliminarIngresoGuia(loteId) {
+  const l = appState.faenadoLotes.find(x => x.id === loteId);
+  appState.faenadoLotes = appState.faenadoLotes.filter(x => x.id !== loteId);
+  registrarLog('M2', `Eliminó la guía de ingreso ${(l && (l.guiaRemision || l.guiaPluma)) || loteId}`);
+  closeModal();
+  renderApp();
+  showToast('Guía de ingreso eliminada.', 'info');
+}
+
+function anularMatada(matId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede anular matadas.', 'error');
+    return;
+  }
+  const m = appState.matadasLog.find(x => x.id === matId);
+  if (!anularRegistro('matadasLog', matId, 'Matada anulada por Administración')) return;
+  registrarLog('M2', `Anuló la matada de ${m ? m.cantidad : ''} pavos (${m ? m.hora : ''})`);
+  renderApp();
+  showToast('Matada anulada: ya no suma en el acumulado.', 'info');
+}
+
+function reactivarMatada(matId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede reactivar matadas.', 'error');
+    return;
+  }
+  const m = appState.matadasLog.find(x => x.id === matId);
+  if (!reactivarRegistro('matadasLog', matId)) return;
+  registrarLog('M2', `Reactivó la matada de ${m ? m.cantidad : ''} pavos (${m ? m.hora : ''})`);
+  renderApp();
+  showToast('Matada reactivada.', 'success');
 }
 
 function handleAddMatada(e) {
@@ -3193,9 +3585,10 @@ function renderModule3() {
             ${viajesDia.map(v => {
               const m = getViajeMetrics(v);
               return `
-                <div class="p-3.5 space-y-2 hover:bg-slate-50">
+                <div class="p-3.5 space-y-2 ${estaAnulada(v) ? 'bg-red-50' : 'hover:bg-slate-50'}">
                   <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      ${badgeAnulada(v)}
                       ${getCanalBadge(v.canal)}
                       <span class="font-mono text-[11px] font-extrabold text-slate-900">${v.correlativo} (Viaje #${v.viajeNum})</span>
                     </div>
@@ -3221,8 +3614,12 @@ function renderModule3() {
                     <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
                     <span>PDF Chofer (Constancia de Pesos)</span>
                   </button>
+                  ${estaAnulada(v) ? `<div class="text-[10px] font-bold text-red-700">Motivo: ${v.motivoAnulacion || 'Sin motivo'} &bull; ${v.anuladaPor || ''}</div>` : ''}
                   ${m3EsAdmin() ? `
                   <div class="grid grid-cols-2 gap-1.5">
+                    ${estaAnulada(v)
+                      ? `<button onclick="reactivarConAviso('cargasViajes', '${v.id}', 'M3', 'la constancia ${v.correlativo}')" class="col-span-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-bold">Reactivar constancia</button>`
+                      : `<button onclick="abrirModalAnular('cargasViajes', '${v.id}', 'Anular constancia', 'La constancia <strong>${v.correlativo}</strong> (Viaje #${v.viajeNum}) quedará en rojo como <strong>ANULADO</strong> y sus pesos dejarán de sumar en el resumen y la liquidación.', 'M3', 'la constancia ${v.correlativo}')" class="col-span-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold">Anular constancia (queda en rojo)</button>`}
                     <button onclick="m3AbrirAnularViaje('${v.id}', 'restablecer')" class="py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[10px] font-bold flex items-center justify-center gap-1" title="Borra la constancia y devuelve los pesos al formulario para corregirla">
                       <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
                       <span>Restablecer</span>
@@ -4365,8 +4762,7 @@ function renderModule4() {
         </div>
         <div class="flex gap-2.5 overflow-x-auto pb-1">
           ${appState.pedidos.map(p => {
-            const dayFieldMap = { '20/12/2025': 'd20', '21/12/2025': 'd21', '22/12/2025': 'd22', '23/12/2025': 'd23', '24/12/2025': 'd24' };
-            const dKey = dayFieldMap[appState.activeDay] || 'd24';
+            const dKey = campoDiaDeFecha(appState.activeDay);
             const despCliente = appState.despachos.filter(d => d.codigoCliente === p.codigo
               && d.fecha === appState.activeDay
               && d.estadoEntrega === 'ENTREGADO_OK'
@@ -4402,16 +4798,20 @@ function renderModule4() {
           const isOk = d.estadoEntrega === 'ENTREGADO_OK';
           const info = getDespachoViajeInfo(d);
           return `
-            <div class="bg-white rounded-2xl shadow-sm border ${isOk ? 'border-emerald-300' : 'border-amber-300'} overflow-hidden flex flex-col justify-between">
+            <div class="bg-white rounded-2xl shadow-sm border ${estaAnulada(d) ? 'border-red-400' : (isOk ? 'border-emerald-300' : 'border-amber-300')} overflow-hidden flex flex-col justify-between ${estaAnulada(d) ? 'bg-red-50' : ''}">
               <div class="p-4 space-y-3">
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <span class="font-mono text-xs font-extrabold text-blue-800">GUÍA #${d.guiaInterna} &bull; CÓD. ${d.codigoCliente}</span>
                     <h4 class="text-base font-bree text-slate-900 leading-tight">${d.cliente}</h4>
+                    ${d.observacion ? `<div class="text-[10px] text-slate-600 italic mt-0.5">Obs: ${d.observacion}</div>` : ''}
                   </div>
-                  <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${isOk ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                    ${isOk ? '✓ ENTREGADO + FOTO' : '⏳ PENDIENTE'}
-                  </span>
+                  <div class="flex flex-col items-end gap-1 shrink-0">
+                    ${badgeAnulada(d)}
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${isOk ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                      ${isOk ? '✓ ENTREGADO + FOTO' : '⏳ PENDIENTE'}
+                    </span>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-center text-xs">
@@ -4460,6 +4860,14 @@ function renderModule4() {
                   <span>${isOk ? 'Editar Pesos / Foto' : 'Llenar Pesos y Tomar Foto'}</span>
                 </button>
               </div>
+              ${perms.rol === 'ADMIN' ? `
+              <div class="bg-white px-4 py-2 border-t border-slate-200 flex flex-wrap items-center gap-1.5">
+                <button onclick="editarObservacionGuia('${d.id}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold">Observación</button>
+                ${estaAnulada(d)
+                  ? `<button onclick="reactivarConAviso('despachos', '${d.id}', 'GUIA', 'la guía #${d.guiaInterna}')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-bold">Reactivar</button>`
+                  : `<button onclick="abrirModalAnular('despachos', '${d.id}', 'Anular guía interna', 'La guía <strong>#${d.guiaInterna}</strong> de ${jsq(d.cliente)} quedará en rojo como <strong>ANULADO</strong> y sus pesos y pavos dejarán de sumar en el resumen y en la liquidación.', 'GUIA', 'la guía #${d.guiaInterna}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold">Anular</button>`}
+                <button onclick="eliminarDespacho('${d.id}')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-300 text-red-700 text-[10px] font-bold">Eliminar</button>
+              </div>` : ''}
             </div>
           `;
         }).join('')}
@@ -4842,7 +5250,9 @@ function saveNuevaGuiaChofer(e, carroKey) {
     horaEntrega: hora,
     fotoGuiaChofer: true,
     gps: '-18.0115, -70.2462 (Verificado GPS)',
-    observacionChofer: obs || 'Registrado por chofer en punto de entrega.'
+    observacionChofer: obs || 'Registrado por chofer en punto de entrega.',
+    observacion: obs,
+    registradoPor: getPerms().name
   });
 
   if (clienteVarios) registrarClienteVarios(clienteVarios);
@@ -4890,11 +5300,75 @@ function saveChoferEditEntrega(e, despId) {
   d.fotoGuiaChofer = true;
   d.gps = d.gps || '-18.0115, -70.2462 (Verificado GPS)';
   d.observacionChofer = obs;
+  d.observacion = obs;
 
   closeModal();
   registrarLog('GUIA', `Guía #${d.guiaInterna} actualizada — pesos / foto / tara`);
   showToast(`Guía #${d.guiaInterna} confirmada con foto y pesos actualizados.`, 'success');
   renderApp();
+}
+
+function editarObservacionGuia(despId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede editar la observación.', 'error');
+    return;
+  }
+  const d = appState.despachos.find(x => x.id === despId);
+  if (!d) return;
+  openModal(
+    `Observación de la guía #${d.guiaInterna}`,
+    `
+      <div class="space-y-2 text-xs">
+        <label class="block text-[10px] font-bold text-slate-600 uppercase">Observación (se imprime en la guía interna)</label>
+        <textarea id="obsGuiaTexto" rows="3" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${d.observacion || d.observacionChofer || ''}</textarea>
+        <p class="text-[10px] text-slate-500">Ej. "Cliente reportó 1.2 kg de agua", "Se despachó 1 bolsa menos".</p>
+      </div>
+    `,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="guardarObservacionGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar</button>`
+  );
+}
+
+function guardarObservacionGuia(despId) {
+  const d = appState.despachos.find(x => x.id === despId);
+  const campo = document.getElementById('obsGuiaTexto');
+  if (!d || !campo) return;
+  d.observacion = campo.value.trim();
+  registrarLog('GUIA', `Observación de la guía #${d.guiaInterna} actualizada por ${getPerms().name}`);
+  closeModal();
+  renderApp();
+  showToast('Observación guardada.', 'success');
+}
+
+function eliminarDespacho(despId) {
+  if (appState.currentRole !== 'ADMIN') {
+    showToast('Solo Administración puede eliminar guías internas.', 'error');
+    return;
+  }
+  const d = appState.despachos.find(x => x.id === despId);
+  if (!d) return;
+  const m = getDespachoMetrics(d);
+  openModal(
+    'Eliminar guía interna',
+    `<div class="text-xs space-y-2">
+       <div class="bg-red-50 border border-red-300 rounded-xl p-3 text-red-900">
+         Se borra definitivamente la guía <strong>#${d.guiaInterna}</strong> de <strong>${d.cliente}</strong>
+         (${m.totalBolsas} bolsas, ${m.totalPavos} pavos, ${m.pesoBruto.toFixed(2)} kg).
+         Si solo quieres dejar de contarla, usa <strong>Anular</strong>.
+       </div>
+     </div>`,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     <button onclick="confirmarEliminarDespacho('${d.id}')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs">Sí, eliminar</button>`
+  );
+}
+
+function confirmarEliminarDespacho(despId) {
+  const d = appState.despachos.find(x => x.id === despId);
+  appState.despachos = appState.despachos.filter(x => x.id !== despId);
+  registrarLog('GUIA', `Eliminó la guía interna #${d ? d.guiaInterna : despId}`);
+  closeModal();
+  renderApp();
+  showToast('Guía interna eliminada.', 'info');
 }
 
 function buildGuiaTalonarioHTML(d) {
@@ -4905,7 +5379,8 @@ function buildGuiaTalonarioHTML(d) {
   const [dd = '--', mm = '--', yyyy = '----'] = String(d.fecha || '').split('/');
   const nro = String(d.guiaInterna || '').padStart(6, '0');
   const grupo = GRUPO_TALONARIO[d.canal] || getCanalLabel(d.canal);
-  const vendedor = (ped && ped.vendedor) || 'Administración';
+  const vendedor = d.registradoPor || (ped && ped.vendedor) || 'Administración';
+  const observacion = (d.observacion || d.observacionChofer || '').trim();
   const pesos = d.pesos || [];
 
   const filas = Array.from({ length: 10 }).map((_, i) => {
@@ -4925,7 +5400,8 @@ function buildGuiaTalonarioHTML(d) {
   }).join('');
 
   return `
-    <div style="background:#fff;color:#0f172a;border:2px solid #0f172a;border-radius:10px;padding:14px 16px">
+    <div style="position:relative;background:#fff;color:#0f172a;border:2px solid ${estaAnulada(d) ? '#dc2626' : '#0f172a'};border-radius:10px;padding:14px 16px">
+      ${estaAnulada(d) ? `<div style="position:absolute;top:46%;left:0;right:0;text-align:center;font-size:34px;font-weight:900;letter-spacing:6px;color:rgba(220,38,38,.35);transform:rotate(-18deg);pointer-events:none">ANULADO</div>` : ''}
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
         <div style="display:flex;align-items:center;gap:10px">
           <div style="width:58px;height:58px;flex-shrink:0">${LOGO_7POLLITOS_SVG}</div>
@@ -4982,6 +5458,8 @@ function buildGuiaTalonarioHTML(d) {
         </div>
       </div>
 
+      ${observacion ? `<div style="margin-top:7px;border:1px dashed #94a3b8;border-radius:5px;padding:4px 6px;font-size:9px;color:#334155"><strong>OBSERVACIÓN:</strong> ${observacion}</div>` : ''}
+
       <div style="margin-top:9px;text-align:center;font-style:italic;font-size:10px;color:#334155">
         &ldquo;Pon tu delicia en el Se&ntilde;or, y &Eacute;l te dar&aacute; las peticiones de tu coraz&oacute;n. Salmos&rdquo;
       </div>
@@ -5012,6 +5490,7 @@ function openGuiaInternaModal(despId) {
       </div>
     `,
     `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cerrar</button>
+     ${appState.currentRole === 'ADMIN' ? `<button onclick="editarObservacionGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs">Observación</button>` : ''}
      <button onclick="imprimirGuiaInterna('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow flex items-center gap-1.5">
        <i data-lucide="printer" class="w-3.5 h-3.5"></i>
        <span>Imprimir / PDF</span>
@@ -5046,7 +5525,7 @@ function imprimirGuiaInterna(despId) {
 
 function renderConsolidadoCampania() {
   const { dias, total } = getConsolidadoCampania();
-  const entregadas = appState.despachos.filter(d => d.estadoEntrega === 'ENTREGADO_OK').length;
+  const entregadas = appState.despachos.filter(d => d.estadoEntrega === 'ENTREGADO_OK' && !estaAnulada(d)).length;
 
   const card = (label, value, extra = '', valueCls = 'text-2xl') => `
     <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -5166,7 +5645,7 @@ function renderModule5() {
   });
 
   const resumenCanales = getCanales().map(canal => {
-    const list = despachosDia.filter(d => d.canal === canal);
+    const list = despachosDia.filter(d => d.canal === canal && !estaAnulada(d));
     let bolsas = 0, pavos = 0, kg = 0;
     list.forEach(d => {
       const m = getDespachoMetrics(d);
@@ -5246,10 +5725,10 @@ function renderModule5() {
               ${filtered.map(d => {
                 const m = getDespachoMetrics(d);
                 return `
-                  <tr class="hover:bg-slate-50">
+                  <tr class="${estaAnulada(d) ? 'bg-red-50 text-red-900' : 'hover:bg-slate-50'}">
                     <td class="px-3 py-2.5 font-mono text-slate-600">${d.fecha}</td>
                     <td class="px-3 py-2.5">${getCanalBadge(d.canal)}</td>
-                    <td class="px-3 py-2.5 font-mono font-bold text-slate-900">#${d.guiaInterna}</td>
+                    <td class="px-3 py-2.5 font-mono font-bold text-slate-900">#${d.guiaInterna} ${badgeAnulada(d)}</td>
                     <td class="px-3 py-2.5 font-mono font-bold text-blue-800">${d.codigoCliente}</td>
                     <td class="px-3 py-2.5 font-bold text-slate-900">${d.cliente}</td>
                     <td class="px-2 py-2.5 text-center">${d.bolsasX2}</td>
@@ -5320,7 +5799,7 @@ function syncAbonosConfig(cod) {
 function getConsolidadoM6() {
   const dia = appState.ui.m6DiaFiltro || 'TODOS';
   const guias = appState.despachos
-    .filter(d => dia === 'TODOS' || d.fecha === dia)
+    .filter(d => !estaAnulada(d) && (dia === 'TODOS' || d.fecha === dia))
     .slice()
     .sort((a, b) => fechaKey(a.fecha).localeCompare(fechaKey(b.fecha)) || String(a.guiaInterna).localeCompare(String(b.guiaInterna)));
 
@@ -5370,7 +5849,7 @@ function getExtractoM6(cuentaKey) {
   const cfg = getCuentaCfg(cuentaKey);
   const movs = [];
 
-  appState.despachos.filter(d => m6CoincideCuenta(cuentaKey, d.codigoCliente, d.clienteVarios)).forEach(d => {
+  appState.despachos.filter(d => !estaAnulada(d) && m6CoincideCuenta(cuentaKey, d.codigoCliente, d.clienteVarios)).forEach(d => {
     const cfgGuia = getCuentaCfg(m6CuentaKey(d.codigoCliente, d.clienteVarios));
     const m = getDespachoMetrics(d);
     const tipo = getDespachoTipoProducto(d);
@@ -5398,7 +5877,7 @@ function getExtractoM6(cuentaKey) {
     });
   });
 
-  appState.abonos.filter(a => m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios)).forEach(a => {
+  appState.abonos.filter(a => !estaAnulada(a) && m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios)).forEach(a => {
     movs.push({
       tipo: 'ABONO',
       fecha: a.fecha,
@@ -5662,7 +6141,7 @@ function renderM6Extracto() {
     `;
   }).join('');
 
-  const fechaDefault = dia !== 'TODOS' ? dia : (appState.activeDay || '24/12/2025');
+  const fechaDefault = dia !== 'TODOS' ? dia : (appState.activeDay || '24/12/2026');
   const totalesVista = visibles.reduce((acc, mv) => {
     if (mv.tipo === 'CARGO') {
       acc.bolsas += mv.bolsas;
@@ -7472,7 +7951,7 @@ function loginError(msg) {
 }
 
 function iniciarSesion(user, tipo) {
-  appState.sesion = { activa: true, userId: user.id, tipo, nombre: user.nombre, rol: user.rol };
+  appState.sesion = { activa: true, userId: user.id, dni: user.dni || '', tipo, nombre: user.nombre, rol: user.rol };
   if (tipo !== 'DESARROLLADOR') {
     appState.currentUser = user.id;
     appState.currentRole = user.rol;
@@ -8450,6 +8929,7 @@ function renderApp() {
     return;
   }
   hideLoginScreen();
+  migrarFechasCampana();
   iaCorregirUrlGuardada();
   renderNavigation();
   renderModuleOnly();
