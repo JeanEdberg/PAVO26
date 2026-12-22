@@ -158,6 +158,12 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   `GEMINI_MODELO` (lista separada por comas). El modelo que respondió se recuerda en memoria.
 - Estado verificado (dic/2026): la función está publicada en el proyecto y lee bien con
   `gemini-3.5-flash-lite`; ignora filas tachadas y convierte "147" en 14.7.
+- Dirección de la función: `iaNormalizarUrlFuncion()` corrige lo que la gente pega por error
+  (`supabase.com/dashboard/project/<ref>/functions/<nombre>/code` o la URL sin `/v1/`) a
+  `https://<ref>.supabase.co/functions/v1/<nombre>`. Se aplica al guardar en M7, al leer
+  (`iaLeerPesos`) y en cada `renderApp` (`iaCorregirUrlGuardada`), así el snapshot de la nube
+  se arregla solo. `iaUrlFuncionValida()` exige `https://…/functions/v1/<nombre>`.
+- Las fotos se reducen a 1600 px y JPEG 85 % en `iaFotoParaEnviar()` antes de enviarlas.
 - La respuesta incluye `modelo` para saber cuál se usó. Se publica con
   `supabase functions deploy leer-pesos`; la guía paso a paso (con la alternativa de pegarla desde
   el panel de Supabase) está en `abrirGuiaIaLectura()`.

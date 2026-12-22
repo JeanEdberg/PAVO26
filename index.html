@@ -3689,7 +3689,9 @@ async function m3ProcesarFotoPesos(input) {
       try {
         leidos = await iaLeerPesos(file);
       } catch (errorIA) {
-        avisoIA = 'La lectura con IA no respondió; se usó el lector del celular. ';
+        avisoIA = errorIA && errorIA.message === 'ia-url-invalida'
+          ? 'La dirección de la función de IA está mal copiada en Configuración; se usó el lector del celular. '
+          : 'La lectura con IA no respondió; se usó el lector del celular. ';
       }
     }
     if (!leidos) leidos = await m3LeerPesosDeImagen(file, esperados);
@@ -3922,16 +3924,43 @@ function m3AbrirModalFotoPesos() {
 // 7C. LECTURA DE FOTOS CON IA (OPCIONAL): FUNCIÓN EN SUPABASE CON UN MODELO DE VISIÓN
 // ============================================================================
 
+// La dirección de la función se pega a veces como la página del panel de Supabase
+// (supabase.com/dashboard/project/<ref>/functions/<nombre>/code). Se corrige sola.
+function iaNormalizarUrlFuncion(url) {
+  const valor = String(url || '').trim().replace(/\/+$/, '');
+  if (!valor) return '';
+  const panel = /supabase\.com\/dashboard\/project\/([a-z0-9]+)\/functions\/([a-z0-9-]+)/i.exec(valor);
+  if (panel) return `https://${panel[1]}.supabase.co/functions/v1/${panel[2]}`;
+  const sinVersion = /^https?:\/\/([a-z0-9-]+)\.supabase\.co\/functions\/(?!v1\/)([a-z0-9-]+)/i.exec(valor);
+  if (sinVersion) return `https://${sinVersion[1]}.supabase.co/functions/v1/${sinVersion[2]}`;
+  return valor;
+}
+
+function iaUrlFuncionValida(url) {
+  return /^https:\/\/\S+\/functions\/v1\/[a-z0-9-]+$/i.test(iaNormalizarUrlFuncion(url));
+}
+
+function iaCorregirUrlGuardada() {
+  const cfg = appState.iaLectura;
+  if (!cfg || !cfg.url) return;
+  const corregida = iaNormalizarUrlFuncion(cfg.url);
+  if (corregida !== cfg.url) cfg.url = corregida;
+}
+
 function iaLecturaActiva() {
   const cfg = appState.iaLectura || {};
-  return !!(cfg.activa && cfg.url && /^https:\/\//i.test(cfg.url));
+  return !!(cfg.activa && iaUrlFuncionValida(cfg.url));
 }
 
 function m7GuardarIaLectura(campo, valor) {
   if (!appState.iaLectura) appState.iaLectura = { activa: false, url: '' };
   if (campo === 'activa') appState.iaLectura.activa = !!valor;
+  else if (campo === 'url') appState.iaLectura.url = iaNormalizarUrlFuncion(valor);
   else appState.iaLectura[campo] = String(valor || '').trim();
   renderModuleOnly();
+  if (campo === 'url' && appState.iaLectura.url && !iaUrlFuncionValida(appState.iaLectura.url)) {
+    showToast('Esa dirección no es la de la función: debe terminar en /functions/v1/leer-pesos.', 'error');
+  }
   if (campo === 'activa') {
     showToast(appState.iaLectura.activa ? 'Lectura con IA activada.' : 'Lectura con IA desactivada: se usa el lector del celular.', 'success');
   }
@@ -3944,6 +3973,34 @@ function iaArchivoADataURL(file) {
     lector.onerror = () => reject(new Error('no-se-pudo-leer-la-foto'));
     lector.readAsDataURL(file);
   });
+}
+
+// Las fotos del celular pesan varios MB; se bajan a 1600 px y JPEG para que el
+// envío sea rápido y no choque con el límite de tamaño de la función.
+async function iaFotoParaEnviar(file) {
+  const original = await iaArchivoADataURL(file);
+  try {
+    const imagen = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('no-se-pudo-leer-la-foto'));
+      el.src = original;
+    });
+    const ancho = imagen.width || 0;
+    const alto = imagen.height || 0;
+    const escala = Math.min(1, 1600 / Math.max(ancho, alto));
+    if (escala === 1 && original.length < 1500000) return original;
+    const lienzo = document.createElement('canvas');
+    lienzo.width = Math.round(ancho * escala) || 1600;
+    lienzo.height = Math.round(alto * escala) || 1600;
+    const pincel = lienzo.getContext && lienzo.getContext('2d');
+    if (!pincel) return original;
+    pincel.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+    const reducido = lienzo.toDataURL('image/jpeg', 0.85);
+    return reducido && reducido.length < original.length ? reducido : original;
+  } catch (error) {
+    return original;
+  }
 }
 
 // La función devuelve { filas: [{ peso, cantidad }] }. La cantidad indica si la
@@ -3968,8 +4025,10 @@ function iaMapearRespuesta(datos) {
 
 async function iaLeerPesos(file) {
   const cfg = appState.iaLectura || {};
-  const imagen = await iaArchivoADataURL(file);
-  const respuesta = await fetch(cfg.url, {
+  const url = iaNormalizarUrlFuncion(cfg.url);
+  if (!iaUrlFuncionValida(url)) throw new Error('ia-url-invalida');
+  const imagen = await iaFotoParaEnviar(file);
+  const respuesta = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -4037,9 +4096,15 @@ async function m7ProbarIaLectura() {
     pintar('Primero pega la dirección de la función.', 'bg-slate-100 border-slate-300 text-slate-700');
     return;
   }
+  if (!iaUrlFuncionValida(cfg.url)) {
+    pintar('Esa es la dirección del panel de Supabase, no la de la función. Debe ser '
+      + `<span class="font-mono">https://${SUPABASE_CONFIG.url.replace('https://', '').split('.')[0]}.supabase.co/functions/v1/leer-pesos</span>`,
+      'bg-amber-50 border-amber-300 text-amber-900');
+    return;
+  }
   pintar('Probando la función…', 'bg-slate-100 border-slate-300 text-slate-700');
   try {
-    const respuesta = await fetch(cfg.url, {
+    const respuesta = await fetch(iaNormalizarUrlFuncion(cfg.url), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -8385,6 +8450,7 @@ function renderApp() {
     return;
   }
   hideLoginScreen();
+  iaCorregirUrlGuardada();
   renderNavigation();
   renderModuleOnly();
   nubeAutoGuardar();
