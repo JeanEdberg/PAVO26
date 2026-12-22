@@ -270,8 +270,11 @@ El 7/8 son solo ADMIN: `getPerms()` filtra ambos para el resto de roles y
   el badge final pasa a `X x atender` (ámbar), `✓ Completado` (verde) o
   `+X excedido` (morado) con el total `Atendido: X`.
 - El pendiente se calcula con lo entregado, no con la proyección manual; la proyección
-  sigue siendo editable y se conserva. El reporte Excel/PDF de M1 mantiene sus columnas
-  de proyección.
+  sigue siendo editable y se conserva.
+- `getAtendidoDia()` compara por DD/MM, así que también cuentan guías con otro año.
+- El reporte Excel/PDF de M1 también usa lo entregado: columnas `PROYECTADO`,
+  `ATENDIDO M4` y `SALDO X ATENDER`, y en el resumen el reparto por día muestra
+  proyectado vs. atendido (`totales.a20..a24`).
 - Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
   `renderApp()`, así que las guías de otro dispositivo también se reflejan.
 

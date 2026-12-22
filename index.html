@@ -1889,6 +1889,16 @@ function getAtendidoPedido(mapa, codigo, tipoProducto) {
   return mapa[key] || { porDia: {}, total: 0, guias: 0 };
 }
 
+// Suma lo entregado en un día de campaña. Compara por día y mes (DD/MM) para que
+// también cuenten guías con otro año (datos migrados de la campaña anterior).
+function getAtendidoDia(atendido, fechaCampana) {
+  if (!atendido || !atendido.porDia) return 0;
+  if (atendido.porDia[fechaCampana]) return atendido.porDia[fechaCampana];
+  const diaMes = String(fechaCampana).slice(0, 5);
+  return Object.keys(atendido.porDia).reduce((suma, fecha) =>
+    String(fecha).slice(0, 5) === diaMes ? suma + atendido.porDia[fecha] : suma, 0);
+}
+
 function renderModule1() {
   const perms = getPerms();
   const atendidoMapa = getAtendidoPorCliente();
@@ -2121,7 +2131,7 @@ function renderModule1() {
                       ${isAdmin ? `<input type="number" min="0" value="${totalPed}" onchange="updatePedidoField('${p.id}', 'totalPedido', this.value)" class="w-16 text-center font-extrabold border border-blue-300 rounded px-1 py-0.5 bg-white" />` : totalPed}
                     </td>
                     ${['d20','d21','d22','d23','d24'].map((dayKey, idx) => {
-                      const entregadoDia = atendido.porDia[CAMPAIGN_DAYS[idx].date] || 0;
+                      const entregadoDia = getAtendidoDia(atendido, CAMPAIGN_DAYS[idx].date);
                       const proyectado = p[dayKey] || 0;
                       return `
                       <td class="px-2 py-2.5 text-center ${dayKey==='d24'?'bg-emerald-50/50':''}">
@@ -2274,10 +2284,15 @@ function reportePedidosDatos() {
     return matchTexto && matchTipo;
   });
 
+  const atendidoMapa = getAtendidoPorCliente();
+
   const filas = pedidos.map(p => {
     const dias = { d20: p.d20 || 0, d21: p.d21 || 0, d22: p.d22 || 0, d23: p.d23 || 0, d24: p.d24 || 0 };
     const asignado = dias.d20 + dias.d21 + dias.d22 + dias.d23 + dias.d24;
     const total = p.totalPedido !== undefined ? p.totalPedido : asignado;
+    const atendido = getAtendidoPedido(atendidoMapa, p.codigo, p.tipoProducto || 'FAENADO');
+    const diasAtendidos = {};
+    CAMPAIGN_DAYS.forEach(d => { diasAtendidos[`a${d.date.slice(0, 2)}`] = getAtendidoDia(atendido, d.date); });
     return {
       codigo: p.codigo,
       cliente: p.cliente,
@@ -2285,7 +2300,11 @@ function reportePedidosDatos() {
       total,
       ...dias,
       asignado,
-      saldo: total - asignado,
+      ...diasAtendidos,
+      atendidoTotal: atendido.total,
+      guias: atendido.guias,
+      saldoAsignar: total - asignado,
+      saldo: total - atendido.total,
       vendedor: p.vendedor || '—',
       fechaReg: p.fechaReg || '—'
     };
@@ -2295,10 +2314,14 @@ function reportePedidosDatos() {
     acc.total += f.total;
     acc.d20 += f.d20; acc.d21 += f.d21; acc.d22 += f.d22; acc.d23 += f.d23; acc.d24 += f.d24;
     acc.asignado += f.asignado;
+    acc.a20 += f.a20; acc.a21 += f.a21; acc.a22 += f.a22; acc.a23 += f.a23; acc.a24 += f.a24;
+    acc.atendido += f.atendidoTotal;
+    acc.guias += f.guias;
     acc.saldo += f.saldo;
+    acc.saldoAsignar += f.saldoAsignar;
     if (f.tipo === 'VIVO') acc.vivo += f.total; else acc.faenado += f.total;
     return acc;
-  }, { total: 0, d20: 0, d21: 0, d22: 0, d23: 0, d24: 0, asignado: 0, saldo: 0, vivo: 0, faenado: 0 });
+  }, { total: 0, d20: 0, d21: 0, d22: 0, d23: 0, d24: 0, asignado: 0, a20: 0, a21: 0, a22: 0, a23: 0, a24: 0, atendido: 0, guias: 0, saldo: 0, saldoAsignar: 0, vivo: 0, faenado: 0 });
 
   return {
     filas,
@@ -2312,7 +2335,8 @@ function reportePedidosDatos() {
 
 function reportePedidosEstado(f) {
   if (f.saldo <= 0) return 'COMPLETO';
-  return f.asignado > 0 ? 'PARCIAL' : 'PENDIENTE';
+  const entregado = f.atendidoTotal !== undefined ? f.atendidoTotal : (f.asignado || 0);
+  return entregado > 0 ? 'PARCIAL' : 'PENDIENTE';
 }
 
 function reportePedidosFiltroTexto(datos) {
@@ -2514,7 +2538,7 @@ function xlsxCrear(hojas) {
 
 function reportePedidosXlsxPartes(datos) {
   const E = XLSX_ESTILO;
-  const encabezado = ['CÓDIGO', 'CLIENTE', 'PRODUCTO', 'TOTAL PEDIDO', '20/12', '21/12', '22/12', '23/12', '24/12', 'ASIGNADO', 'SALDO X ASIGNAR', 'ESTADO', 'REGISTRADO POR'];
+  const encabezado = ['CÓDIGO', 'CLIENTE', 'PRODUCTO', 'TOTAL PEDIDO', '20/12', '21/12', '22/12', '23/12', '24/12', 'PROYECTADO', 'ATENDIDO M4', 'SALDO X ATENDER', 'ESTADO', 'REGISTRADO POR'];
 
   const filasPedidos = [
     [{ v: '7POLLITOS - PAVO — REPORTE DE PEDIDOS', s: E.titulo }],
@@ -2533,6 +2557,7 @@ function reportePedidosXlsxPartes(datos) {
       { v: f.d23, t: 'n', s: E.entero },
       { v: f.d24, t: 'n', s: E.entero },
       { v: f.asignado, t: 'n', s: E.entero },
+      { v: f.atendidoTotal, t: 'n', s: E.entero },
       { v: f.saldo, t: 'n', s: E.entero },
       { v: reportePedidosEstado(f), s: E.normal },
       { v: `${f.vendedor} (${f.fechaReg})`, s: E.normal }
@@ -2548,6 +2573,7 @@ function reportePedidosXlsxPartes(datos) {
       { v: datos.totales.d23, t: 'n', s: E.negrita },
       { v: datos.totales.d24, t: 'n', s: E.negrita },
       { v: datos.totales.asignado, t: 'n', s: E.negrita },
+      { v: datos.totales.atendido, t: 'n', s: E.negrita },
       { v: datos.totales.saldo, t: 'n', s: E.negrita }
     ]
   ];
@@ -2561,19 +2587,22 @@ function reportePedidosXlsxPartes(datos) {
     [{ v: 'Pavo vivo', s: E.normal }, { v: datos.totales.vivo, t: 'n', s: E.entero }],
     [{ v: 'Pavo faenado', s: E.normal }, { v: datos.totales.faenado, t: 'n', s: E.entero }],
     [{ v: 'Total pedido', s: E.negrita }, { v: datos.totales.total, t: 'n', s: E.negrita }],
-    [{ v: 'Programado / asignado', s: E.normal }, { v: datos.totales.asignado, t: 'n', s: E.entero }],
-    [{ v: 'Saldo x asignar', s: E.negrita }, { v: datos.totales.saldo, t: 'n', s: E.negrita }],
+    [{ v: 'Proyectado (reparto manual)', s: E.normal }, { v: datos.totales.asignado, t: 'n', s: E.entero }],
+    [{ v: 'Atendido (guías del Módulo 4)', s: E.normal }, { v: datos.totales.atendido, t: 'n', s: E.entero }],
+    [{ v: 'Guías de despacho', s: E.normal }, { v: datos.totales.guias, t: 'n', s: E.entero }],
+    [{ v: 'Saldo x atender', s: E.negrita }, { v: datos.totales.saldo, t: 'n', s: E.negrita }],
     [],
-    [{ v: 'REPARTO POR DÍA', s: E.encabezado }, { v: 'PAVOS', s: E.encabezado }],
+    [{ v: 'REPARTO POR DÍA', s: E.encabezado }, { v: 'PROYECTADO', s: E.encabezado }, { v: 'ATENDIDO M4', s: E.encabezado }],
     ...CAMPAIGN_DAYS.map(d => {
       const clave = `d${d.date.slice(0, 2)}`;
-      return [{ v: d.label, s: E.normal }, { v: datos.totales[clave] || 0, t: 'n', s: E.entero }];
+      const claveAt = `a${d.date.slice(0, 2)}`;
+      return [{ v: d.label, s: E.normal }, { v: datos.totales[clave] || 0, t: 'n', s: E.entero }, { v: datos.totales[claveAt] || 0, t: 'n', s: E.entero }];
     })
   ];
 
   return xlsxCrear([
-    { nombre: 'Pedidos', filas: filasPedidos, anchos: [10, 40, 12, 14, 8, 8, 8, 8, 8, 11, 15, 12, 34] },
-    { nombre: 'Resumen', filas: filasResumen, anchos: [34, 14] }
+    { nombre: 'Pedidos', filas: filasPedidos, anchos: [10, 40, 12, 14, 8, 8, 8, 8, 8, 12, 13, 16, 12, 34] },
+    { nombre: 'Resumen', filas: filasResumen, anchos: [34, 14, 14] }
   ]);
 }
 
@@ -2605,6 +2634,7 @@ function m1ImprimirReportePedidos() {
       <td class="c">${f.d23}</td>
       <td class="c">${f.d24}</td>
       <td class="c">${f.asignado}</td>
+      <td class="c b">${f.atendidoTotal}</td>
       <td class="r ${f.saldo > 0 ? 'alerta' : ''}">${f.saldo}</td>
       <td class="c">${reportePedidosEstado(f)}</td>
     </tr>
@@ -2625,8 +2655,9 @@ function m1ImprimirReportePedidos() {
       <div class="kpi"><span>Pavo vivo</span><strong>${t.vivo} und</strong></div>
       <div class="kpi"><span>Pavo faenado</span><strong>${t.faenado} und</strong></div>
       <div class="kpi"><span>Total pedido</span><strong>${t.total} und</strong></div>
-      <div class="kpi"><span>Asignado</span><strong>${t.asignado} und</strong></div>
-      <div class="kpi"><span>Saldo x asignar</span><strong>${t.saldo} und</strong></div>
+      <div class="kpi"><span>Proyectado</span><strong>${t.asignado} und</strong></div>
+      <div class="kpi"><span>Atendido (M4)</span><strong>${t.atendido} und</strong></div>
+      <div class="kpi"><span>Saldo x atender</span><strong>${t.saldo} und</strong></div>
     </div>
 
     <table>
@@ -2634,10 +2665,10 @@ function m1ImprimirReportePedidos() {
         <tr>
           <th>Cód.</th><th>Cliente</th><th class="c">Producto</th><th class="r">Total</th>
           <th class="c">20/12</th><th class="c">21/12</th><th class="c">22/12</th><th class="c">23/12</th><th class="c">24/12</th>
-          <th class="c">Asignado</th><th class="r">Saldo</th><th class="c">Estado</th>
+          <th class="c">Proyectado</th><th class="c">Atendido M4</th><th class="r">Saldo</th><th class="c">Estado</th>
         </tr>
       </thead>
-      <tbody>${filas || '<tr><td colspan="12" class="c">Sin pedidos para el filtro seleccionado.</td></tr>'}</tbody>
+      <tbody>${filas || '<tr><td colspan="13" class="c">Sin pedidos para el filtro seleccionado.</td></tr>'}</tbody>
       <tfoot>
         <tr>
           <td colspan="3">TOTALES (${datos.filas.length} pedidos)</td>
@@ -2648,6 +2679,7 @@ function m1ImprimirReportePedidos() {
           <td class="c">${t.d23}</td>
           <td class="c">${t.d24}</td>
           <td class="c">${t.asignado}</td>
+          <td class="c">${t.atendido}</td>
           <td class="r">${t.saldo}</td>
           <td></td>
         </tr>
@@ -2655,8 +2687,9 @@ function m1ImprimirReportePedidos() {
     </table>
 
     <div class="foot">
-      Total pedido = cantidad comprometida por cliente. Asignado = reparto ya cargado en los días 20 al 24/12.
-      Saldo x asignar = total pedido − asignado. Estado: PENDIENTE (sin reparto), PARCIAL (reparto incompleto) o COMPLETO.
+      Total pedido = cantidad comprometida por cliente. Proyectado = reparto manual cargado en los días 20 al 24/12.
+      Atendido M4 = pavos realmente despachados en las guías del Módulo 4 (sin las anuladas).
+      Saldo x atender = total pedido − atendido. Estado: PENDIENTE (sin guías), PARCIAL (entrega en curso) o COMPLETO.
     </div>
 
     <div class="firmas">
