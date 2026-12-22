@@ -31,6 +31,9 @@ M5 Resumen, M6 Cálculo de Cuenta (consolidado + extracto), M7 Configuración.
   guía. Los anulados se pintan en rojo (`badgeAnulada`) y NO suman en M2, M5,
   M6, abonos ni en el consolidado de campaña: toda agregación nueva debe
   filtrar con `!estaAnulada(x)`.
+- La barra de días (`#campaignDayBar` / `#campaignDaysBtns`) se muestra a todos los
+  usuarios, pero solo ADMIN/Desarrollador puede cambiar el día activo
+  (`changeActiveDay` valida el permiso); el resto la ve como referencia.
 - Permisos de gestión: `puedeGestionarRegistros()` (ADMIN de la sesión o cuenta
   `DESARROLLADOR`) habilita editar, anular y borrar. Nunca comparar
   `appState.currentRole` a mano: el Desarrollador también debe entrar.

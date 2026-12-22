@@ -1718,6 +1718,10 @@ function changeActiveUser(userId) {
 }
 
 function changeActiveDay(dayStr) {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede cambiar el día activo.', 'error');
+    return;
+  }
   appState.activeDay = dayStr;
   showToast(`Visualizando operaciones del día ${dayStr}`, 'info');
   renderApp();
@@ -1777,16 +1781,22 @@ function renderNavigation() {
   }
 
   const dayBar = document.getElementById('campaignDayBar');
-  if (dayBar) {
-    dayBar.style.display = isVendedor ? 'none' : 'block';
-  }
+  if (dayBar) dayBar.style.display = 'block';
+
   const daysContainer = document.getElementById('campaignDaysBtns');
-  if (daysContainer && !isVendedor) {
+  if (daysContainer) {
+    const puedeCambiarDia = puedeGestionarRegistros();
     daysContainer.innerHTML = CAMPAIGN_DAYS.map(d => {
       const active = appState.activeDay === d.date;
       const futuro = diaBloqueado(d.date);
+      const titulo = !puedeCambiarDia
+        ? `Día ${d.date} (solo Administración cambia el día activo)`
+        : (futuro ? 'Día futuro: solo lectura' : 'Día operativo');
+      const base = active
+        ? 'bg-emerald-600 text-white shadow'
+        : `bg-slate-700/80 text-slate-300${puedeCambiarDia ? ' hover:bg-slate-700' : ''}`;
       return `
-        <button onclick="changeActiveDay('${d.date}')" title="${futuro ? 'Día futuro: solo lectura' : 'Día operativo'}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${active ? 'bg-emerald-600 text-white shadow' : 'bg-slate-700/80 text-slate-300 hover:bg-slate-700'}">
+        <button ${puedeCambiarDia ? `onclick="changeActiveDay('${d.date}')"` : 'disabled'} title="${titulo}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${base} ${puedeCambiarDia ? 'cursor-pointer' : 'cursor-default'}">
           ${futuro ? '🔒 ' : ''}${d.label}
         </button>
       `;
