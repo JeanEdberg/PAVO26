@@ -1443,6 +1443,13 @@ function bannerDiaFuturoHTML() {
     </div>`;
 }
 
+// Un despacho sin tipo guardado (guías antiguas) se reconoce vivo si trae jabas.
+function esDespachoVivo(d) {
+  const tipo = getDespachoTipoProducto(d);
+  if (tipo) return tipo === 'VIVO';
+  return Array.isArray(d.jabasDetalle) && d.jabasDetalle.length > 0;
+}
+
 function getDespachoTipoProducto(d) {
   if (d.tipoProducto) return d.tipoProducto;
   const ped = appState.pedidos.find(p => p.codigo === d.codigoCliente);
@@ -2760,9 +2767,10 @@ function renderModule2() {
   const totalApto = totalGuia - totalAnteMortem;
   const totalPeladoAcum = matadasVigentes.reduce((a, b) => a + b.cantidad, 0);
 
+  const despachosVigentes = appState.despachos.filter(d => d.fecha === day && !estaAnulada(d));
   // El pavo vivo que ya salió entregado en pie no pasa por matadero: no es "por pelar".
-  const pavosVivoDespachados = appState.despachos
-    .filter(d => d.fecha === day && !estaAnulada(d) && getDespachoTipoProducto(d) === 'VIVO')
+  const pavosVivoDespachados = despachosVigentes
+    .filter(esDespachoVivo)
     .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
   const totalPorPelar = Math.max(0, totalApto - pavosVivoDespachados);
   const pendientePelar = Math.max(0, totalPorPelar - totalPeladoAcum);
@@ -2771,7 +2779,14 @@ function renderModule2() {
     : (totalApto > 0 ? 100 : 0);
 
   const totalViajesSalida = viajesVigentes.reduce((a, v) => a + getViajeMetrics(v).totalPavos, 0);
-  const stockCamara = totalPeladoAcum - totalViajesSalida;
+  // Salir de cámara es salir de planta: el viaje de M3 (pesos cargados) o la guía de
+  // faenado de M4 (pavos ya entregados). Son la misma carga vista de dos formas, así que
+  // se toma la mayor para no descontar dos veces al mismo pavo.
+  const totalFaenadoDespachado = despachosVigentes
+    .filter(d => !esDespachoVivo(d))
+    .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const totalSalidasCamara = Math.max(totalViajesSalida, totalFaenadoDespachado);
+  const stockCamara = Math.max(0, totalPeladoAcum - totalSalidasCamara);
 
   const rowsJabas = appState.ui.m2JabasRows;
   const m2Form = appState.ui.m2Form;
@@ -2811,7 +2826,7 @@ function renderModule2() {
         <div class="bg-slate-900 text-white p-3.5 rounded-2xl shadow-md">
           <div class="text-[10px] font-bold text-emerald-400 uppercase">Saldo en Cámara</div>
           <div class="text-xl font-extrabold mt-0.5">${stockCamara} <span class="text-xs font-normal text-slate-300">pavos</span></div>
-          <div class="text-[10px] text-slate-400">Salida Viajes: ${totalViajesSalida} und</div>
+          <div class="text-[10px] text-slate-400">Viajes M3: ${totalViajesSalida} &bull; Despachos M4: ${totalFaenadoDespachado}</div>
         </div>
       </div>
 

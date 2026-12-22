@@ -319,8 +319,13 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   Sin ese descuento el tablero pedía pelar aves que el cliente se llevó vivas.
 - El avance (`Avance: X%`) se mide sobre `apto − vivo despachado`, y la tarjeta agrega
   "Vivo ya vendido: N" cuando hay entregas en pie.
-- Los despachos de faenado no descuentan: esos ya salieron del pelado y se controlan con
-  "Saldo en Cámara" (`pelado − salidas de M3`).
+- Los despachos de faenado no descuentan el "por pelar": esas aves sí se pelaron.
+- "Saldo en Cámara" = `pelado − max(pavos de viajes M3, pavos faenado despachados en M4)`.
+  El viaje de M3 (pesos cargados) y las guías de faenado de M4 (entrega al cliente) son la
+  misma carga vista de dos formas, así que se toma la mayor: sin eso, un día con las guías
+  completas pero los viajes a medias dejaba pavos fantasma en cámara. `esDespachoVivo(d)`
+  separa los despachos de vivo (tratan con jabas cuando no hay `tipoProducto` guardado).
+  La tarjeta muestra las dos cifras ("Viajes M3: X • Despachos M4: Y").
 
 ## Escanear la guía de papel (M4)
 
