@@ -151,9 +151,11 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
     (CAMAL), `getAtendidoPorCliente`, `getClientesAtendidosSinPedido` y de los totales de
     M5 (`totales.devueltas`/`pavosDevueltos` informan aparte). La fila se ve en M5 con
     badge rosado "DEVOLUCIÓN — descuenta a …".
-  - Cámara (M2): `m2MovimientosDia` la cuenta como `devueltoCamara`/`devueltoVivo` (suma),
-    nunca como salida; `getSaldosArrastre` la arrastra y el cuadro muestra la fila
-    "+ Devuelto por clientes".
+  - Cámara (M2): la devolución **no mueve el inventario** (el pavo devuelto ya está dentro
+    de lo que quedó en cámara). `m2MovimientosDia` la informa en `devueltoCamara`/`devueltoVivo`
+    pero el cuadro solo la pinta con `m2FilaInformativa` (sin signo, "N guía(s) de devolución
+    (ya incluido en el saldo físico)"), fuera de `Total en cámara` y de `Saldo en cámara`.
+    Fórmula: `Total en cámara = en cámara de ayer + pelado hoy`; `Saldo = total - salidas de planta`.
   - Cuenta del cliente (M6 y CAMAL): `devolucionesDeCuenta(cuentaKey[, canal])` agrega un
     movimiento `tipo: 'DEVOLUCION'` que resta del saldo (`saldo = consumo - abonos - devoluciones`)
     y se pinta en rosado en el extracto.

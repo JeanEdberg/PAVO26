@@ -3064,8 +3064,8 @@ function getSaldosArrastre(day) {
       if (manual.camara !== null) camara = manual.camara;
     }
     const m = m2MovimientosDia(fecha);
-    vivo = Math.max(0, vivo + m.apto + (m.devueltoVivo || 0) - m.pelado - m.vivoDespachado);
-    camara = Math.max(0, camara + m.pelado + (m.devueltoCamara || 0) - m.salidasCamara);
+    vivo = Math.max(0, vivo + m.apto - m.pelado - m.vivoDespachado);
+    camara = Math.max(0, camara + m.pelado - m.salidasCamara);
     detalle.push({ fecha, vivo, camara, ajustado: !!manual });
   });
 
@@ -3216,6 +3216,19 @@ function m2FilaBalance(signo, etiqueta, detalle, valor, resaltada) {
     </tr>`;
 }
 
+// Fila solo informativa: no lleva signo y no entra en ninguna suma del cuadro.
+function m2FilaInformativa(etiqueta, detalle, valor) {
+  return `
+    <tr class="border-t border-dashed border-slate-300 bg-slate-50/60">
+      <td class="pl-3 pr-0.5 py-2 text-center font-mono text-[10px] text-slate-400 w-6">i</td>
+      <td class="px-1.5 py-2">
+        <span class="block font-bold text-slate-500 text-[11px] leading-tight">${etiqueta}</span>
+        ${detalle ? `<span class="block text-[10px] text-slate-400 leading-tight">${detalle}</span>` : ''}
+      </td>
+      <td class="px-3 py-2 text-right font-mono font-bold text-[12px] text-slate-500">${valor}</td>
+    </tr>`;
+}
+
 function m2CuadroBalance(opciones) {
   const { titulo, subtitulo, tema, filas, totalEtiqueta, totalValor, totalDetalle, aviso } = opciones;
   const estilos = {
@@ -3261,7 +3274,7 @@ function m2CuadroVivoHTML(datos) {
       m2FilaBalance('+', 'Ingresado hoy (apto beneficio)', `${totalJabas} jabas &bull; ${totalGuia} aves &bull; &minus;${totalAnteMortem} ante mortem`, totalApto),
       m2FilaBalance('=', 'Total de pavo vivo', 'Lo que hay para pelar o vender en pie hoy', vivoTotal, true),
       ...(devueltoVivo > 0
-        ? [m2FilaBalance('+', 'Devuelto por clientes (vivo)', `${guiasDevueltas} guía(s) de devolución vuelven a planta`, devueltoVivo)]
+        ? [m2FilaInformativa('Devuelto por clientes (vivo)', `${guiasDevueltas} guía(s) de devolución (ya incluido en el saldo físico) &bull; ${devueltoVivo} pavos`, devueltoVivo)]
         : []),
       m2FilaBalance('-', 'Vendido en pie', `${vivoDespachados} vendidos en pie (guías de vivo entregadas en M4)`, vivoDespachados),
       m2FilaBalance('-', 'Pelado hoy', `${matadas} matadas registradas`, totalPeladoAcum)
@@ -3288,11 +3301,11 @@ function m2CuadroCamaraHTML(datos) {
     filas: [
       m2FilaBalance('', 'En cámara de ayer', cierre, arrastre.camara),
       m2FilaBalance('+', 'Pelado hoy', `${matadas} matadas registradas`, totalPeladoAcum),
+      m2FilaBalance('=', 'Total en cámara', `${arrastre.camara} + ${totalPeladoAcum} = faenado disponible para despachar`, camaraTotal, true),
+      m2FilaBalance('-', 'Salidas de planta', `Viajes M3: ${salidasViajes} &bull; Guías M4: ${salidasDespachos} &bull; se descuenta ${salidas}`, salidas),
       ...(devueltoCamara > 0
-        ? [m2FilaBalance('+', 'Devuelto por clientes', `${guiasDevueltas} guía(s) de devolución vuelven a cámara`, devueltoCamara)]
-        : []),
-      m2FilaBalance('=', 'Total en cámara', 'Faenado disponible para despachar', camaraTotal, true),
-      m2FilaBalance('-', 'Salidas de planta', `Viajes M3: ${salidasViajes} &bull; Guías M4: ${salidasDespachos} &bull; se descuenta ${salidas}`, salidas)
+        ? [m2FilaInformativa('Devuelto por clientes', `${guiasDevueltas} guía(s) de devolución (ya incluido en el saldo físico) &bull; ${devueltoCamara} pavos`, devueltoCamara)]
+        : [])
     ],
     totalEtiqueta: 'Saldo en cámara',
     totalValor: saldo,
@@ -3349,14 +3362,14 @@ function renderModule2() {
   const acumuladoCampania = m2AcumuladoCampania(day);
 
   // Vivos: saldo de ayer + aptos de hoy - vivos vendidos en pie - pelados de hoy.
-  const vivoBase = arrastre.vivo + totalApto + pavosDevueltosVivo - pavosVivoDespachados;
+  const vivoBase = arrastre.vivo + totalApto - pavosVivoDespachados;
   const vivoDisponible = Math.max(0, vivoBase - totalPeladoAcum);
   const avancePelado = vivoBase > 0
     ? Math.round((totalPeladoAcum / vivoBase) * 100)
     : (arrastre.vivo > 0 ? 100 : 0);
 
   // Cámara: saldo de ayer + pelados de hoy - salidas de planta de hoy.
-  const camaraBase = arrastre.camara + totalPeladoAcum + pavosDevueltosCamara;
+  const camaraBase = arrastre.camara + totalPeladoAcum;
   const camaraDisponible = Math.max(0, camaraBase - totalSalidasCamara);
   const faltaVivo = vivoBase - totalPeladoAcum;
   const faltaCamara = camaraBase - totalSalidasCamara;
@@ -3388,7 +3401,7 @@ function renderModule2() {
           totalPeladoAcum,
           matadas: matadasVigentes.length,
           vivoDespachados: pavosVivoDespachados,
-          vivoTotal: arrastre.vivo + totalApto + pavosDevueltosVivo,
+          vivoTotal: arrastre.vivo + totalApto,
           devueltoVivo: pavosDevueltosVivo,
           guiasDevueltas: guiasDevueltasDia,
           saldo: faltaVivo,
@@ -8322,7 +8335,7 @@ function m5BaseDatosXlsxPartes(datos) {
     ],
     [],
     [{ v: `Guías anuladas (no suman): ${datos.totales.anuladas}`, s: E.normal }],
-    [{ v: `Guías de devolución (no suman como venta): ${datos.totales.devueltas || 0} — ${datos.totales.pavosDevueltos || 0} pavos volvieron a cámara`, s: E.normal }]
+    [{ v: `Guías de devolución (no suman como venta): ${datos.totales.devueltas || 0} — ${datos.totales.pavosDevueltos || 0} pavos descontados en la cuenta del cliente`, s: E.normal }]
   ];
 
   return xlsxCrear([
