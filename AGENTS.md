@@ -414,6 +414,17 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   separa los despachos de vivo (tratan con jabas cuando no hay `tipoProducto` guardado).
   La tarjeta muestra las dos cifras ("Viajes M3: X • Despachos M4: Y").
 
+## Editar una guía ya entregada (M4)
+
+- "Editar Guía" (antes "Editar Pesos / Foto") abre `openChoferCaptureModal` y permite cambiar
+  bolsas (x1-x5), pesos, descuento, observación y día **aunque la guía ya tenga foto**: la foto
+  registrada es solo un estado informativo y se puede reemplazar. Al guardar,
+  `saveChoferEditEntrega` recalcula los totales y el toast muestra el resultado
+  (`2x2 + 1x1 = 5 pavos · 33.00 kg`).
+- También se entra desde "Ver Guía" (botón "✏️ Editar guía" en `openGuiaInternaModal`).
+- Los campos cliente, código y N° de guía no se editan aquí: para eso se anula la guía y se
+  registra de nuevo (el N° alimenta el correlativo del carro).
+
 ## Escanear la guía de papel (M4)
 
 - Botón "Escanear guía" en la cabecera de M4 (`m4AbrirEscanerGuia`): foto con la cámara

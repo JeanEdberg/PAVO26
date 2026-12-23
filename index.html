@@ -6038,8 +6038,8 @@ function renderModule4() {
                   Ver Guía
                 </button>
                 <button onclick="openChoferCaptureModal('${d.id}')" class="px-4 py-2 rounded-xl ${isOk ? 'bg-slate-800 hover:bg-slate-900' : 'bg-emerald-600 hover:bg-emerald-700'} text-white text-xs font-bold shadow flex items-center gap-1.5">
-                  <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                  <span>${isOk ? 'Editar Pesos / Foto' : 'Llenar Pesos y Tomar Foto'}</span>
+                  <i data-lucide="${isOk ? 'pencil' : 'camera'}" class="w-3.5 h-3.5"></i>
+                  <span>${isOk ? 'Editar Guía' : 'Llenar Pesos y Tomar Foto'}</span>
                 </button>
               </div>
               ${puedeGestionarRegistros() ? `
@@ -6388,11 +6388,12 @@ function openChoferCaptureModal(despId) {
           <label class="flex items-center justify-between cursor-pointer">
             <span class="text-xs font-bold text-emerald-950 flex items-center gap-2">
               <i data-lucide="camera" class="w-4 h-4 text-emerald-700"></i>
-              <span>Foto de Guía Firmada</span>
+              <span>${d.fotoGuiaChofer ? 'Reemplazar foto de guía (opcional)' : 'Foto de Guía Firmada'}</span>
             </span>
-            <input type="file" accept="image/*" capture="environment" onchange="document.getElementById('edFotoStatus').textContent='✓ Nueva foto capturada'" class="text-xs" />
+            <input type="file" accept="image/*" capture="environment" onchange="document.getElementById('edFotoStatus').textContent='✓ Nueva foto capturada (reemplaza la anterior)'" class="text-xs" />
           </label>
-          <div id="edFotoStatus" class="text-[11px] font-semibold text-emerald-800">${d.fotoGuiaChofer ? '✓ Guía ya cuenta con respaldo fotográfico' : 'Capturar foto de conformidad'}</div>
+          <div id="edFotoStatus" class="text-[11px] font-semibold text-emerald-800">${d.fotoGuiaChofer ? `✓ Foto ya registrada${d.horaEntrega ? ` (${d.horaEntrega})` : ''}` : 'Capturar foto de conformidad'}</div>
+          <p class="text-[10px] text-emerald-900/80">Puedes corregir bolsas, pesos, descuento y día aunque la guía ya tenga foto: guarda y los totales se recalculan.</p>
         </div>
 
         <div>
@@ -6811,8 +6812,10 @@ function saveChoferEditEntrega(e, despId) {
   registrarLog('GUIA', `Guía #${d.guiaInterna} actualizada por ${getPerms().name}${fechaAnterior !== fechaNueva ? ` (fecha ${fechaAnterior} → ${fechaNueva})` : ''}`);
   closeModal();
   if (fechaAnterior !== fechaNueva) appState.activeDay = fechaNueva;
-  registrarLog('GUIA', `Guía #${d.guiaInterna} actualizada — pesos / foto / tara`);
-  showToast(`Guía #${d.guiaInterna} confirmada con foto y pesos actualizados.`, 'success');
+  const metricas = getDespachoMetrics(d);
+  registrarLog('GUIA', `Guía #${d.guiaInterna} actualizada — ${metricas.totalPavos} pavos / ${metricas.pesoBruto.toFixed(2)} kg`);
+  const detalleBolsas = textoBolsasDespacho(d);
+  showToast(`Guía #${d.guiaInterna} guardada: ${detalleBolsas !== '0' ? detalleBolsas : `${metricas.jabas} jabas`} = ${metricas.totalPavos} pavos · ${metricas.pesoBruto.toFixed(2)} kg.`, 'success');
   renderApp();
 }
 
@@ -7110,6 +7113,7 @@ function openGuiaInternaModal(despId) {
       </div>
     `,
     `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cerrar</button>
+     <button onclick="openChoferCaptureModal('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 font-bold text-xs">✏️ Editar guía</button>
      ${puedeGestionarRegistros() ? `<button onclick="abrirEditarDiaGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-blue-300 hover:bg-blue-50 text-blue-800 font-bold text-xs">Editar día</button>` : ''}
      ${puedeGestionarRegistros() ? `<button onclick="editarObservacionGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs">Observación</button>` : ''}
      <button onclick="imprimirGuiaInterna('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow flex items-center gap-1.5">
