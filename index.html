@@ -1585,12 +1585,31 @@ function getCuentaCfg(cuentaKey) {
     };
 }
 
-// Un cliente puede comprar pavo vivo y faenado a precios distintos. Cada tipo tiene su
-// precio; si no está cargado (0 o vacío) se usa el precio base de la cuenta.
-function getPrecioCuenta(cfg, tipo) {
+// Un cliente puede comprar pavo vivo y faenado a precios distintos, y el precio puede
+// cambiar por día (sube o baja cerca del cierre). Orden de prioridad:
+// precio del día para ese producto > precio del producto > precio base de la cuenta.
+function getPrecioCuenta(cfg, tipo, fecha) {
   const base = Math.max(0, parseFloat(cfg && cfg.precioKg) || 0);
-  const propio = Math.max(0, parseFloat(cfg && (tipo === 'VIVO' ? cfg.precioKgVivo : cfg.precioKgFaenado)) || 0);
+  if (!cfg) return base;
+  const delDia = fecha && cfg.preciosDia && cfg.preciosDia[fecha]
+    ? Math.max(0, parseFloat(cfg.preciosDia[fecha][tipo === 'VIVO' ? 'vivo' : 'faenado']) || 0)
+    : 0;
+  if (delDia > 0) return delDia;
+  const propio = Math.max(0, parseFloat(cfg[tipo === 'VIVO' ? 'precioKgVivo' : 'precioKgFaenado']) || 0);
   return propio > 0 ? propio : base;
+}
+
+// Resumen de los precios especiales por día, para el pie de los PDF y el WhatsApp.
+function textoPreciosDia(cfg) {
+  const dias = Object.keys((cfg && cfg.preciosDia) || {})
+    .sort((a, b) => fechaKey(a).localeCompare(fechaKey(b)));
+  return dias.map(fecha => {
+    const p = cfg.preciosDia[fecha] || {};
+    const partes = [];
+    if (parseFloat(p.vivo) > 0) partes.push(`VIVO S/ ${Number(p.vivo).toFixed(2)}`);
+    if (parseFloat(p.faenado) > 0) partes.push(`FAENADO S/ ${Number(p.faenado).toFixed(2)}`);
+    return partes.length ? `${fecha} ${partes.join(' / ')}` : '';
+  }).filter(Boolean).join(' \u2022 ');
 }
 
 // Tara manual: en pavo VIVO se pesa cada jaba (jabas x kg por jaba); en FAENADO
@@ -1626,8 +1645,8 @@ function getGuiaLiquidacion(d) {
     descuentoKg: t.descuentoKg,
     tara: t.taraJabas + t.descuentoKg,
     neto,
-    precioKg: getPrecioCuenta(cfg, t.tipo),
-    monto: neto * getPrecioCuenta(cfg, t.tipo)
+    precioKg: getPrecioCuenta(cfg, t.tipo, d.fecha),
+    monto: neto * getPrecioCuenta(cfg, t.tipo, d.fecha)
   };
 }
 
@@ -8036,7 +8055,7 @@ function getConsolidadoM6() {
     const taraJabas = tar.taraJabas;
     const descuento = tar.descuentoKg;
     const neto = Math.max(0, m.pesoBruto - taraJabas - descuento);
-    const precio = getPrecioCuenta(cfg, tipo);
+    const precio = getPrecioCuenta(cfg, tipo, d.fecha);
     const monto = neto * precio;
 
     total.bolsas += m.totalBolsas;
@@ -8079,7 +8098,7 @@ function getExtractoM6(cuentaKey) {
     const tipo = getDespachoTipoProducto(d);
     const tar = getGuiaTaras(d);
     const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
-    const precio = getPrecioCuenta(cfgGuia, tipo);
+    const precio = getPrecioCuenta(cfgGuia, tipo, d.fecha);
     movs.push({
       tipo: 'CARGO',
       fecha: d.fecha,
@@ -8426,6 +8445,8 @@ function renderM6Extracto() {
         </div>
       </div>
 
+      ${preciosDiaPanelHTML(cuentaKey, cfg)}
+
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         ${m6Kpi('Total Pavos', `${kpis.pavos} und`, 'Campaña 20/12 al 24/12', 'text-emerald-800')}
         ${m6Kpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Bruto − tara jabas − merma', 'text-blue-950')}
@@ -8531,6 +8552,64 @@ function renderM6Extracto() {
       </div>
     </div>
   `;
+}
+
+// Precio especial por día: si el precio sube o baja cerca del cierre de la campaña.
+// Dejar el campo vacío (o en 0) significa que ese día usa el precio general del producto.
+function preciosDiaPanelHTML(cuentaKey, cfg) {
+  const diaCfg = (cfg && cfg.preciosDia) || {};
+  const hayPrecios = Object.keys(diaCfg).length > 0;
+  const dias = CAMPAIGN_DAYS.map(d => d.date);
+  return `
+    <details class="bg-white rounded-2xl shadow-sm border border-slate-200" ${hayPrecios ? 'open' : ''}>
+      <summary class="cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold text-slate-700 uppercase">Precio por día de la campaña (opcional)</span>
+        <span class="text-[10px] font-bold ${hayPrecios ? 'text-emerald-700' : 'text-slate-400'}">${hayPrecios ? 'Con precios especiales' : 'Usa el precio general'}</span>
+      </summary>
+      <div class="px-4 pb-4 grid grid-cols-2 md:grid-cols-5 gap-2.5">
+        ${dias.map(fecha => {
+          const dia = CAMPAIGN_DAYS.find(x => x.date === fecha) || { label: fecha };
+          const p = diaCfg[fecha] || {};
+          return `
+          <div class="rounded-xl border ${p.vivo || p.faenado ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200'} p-2">
+            <div class="text-[10px] font-extrabold text-slate-700 mb-1.5">${fecha} <span class="font-normal text-slate-500">${escHtml(dia.label || '')}</span></div>
+            <label class="block text-[9px] font-bold text-amber-800 uppercase">Vivo</label>
+            <input type="number" step="0.10" min="0" placeholder="${precioVivoPlaceholder(cfg)}" value="${p.vivo ? Number(p.vivo).toFixed(2) : ''}" onchange="updatePrecioDia('${cuentaKey}', '${fecha}', 'vivo', this.value)" class="w-full mb-1 px-2 py-1 rounded-lg border border-amber-300 font-mono text-xs font-bold text-right" />
+            <label class="block text-[9px] font-bold text-sky-800 uppercase">Faenado</label>
+            <input type="number" step="0.10" min="0" placeholder="${precioFaenadoPlaceholder(cfg)}" value="${p.faenado ? Number(p.faenado).toFixed(2) : ''}" onchange="updatePrecioDia('${cuentaKey}', '${fecha}', 'faenado', this.value)" class="w-full px-2 py-1 rounded-lg border border-sky-300 font-mono text-xs font-bold text-right" />
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="px-4 pb-4 text-[10px] text-slate-500">
+        Vacío = se cobra el precio general de arriba. Lo que cargues aquí manda solo para las guías de ese día.
+      </div>
+    </details>
+  `;
+}
+
+function precioVivoPlaceholder(cfg) {
+  return getPrecioCuenta(cfg, 'VIVO').toFixed(2);
+}
+
+function precioFaenadoPlaceholder(cfg) {
+  return getPrecioCuenta(cfg, 'FAENADO').toFixed(2);
+}
+
+function updatePrecioDia(cuentaKey, fecha, tipo, val) {
+  const split = m6SplitCuentaKey(cuentaKey);
+  const key = split.varios === '*' ? split.codigo : cuentaKey;
+  if (!appState.cuentasConfig[key]) {
+    appState.cuentasConfig[key] = { precioKg: 17.50, taraPorBolsa: 7.50, abonos: 0 };
+  }
+  const cfg = appState.cuentasConfig[key];
+  const limpio = Math.max(0, parseFloat(val) || 0);
+  if (!cfg.preciosDia) cfg.preciosDia = {};
+  if (!cfg.preciosDia[fecha]) cfg.preciosDia[fecha] = {};
+  if (limpio > 0) cfg.preciosDia[fecha][tipo === 'vivo' ? 'vivo' : 'faenado'] = +limpio.toFixed(2);
+  else delete cfg.preciosDia[fecha][tipo === 'vivo' ? 'vivo' : 'faenado'];
+  if (!Object.keys(cfg.preciosDia[fecha]).length) delete cfg.preciosDia[fecha];
+  if (!Object.keys(cfg.preciosDia).length) delete cfg.preciosDia;
+  renderModuleOnly();
 }
 
 function updateCuentaParam(cuentaKey, field, val) {
@@ -8865,7 +8944,7 @@ function m6ImprimirExtracto() {
         </tr>
       </tfoot>
     </table>
-    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
   `);
 }
 
@@ -8884,7 +8963,7 @@ function exportCuentaWhatsApp(cuentaKey) {
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''}: -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg${textoPreciosDia(cfg) ? `\nPrecios por día: ${textoPreciosDia(cfg)}` : ''}\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }
@@ -8967,7 +9046,7 @@ function getConsolidadoCamal() {
     const tar = getGuiaTaras(d);
     const tipo = getDespachoTipoProducto(d);
     const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
-    const precio = getPrecioCuenta(cfg, tipo);
+    const precio = getPrecioCuenta(cfg, tipo, d.fecha);
     const monto = neto * precio;
 
     total.guias += 1;
@@ -9010,7 +9089,7 @@ function getExtractoCamal(cuentaKey) {
       const tar = getGuiaTaras(d);
       const tipo = getDespachoTipoProducto(d);
       const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
-      const precio = getPrecioCuenta(cfgGuia, tipo);
+      const precio = getPrecioCuenta(cfgGuia, tipo, d.fecha);
       movs.push({
         tipo: 'CARGO',
         fecha: d.fecha,
@@ -9362,6 +9441,8 @@ function renderM7Extracto() {
         </div>
       </div>
 
+      ${preciosDiaPanelHTML(cuentaKey, cfg)}
+
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         ${m7cKpi('Pavos CAMAL', `${kpis.pavos} und`, `${kpis.guias} guías CAMAL`, 'text-emerald-800')}
         ${m7cKpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Bruto − tara jabas − merma', 'text-purple-950')}
@@ -9655,7 +9736,7 @@ function m7cImprimirExtracto() {
       <div><div class="linea">Gerencia / Administración</div></div>
       <div><div class="linea">Cliente</div></div>
     </div>
-    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
   `);
 }
 
@@ -9676,7 +9757,7 @@ function exportCuentaCamalWhatsApp() {
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''} (${mv.fecha}): -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const msg = `*7POLLITOS - PAVO — CUENTA CAMAL (PLANTA DE FAENAMIENTO)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg\nTotal Consumo CAMAL: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+  const msg = `*7POLLITOS - PAVO — CUENTA CAMAL (PLANTA DE FAENAMIENTO)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg${textoPreciosDia(cfg) ? `\nPrecios por día: ${textoPreciosDia(cfg)}` : ''}\nTotal Consumo CAMAL: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }

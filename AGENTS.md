@@ -314,8 +314,9 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 
 - Un cliente puede comprar pavo vivo y faenado a precios distintos. `cuentasConfig[clave]`
   guarda `precioKgVivo` y `precioKgFaenado`; `precioKg` queda como precio base.
-- `getPrecioCuenta(cfg, tipo)` devuelve el precio del producto y, si ese campo está vacío o en 0,
-  cae al `precioKg` base (así las cuentas ya cargadas siguen cuadrando sin tocar nada).
+- `getPrecioCuenta(cfg, tipo, fecha)` devuelve el precio que corresponde a la guía (día, producto
+  o base, en ese orden) y cae al `precioKg` base cuando no hay nada cargado, así las cuentas ya
+  cargadas siguen cuadrando sin tocar nada.
 - Lo usan `getGuiaLiquidacion`, `getConsolidadoM6`, `getExtractoM6`, `getConsolidadoCamal`,
   `getExtractoCamal` y los PDF/WhatsApp. Cada guía se cobra con el precio de su producto.
 - En el extracto (M6 y M7 → Cuentas CAMAL) el panel del cliente muestra cuatro campos:
@@ -323,6 +324,12 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `updateCuentaParam(clave, 'precioKgVivo' | 'precioKgFaenado' | 'precioKg', valor)`.
 - El maestro de clientes (`CLIENTES_CATALOGO`) acepta `precioKgVivo`/`precioKgFaenado` como
   respaldo cuando la cuenta todavía no tiene configuración propia.
+- Precio por día: `cuentasConfig[clave].preciosDia = { '23/12/2026': { vivo: 16, faenado: 18 } }`.
+  Prioridad al liquidar una guía: precio del día para su producto > precio del producto > base.
+  Se edita con `updatePrecioDia(clave, fecha, 'vivo' | 'faenado', valor)`; vacío o 0 borra el
+  día (vuelve al precio general). El panel `preciosDiaPanelHTML` muestra los cinco días de
+  `CAMPAIGN_DAYS` en M6 → Extracto y en M7 → Cuentas CAMAL, y `textoPreciosDia(cfg)` los
+  resume en el pie del PDF y en el WhatsApp.
 
 ## Copia local y reintento (no perder ingresos)
 
