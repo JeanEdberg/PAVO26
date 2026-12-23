@@ -2866,6 +2866,23 @@ function saldoManualDia(fecha) {
   };
 }
 
+// Suma de todos los movimientos de la campaña desde el inicio hasta el día indicado.
+function m2AcumuladoCampania(day) {
+  const ref = fechaCampañaADate(day);
+  const acc = { dias: 0, apto: 0, pelado: 0, vivoDespachado: 0, salidasCamara: 0 };
+  CAMPAIGN_DAYS.forEach(d => {
+    const dt = fechaCampañaADate(d.date);
+    if (!dt || !ref || dt.getTime() > ref.getTime()) return;
+    const m = m2MovimientosDia(d.date);
+    acc.dias += 1;
+    acc.apto += m.apto;
+    acc.pelado += m.pelado;
+    acc.vivoDespachado += m.vivoDespachado;
+    acc.salidasCamara += m.salidasCamara;
+  });
+  return acc;
+}
+
 // Saldo con el que abre un día: los pavos vivos y el faenado en cámara que quedaron
 // sin salir de planta en todos los días anteriores de la campaña. Si un día tiene un
 // saldo cargado a mano, ese manda como apertura y su cierre se calcula igual.
@@ -3046,11 +3063,6 @@ function renderModule2() {
   const pavosVivoDespachados = despachosVigentes
     .filter(esDespachoVivo)
     .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
-  const totalPorPelar = Math.max(0, totalApto - pavosVivoDespachados);
-  const pendientePelar = Math.max(0, totalPorPelar - totalPeladoAcum);
-  const avancePelado = totalPorPelar > 0
-    ? Math.round((totalPeladoAcum / totalPorPelar) * 100)
-    : (totalApto > 0 ? 100 : 0);
 
   const totalViajesSalida = viajesVigentes.reduce((a, v) => a + getViajeMetrics(v).totalPavos, 0);
   // Salir de cámara es salir de planta: el viaje de M3 (pesos cargados) o la guía de
@@ -3060,9 +3072,23 @@ function renderModule2() {
     .filter(d => !esDespachoVivo(d))
     .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
   const totalSalidasCamara = Math.max(totalViajesSalida, totalFaenadoDespachado);
-  const stockCamara = Math.max(0, totalPeladoAcum - totalSalidasCamara);
 
+  // El día no arranca de cero: se le suma lo que quedó en planta el día anterior.
   const arrastre = getSaldosArrastre(day);
+  const acumuladoCampania = m2AcumuladoCampania(day);
+
+  // Vivos: saldo de ayer + aptos de hoy - vivos vendidos en pie - pelados de hoy.
+  const vivoBase = arrastre.vivo + totalApto - pavosVivoDespachados;
+  const vivoDisponible = Math.max(0, vivoBase - totalPeladoAcum);
+  const avancePelado = vivoBase > 0
+    ? Math.round((totalPeladoAcum / vivoBase) * 100)
+    : (arrastre.vivo > 0 ? 100 : 0);
+
+  // Cámara: saldo de ayer + pelados de hoy - salidas de planta de hoy.
+  const camaraBase = arrastre.camara + totalPeladoAcum;
+  const camaraDisponible = Math.max(0, camaraBase - totalSalidasCamara);
+  const faltaVivo = vivoBase - totalPeladoAcum;
+  const faltaCamara = camaraBase - totalSalidasCamara;
 
   const rowsJabas = appState.ui.m2JabasRows;
   const m2Form = appState.ui.m2Form;
@@ -3089,22 +3115,27 @@ function renderModule2() {
         <div class="bg-blue-50 p-3.5 rounded-2xl border border-blue-200 shadow-sm">
           <div class="text-[10px] font-bold text-blue-800 uppercase">Total Apto Beneficio</div>
           <div class="text-xl font-extrabold text-blue-950 mt-0.5">${totalApto} <span class="text-xs font-normal">aves</span></div>
-          <div class="text-[10px] text-blue-700">Noche + Día</div>
+          <div class="text-[10px] text-blue-700">${arrastre.vivo > 0
+            ? `+${arrastre.vivo} de ayer = <strong>${vivoBase}</strong> por pelar`
+            : 'Noche + Día'}</div>
         </div>
         <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-300 shadow-sm">
-          <div class="text-[10px] font-bold text-emerald-800 uppercase">Pelado Acumulado</div>
+          <div class="text-[10px] font-bold text-emerald-800 uppercase">Pelado Hoy</div>
           <div class="text-xl font-extrabold text-emerald-700 mt-0.5">${totalPeladoAcum} <span class="text-xs font-normal">pavos</span></div>
-          <div class="text-[10px] text-emerald-700 font-bold">${matadasVigentes.length} matadas registradas</div>
+          <div class="text-[10px] text-emerald-700 font-bold">${matadasVigentes.length} matadas hoy &bull; Campaña: ${acumuladoCampania.pelado}</div>
         </div>
         <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-300 shadow-sm">
           <div class="text-[10px] font-bold text-amber-800 uppercase">Por Pelar (Vivo)</div>
-          <div class="text-xl font-extrabold text-amber-700 mt-0.5">${pendientePelar} <span class="text-xs font-normal">aves</span></div>
-          <div class="text-[10px] text-amber-700">Avance: ${avancePelado}%${pavosVivoDespachados > 0 ? ` &bull; Vivo ya vendido: ${pavosVivoDespachados}` : ''}</div>
+          <div class="text-xl font-extrabold text-amber-700 mt-0.5">${vivoDisponible} <span class="text-xs font-normal">aves</span></div>
+          <div class="text-[10px] text-amber-700">${arrastre.vivo} de ayer + ${totalApto} de hoy &minus; ${totalPeladoAcum} pelados${pavosVivoDespachados > 0 ? ` &minus; ${pavosVivoDespachados} vendidos en pie` : ''}</div>
+          <div class="text-[10px] text-amber-800 font-bold">Avance hoy: ${avancePelado}%${faltaVivo < 0 ? ` &bull; ⚠️ Se peló ${Math.abs(faltaVivo)} más de lo disponible` : ''}</div>
         </div>
         <div class="bg-slate-900 text-white p-3.5 rounded-2xl shadow-md">
           <div class="text-[10px] font-bold text-emerald-400 uppercase">Saldo en Cámara</div>
-          <div class="text-xl font-extrabold mt-0.5">${stockCamara} <span class="text-xs font-normal text-slate-300">pavos</span></div>
+          <div class="text-xl font-extrabold mt-0.5">${camaraDisponible} <span class="text-xs font-normal text-slate-300">pavos</span></div>
+          <div class="text-[10px] text-slate-400">${arrastre.camara} de ayer + ${totalPeladoAcum} pelados &minus; ${totalSalidasCamara} salidas</div>
           <div class="text-[10px] text-slate-400">Viajes M3: ${totalViajesSalida} &bull; Despachos M4: ${totalFaenadoDespachado}</div>
+          ${faltaCamara < 0 ? `<div class="text-[10px] font-bold text-amber-300">⚠️ Salieron ${Math.abs(faltaCamara)} más de las que había: falta registrar la matada de hoy o revisar las salidas</div>` : ''}
         </div>
       </div>
 

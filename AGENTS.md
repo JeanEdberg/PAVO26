@@ -346,6 +346,13 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `vivo += apto − pelado − vivoDespachado` y `camara += pelado − salidasCamara`, con tope en 0.
   Devuelve también `detalle` (cierre por día) y `diaAnterior`. `getSaldosDisponibles(day)` le suma
   los movimientos del propio día.
+- Los KPIs del M2 trabajan sobre el stock, no sobre el día suelto: `Por Pelar (Vivo)` =
+  `arrastre.vivo + apto hoy − vivos vendidos en pie − pelados hoy` y `Saldo en Cámara` =
+  `arrastre.camara + pelados hoy − salidas de planta hoy`. Si el resultado da negativo se muestra
+  en 0 con un aviso rojo ("Se peló N más de lo disponible" / "Salieron N más de las que había"),
+  porque casi siempre significa que falta registrar la matada del día.
+- `m2AcumuladoCampania(day)` suma los movimientos de la campaña hasta el día (el KPI "Pelado Hoy"
+  muestra el de hoy y, debajo, el acumulado de campaña).
 - Se muestra arriba de los KPIs de M2 ("Saldo que viene del día anterior") y como chips en M5.
   Es data-driven: con la campaña cargada, el 23/12 abre con el cierre real del 22/12.
 - `appState.saldosDias` (`{'22/12/2026': {vivo, camara, nota}}`, sincronizado en `NUBE_CLAVES`)
