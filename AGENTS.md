@@ -137,6 +137,23 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   banner según ese flag para no anunciar un acceso restringido que ya no aplica.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
+## M5 - Acumulado global con desglose por producto
+
+- `getConsolidadoCampania()` devuelve, por día y en `total`, los bloques `faenado` y `vivo`
+  (`m5ProductoVacio` + `m5SumarProducto` + `m5CerrarProducto`): `guias`, `entregadas`,
+  `bolsas` (jabas en vivo), `pavos`, `bruto`, `taraJabas`, `descuentoKg`, `neto`, `venta`
+  y los derivados `tara`, `pavosProm` (neto/pavos), `precioProm` (venta/neto) y
+  `participacion` (% sobre la venta total). Todo sale de `getGuiaLiquidacion`, así que
+  respeta los precios por kg de M6; anuladas y devoluciones no suman.
+- La vista (`renderConsolidadoCampania`) mantiene los KPI globales y agrega:
+  - dos tarjetas gerenciales (`tarjetaGerencial`, sky = faenado, amber = vivo) con guías,
+    bolsas/jabas, pavos, bruto, merma o tara, neto, peso promedio, precio promedio, ingreso
+    y barra de participación;
+  - pestañas `appState.ui.m5CampaniaTipo` (`TODOS` | `FAENADO` | `VIVO`) que cambian las
+    columnas de la tabla día a día: global con `Pavos/P. Neto/Venta` por producto,
+    `Venta Total`, `Abonado` y `Saldo Pend.`, o solo el producto elegido con
+    bolsas/merma o jabas/tara.
+
 ## Guías de DEVOLUCIÓN (código 011)
 
 - Como ANULADO (013), DEVOLUCION es un código interno del maestro (`CLIENTES_ESPECIALES`,

@@ -1258,6 +1258,7 @@ let appState = {
     m5TodoDia: 'TODOS',
     m5TodoCanal: 'TODOS',
     m5TodoTipo: 'TODOS',
+    m5CampaniaTipo: 'TODOS',
     m6CodigoCliente: '018',
     m6Vista: 'CONSOLIDADO',
     m6DiaFiltro: 'TODOS',
@@ -1744,16 +1745,42 @@ function fmtMoney(n) {
   return (Number(n) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function m5ProductoVacio() {
+  return { guias: 0, entregadas: 0, bolsas: 0, pavos: 0, bruto: 0, taraJabas: 0, descuentoKg: 0, neto: 0, venta: 0 };
+}
+
+function m5SumarProducto(acc, l, entregada) {
+  acc.guias += 1;
+  if (entregada) acc.entregadas += 1;
+  acc.bolsas += l.totalBolsas;
+  acc.pavos += l.totalPavos;
+  acc.bruto += l.pesoBruto;
+  acc.taraJabas += l.taraJabas;
+  acc.descuentoKg += l.descuentoKg;
+  acc.neto += l.neto;
+  acc.venta += l.monto;
+}
+
+function m5CerrarProducto(p, ventaTotal) {
+  p.tara = p.taraJabas + p.descuentoKg;
+  p.pavosProm = p.pavos ? p.neto / p.pavos : 0;
+  p.precioProm = p.neto ? p.venta / p.neto : 0;
+  p.participacion = ventaTotal ? (p.venta / ventaTotal) * 100 : 0;
+  return p;
+}
+
 function getConsolidadoCampania() {
   const dias = CAMPAIGN_DAYS.map(({ date, label }) => {
     const guias = appState.despachos
       .filter(d => d.fecha === date && !estaAnulada(d) && !esDespachoDevolucion(d));
-    let pavosFaenado = 0, pavosVivo = 0, bruto = 0, tara = 0, neto = 0, venta = 0, bolsas = 0;
+    const faenado = m5ProductoVacio();
+    const vivo = m5ProductoVacio();
+    let bolsas = 0, bruto = 0, tara = 0, neto = 0, venta = 0;
     guias.forEach(d => {
       const l = getGuiaLiquidacion(d);
+      const esVivo = getDespachoTipoProducto(d) === 'VIVO';
+      m5SumarProducto(esVivo ? vivo : faenado, l, d.estadoEntrega === 'ENTREGADO_OK');
       bolsas += l.totalBolsas;
-      if (getDespachoTipoProducto(d) === 'VIVO') pavosVivo += l.totalPavos;
-      else pavosFaenado += l.totalPavos;
       bruto += l.pesoBruto;
       tara += l.tara;
       neto += l.neto;
@@ -1767,14 +1794,16 @@ function getConsolidadoCampania() {
       label,
       guias: guias.length,
       bolsas,
-      pavosFaenado,
-      pavosVivo,
-      pavos: pavosFaenado + pavosVivo,
+      pavosFaenado: faenado.pavos,
+      pavosVivo: vivo.pavos,
+      pavos: faenado.pavos + vivo.pavos,
       bruto,
       tara,
       neto,
       venta,
-      abonado
+      abonado,
+      faenado: m5CerrarProducto(faenado, venta),
+      vivo: m5CerrarProducto(vivo, venta)
     };
   });
 
@@ -1785,19 +1814,28 @@ function getConsolidadoCampania() {
     d.saldo = acumVenta - acumAbonado;
   });
 
-  const total = dias.reduce((acc, d) => ({
-    guias: acc.guias + d.guias,
-    bolsas: acc.bolsas + d.bolsas,
-    pavosFaenado: acc.pavosFaenado + d.pavosFaenado,
-    pavosVivo: acc.pavosVivo + d.pavosVivo,
-    pavos: acc.pavos + d.pavos,
-    bruto: acc.bruto + d.bruto,
-    tara: acc.tara + d.tara,
-    neto: acc.neto + d.neto,
-    venta: acc.venta + d.venta,
-    abonado: acc.abonado + d.abonado
-  }), { guias: 0, bolsas: 0, pavosFaenado: 0, pavosVivo: 0, pavos: 0, bruto: 0, tara: 0, neto: 0, venta: 0, abonado: 0 });
+  const total = dias.reduce((acc, d) => {
+    acc.guias += d.guias;
+    acc.bolsas += d.bolsas;
+    acc.pavosFaenado += d.pavosFaenado;
+    acc.pavosVivo += d.pavosVivo;
+    acc.pavos += d.pavos;
+    acc.bruto += d.bruto;
+    acc.tara += d.tara;
+    acc.neto += d.neto;
+    acc.venta += d.venta;
+    acc.abonado += d.abonado;
+    ['guias', 'entregadas', 'bolsas', 'pavos', 'bruto', 'taraJabas', 'descuentoKg', 'neto', 'venta']
+      .forEach(k => { acc.faenado[k] += d.faenado[k]; acc.vivo[k] += d.vivo[k]; });
+    return acc;
+  }, Object.assign({
+    guias: 0, bolsas: 0, pavosFaenado: 0, pavosVivo: 0, pavos: 0,
+    bruto: 0, tara: 0, neto: 0, venta: 0, abonado: 0,
+    faenado: m5ProductoVacio(), vivo: m5ProductoVacio()
+  }));
   total.saldo = total.venta - total.abonado;
+  m5CerrarProducto(total.faenado, total.venta);
+  m5CerrarProducto(total.vivo, total.venta);
 
   return { dias, total };
 }
@@ -7463,7 +7501,7 @@ function imprimirGuiaInterna(despId) {
 
 function renderConsolidadoCampania() {
   const { dias, total } = getConsolidadoCampania();
-  const entregadas = appState.despachos.filter(d => d.estadoEntrega === 'ENTREGADO_OK' && !estaAnulada(d)).length;
+  const entregadas = appState.despachos.filter(d => d.estadoEntrega === 'ENTREGADO_OK' && !estaAnulada(d) && !esDespachoDevolucion(d)).length;
 
   const card = (label, value, extra = '', valueCls = 'text-2xl') => `
     <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -7472,6 +7510,181 @@ function renderConsolidadoCampania() {
       ${extra ? `<div class="text-[11px] text-slate-500 mt-1">${extra}</div>` : ''}
     </div>
   `;
+
+  const tipoVista = appState.ui.m5CampaniaTipo || 'TODOS';
+  const restaKg = (v) => `${Number(v) > 0 ? '-' : ''}${Math.abs(Number(v) || 0).toFixed(2)}`;
+
+  const tabCampania = (valor, texto) => {
+    const activo = tipoVista === valor;
+    return `<button type="button" onclick="appState.ui.m5CampaniaTipo='${valor}'; renderModuleOnly()"
+      class="px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${activo
+        ? 'bg-slate-900 text-white border-slate-900 shadow'
+        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'}">${texto}</button>`;
+  };
+
+  const tarjetaGerencial = (producto) => {
+    const p = total[producto === 'VIVO' ? 'vivo' : 'faenado'];
+    const esVivo = producto === 'VIVO';
+    const t = esVivo
+      ? { borde: 'border-amber-300', fondo: 'bg-amber-50', cab: 'bg-amber-600', cabTxt: 'text-amber-100',
+          etq: 'text-amber-900', val: 'text-amber-950', barra: 'bg-amber-200', relleno: 'bg-amber-500',
+          pie: 'bg-amber-100', pieTxt: 'text-amber-900' }
+      : { borde: 'border-sky-300', fondo: 'bg-sky-50', cab: 'bg-sky-700', cabTxt: 'text-sky-100',
+          etq: 'text-sky-900', val: 'text-sky-950', barra: 'bg-sky-200', relleno: 'bg-sky-600',
+          pie: 'bg-sky-100', pieTxt: 'text-sky-900' };
+    const fila = (etiqueta, valor) => `
+      <div class="flex items-baseline justify-between gap-3 py-1.5 border-b ${t.borde} last:border-0">
+        <span class="text-[11px] font-semibold ${t.etq}">${etiqueta}</span>
+        <span class="font-mono font-extrabold text-[13px] ${t.val} text-right whitespace-nowrap">${valor}</span>
+      </div>`;
+    return `
+      <div class="rounded-2xl border ${t.borde} ${t.fondo} overflow-hidden shadow-sm">
+        <div class="${t.cab} text-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-mono uppercase tracking-wide ${t.cabTxt}">Resumen gerencial</span>
+            <h3 class="text-base font-bree leading-tight">${esVivo ? '🦃 Pavo Vivo' : '❄️ Pavo Faenado'}</h3>
+          </div>
+          <div class="text-right">
+            <span class="block text-[10px] font-bold uppercase ${t.cabTxt}">Ingreso total ${esVivo ? 'vivo' : 'faenado'}</span>
+            <span class="font-mono font-extrabold text-lg">S/ ${fmtMoney(p.venta)}</span>
+          </div>
+        </div>
+        <div class="px-4 py-2.5">
+          ${fila('Guías emitidas / entregadas', `${p.guias} / ${p.entregadas}`)}
+          ${fila(esVivo ? 'Jabas totales' : 'Bolsas totales', p.bolsas)}
+          ${fila(esVivo ? 'Total pavos vivo (und)' : 'Total pavos faenado (und)', p.pavos)}
+          ${fila('Peso bruto', `${p.bruto.toFixed(2)} kg`)}
+          ${fila(esVivo ? '(-) Tara de jabas' : '(-) Descuentos / merma', `<span class="text-red-600">${restaKg(esVivo ? p.taraJabas : p.descuentoKg)}</span> kg`)}
+          ${fila('Peso neto liquidable', `${p.neto.toFixed(2)} kg`)}
+          ${fila('Peso promedio por pavo', `${p.pavosProm.toFixed(3)} kg`)}
+          ${fila('Precio promedio real por kg', `S/ ${fmtMoney(p.precioProm)}`)}
+        </div>
+        <div class="px-4 py-2.5 ${t.pie} border-t ${t.borde}">
+          <div class="flex items-baseline justify-between gap-3">
+            <span class="text-[11px] font-extrabold uppercase ${t.pieTxt}">${esVivo ? 'Ingreso total vivo' : 'Ingreso total faenado'}</span>
+            <span class="font-mono font-extrabold text-base ${t.val}">S/ ${fmtMoney(p.venta)}</span>
+          </div>
+          <div class="mt-1.5 flex items-center gap-2">
+            <div class="flex-1 h-1.5 rounded-full ${t.barra} overflow-hidden">
+              <div class="h-1.5 rounded-full ${t.relleno}" style="width:${Math.max(0, Math.min(100, p.participacion)).toFixed(1)}%"></div>
+            </div>
+            <span class="text-[10px] font-bold ${t.pieTxt} whitespace-nowrap">${p.participacion.toFixed(1)}% de la venta total</span>
+          </div>
+        </div>
+      </div>`;
+  };
+
+  const tituloTabla = tipoVista === 'FAENADO'
+    ? 'Solo pavo faenado — guías, bolsas, merma y venta'
+    : tipoVista === 'VIVO'
+      ? 'Solo pavo vivo — guías, jabas, tara y venta'
+      : 'Todos los productos — global por día';
+  const claseDia = (d) => (d.date === appState.activeDay ? 'bg-emerald-50/50' : 'hover:bg-slate-50');
+  const tdDia = (d) => `<td class="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">${d.label}</td>`;
+
+  const tablaGlobal = () => `
+    <table class="w-full text-xs text-left">
+      <thead class="bg-slate-900 text-slate-200 uppercase text-[10px]">
+        <tr>
+          <th class="px-3 py-3">Día</th>
+          <th class="px-2 py-3 text-center">Guías</th>
+          <th class="px-2 py-3 text-center bg-sky-950 text-sky-300">Pavos Faen.</th>
+          <th class="px-3 py-3 text-right bg-sky-950 text-sky-300">P. Neto Faen.</th>
+          <th class="px-3 py-3 text-right bg-sky-950 text-sky-300">Venta Faen. S/</th>
+          <th class="px-2 py-3 text-center bg-amber-950 text-amber-300">Pavos Vivo</th>
+          <th class="px-3 py-3 text-right bg-amber-950 text-amber-300">P. Neto Vivo</th>
+          <th class="px-3 py-3 text-right bg-amber-950 text-amber-300">Venta Vivo S/</th>
+          <th class="px-3 py-3 text-right bg-emerald-950 text-emerald-300">Venta Total S/</th>
+          <th class="px-3 py-3 text-right">Abonado S/</th>
+          <th class="px-3 py-3 text-right">Saldo Pend. S/</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200">
+        ${dias.map(d => `
+          <tr class="${claseDia(d)}">
+            ${tdDia(d)}
+            <td class="px-2 py-2.5 text-center font-bold">${d.guias}</td>
+            <td class="px-2 py-2.5 text-center bg-sky-50/50">${d.faenado.pavos}</td>
+            <td class="px-3 py-2.5 text-right font-mono bg-sky-50/50">${d.faenado.neto.toFixed(2)} kg</td>
+            <td class="px-3 py-2.5 text-right font-mono font-bold bg-sky-50/50">S/ ${fmtMoney(d.faenado.venta)}</td>
+            <td class="px-2 py-2.5 text-center bg-amber-50/50">${d.vivo.pavos}</td>
+            <td class="px-3 py-2.5 text-right font-mono bg-amber-50/50">${d.vivo.neto.toFixed(2)} kg</td>
+            <td class="px-3 py-2.5 text-right font-mono font-bold bg-amber-50/50">S/ ${fmtMoney(d.vivo.venta)}</td>
+            <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/50">S/ ${fmtMoney(d.venta)}</td>
+            <td class="px-3 py-2.5 text-right font-mono font-bold text-emerald-700">S/ ${fmtMoney(d.abonado)}</td>
+            <td class="px-3 py-2.5 text-right font-mono font-bold ${d.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(d.saldo)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+      <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+        <tr>
+          <td class="px-3 py-3 uppercase">Gran Total</td>
+          <td class="px-2 py-3 text-center">${total.guias}</td>
+          <td class="px-2 py-3 text-center bg-sky-100/70">${total.faenado.pavos}</td>
+          <td class="px-3 py-3 text-right font-mono bg-sky-100/70">${total.faenado.neto.toFixed(2)} kg</td>
+          <td class="px-3 py-3 text-right font-mono bg-sky-100/70">S/ ${fmtMoney(total.faenado.venta)}</td>
+          <td class="px-2 py-3 text-center bg-amber-100/70">${total.vivo.pavos}</td>
+          <td class="px-3 py-3 text-right font-mono bg-amber-100/70">${total.vivo.neto.toFixed(2)} kg</td>
+          <td class="px-3 py-3 text-right font-mono bg-amber-100/70">S/ ${fmtMoney(total.vivo.venta)}</td>
+          <td class="px-3 py-3 text-right font-mono font-extrabold text-base bg-emerald-100/70">S/ ${fmtMoney(total.venta)}</td>
+          <td class="px-3 py-3 text-right font-mono text-emerald-700">S/ ${fmtMoney(total.abonado)}</td>
+          <td class="px-3 py-3 text-right font-mono text-base ${total.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(total.saldo)}</td>
+        </tr>
+      </tfoot>
+    </table>`;
+
+  const tablaProducto = (producto) => {
+    const esVivo = producto === 'VIVO';
+    const p = (d) => d[esVivo ? 'vivo' : 'faenado'];
+    const cab = esVivo ? 'bg-amber-950 text-amber-300' : 'bg-sky-950 text-sky-300';
+    const celda = esVivo ? 'bg-amber-50/50' : 'bg-sky-50/50';
+    const pie = esVivo ? 'bg-amber-100/70' : 'bg-sky-100/70';
+    return `
+    <table class="w-full text-xs text-left">
+      <thead class="bg-slate-900 text-slate-200 uppercase text-[10px]">
+        <tr>
+          <th class="px-3 py-3">Día</th>
+          <th class="px-2 py-3 text-center">Guías</th>
+          <th class="px-2 py-3 text-center">${esVivo ? 'Jabas' : 'Bolsas'}</th>
+          <th class="px-2 py-3 text-center ${cab}">Pavos ${esVivo ? 'Vivo' : 'Faen.'}</th>
+          <th class="px-3 py-3 text-right">P. Bruto</th>
+          <th class="px-3 py-3 text-right">${esVivo ? 'Tara Jabas' : 'Merma / Desc.'}</th>
+          <th class="px-3 py-3 text-right">P. Neto</th>
+          <th class="px-3 py-3 text-right ${cab}">Venta S/</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200">
+        ${dias.map(d => {
+          const x = p(d);
+          return `
+          <tr class="${claseDia(d)}">
+            ${tdDia(d)}
+            <td class="px-2 py-2.5 text-center font-bold">${x.guias}</td>
+            <td class="px-2 py-2.5 text-center">${x.bolsas}</td>
+            <td class="px-2 py-2.5 text-center font-bold ${celda}">${x.pavos}</td>
+            <td class="px-3 py-2.5 text-right font-mono">${x.bruto.toFixed(2)} kg</td>
+            <td class="px-3 py-2.5 text-right font-mono text-red-600">${restaKg(esVivo ? x.taraJabas : x.descuentoKg)} kg</td>
+            <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950">${x.neto.toFixed(2)} kg</td>
+            <td class="px-3 py-2.5 text-right font-mono font-extrabold ${celda}">S/ ${fmtMoney(x.venta)}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+      <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
+        <tr>
+          <td class="px-3 py-3 uppercase">Gran Total</td>
+          <td class="px-2 py-3 text-center">${p(total).guias}</td>
+          <td class="px-2 py-3 text-center">${p(total).bolsas}</td>
+          <td class="px-2 py-3 text-center ${pie}">${p(total).pavos}</td>
+          <td class="px-3 py-3 text-right font-mono">${p(total).bruto.toFixed(2)} kg</td>
+          <td class="px-3 py-3 text-right font-mono text-red-600">${restaKg(esVivo ? p(total).taraJabas : p(total).descuentoKg)} kg</td>
+          <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${p(total).neto.toFixed(2)} kg</td>
+          <td class="px-3 py-3 text-right font-mono font-extrabold text-base ${pie}">S/ ${fmtMoney(p(total).venta)}</td>
+        </tr>
+      </tfoot>
+    </table>`;
+  };
+
+  const tabla = tipoVista === 'FAENADO' ? tablaProducto('FAENADO') : tipoVista === 'VIVO' ? tablaProducto('VIVO') : tablaGlobal();
 
   return `
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
@@ -7508,61 +7721,33 @@ function renderConsolidadoCampania() {
           </div>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border border-slate-200">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-slate-900 text-slate-200 uppercase text-[10px]">
-              <tr>
-                <th class="px-3 py-3">Día</th>
-                <th class="px-2 py-3 text-center">Guías</th>
-                <th class="px-2 py-3 text-center">Pavos Faenado</th>
-                <th class="px-2 py-3 text-center">Pavos Vivo</th>
-                <th class="px-2 py-3 text-center bg-emerald-950 text-emerald-300">Pavos Total</th>
-                <th class="px-3 py-3 text-right">P. Bruto</th>
-                <th class="px-3 py-3 text-right">Tara / Desc.</th>
-                <th class="px-3 py-3 text-right bg-blue-950 text-blue-200">P. Neto</th>
-                <th class="px-3 py-3 text-right">Venta S/</th>
-                <th class="px-3 py-3 text-right">Abonado S/</th>
-                <th class="px-3 py-3 text-right">Saldo Pend. S/</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200">
-              ${dias.map(d => `
-                <tr class="${d.date === appState.activeDay ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}">
-                  <td class="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">${d.label}</td>
-                  <td class="px-2 py-2.5 text-center font-bold">${d.guias}</td>
-                  <td class="px-2 py-2.5 text-center">${d.pavosFaenado}</td>
-                  <td class="px-2 py-2.5 text-center">${d.pavosVivo}</td>
-                  <td class="px-2 py-2.5 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${d.pavos}</td>
-                  <td class="px-3 py-2.5 text-right font-mono">${d.bruto.toFixed(2)} kg</td>
-                  <td class="px-3 py-2.5 text-right font-mono text-red-600">-${d.tara.toFixed(2)} kg</td>
-                  <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/50">${d.neto.toFixed(2)} kg</td>
-                  <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900">S/ ${fmtMoney(d.venta)}</td>
-                  <td class="px-3 py-2.5 text-right font-mono font-bold text-emerald-700">S/ ${fmtMoney(d.abonado)}</td>
-                  <td class="px-3 py-2.5 text-right font-mono font-bold ${d.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(d.saldo)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-            <tfoot class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300">
-              <tr>
-                <td class="px-3 py-3 uppercase">Gran Total</td>
-                <td class="px-2 py-3 text-center">${total.guias}</td>
-                <td class="px-2 py-3 text-center">${total.pavosFaenado}</td>
-                <td class="px-2 py-3 text-center">${total.pavosVivo}</td>
-                <td class="px-2 py-3 text-center text-emerald-800 font-extrabold">${total.pavos}</td>
-                <td class="px-3 py-3 text-right font-mono">${total.bruto.toFixed(2)} kg</td>
-                <td class="px-3 py-3 text-right font-mono text-red-600">-${total.tara.toFixed(2)} kg</td>
-                <td class="px-3 py-3 text-right font-mono text-blue-950 font-extrabold">${total.neto.toFixed(2)} kg</td>
-                <td class="px-3 py-3 text-right font-mono font-extrabold text-base">S/ ${fmtMoney(total.venta)}</td>
-                <td class="px-3 py-3 text-right font-mono text-emerald-700">S/ ${fmtMoney(total.abonado)}</td>
-                <td class="px-3 py-3 text-right font-mono text-base ${total.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(total.saldo)}</td>
-              </tr>
-            </tfoot>
-          </table>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          ${tarjetaGerencial('FAENADO')}
+          ${tarjetaGerencial('VIVO')}
         </div>
 
-        <p class="text-[11px] text-slate-500">
-          Cada guía liquida su peso neto (peso bruto − tara por bolsa) con el precio por kg del cliente configurado en el Módulo 6.
-          El saldo pendiente es acumulado (venta acumulada − abonos acumulados) e incluye las guías registradas aunque estén pendientes de conformidad.
+        <div class="rounded-2xl border border-slate-200 overflow-hidden">
+          <div class="px-4 pt-4 pb-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-mono uppercase tracking-wide text-slate-500">Consolidado día por día</span>
+              <h3 class="text-sm font-bree text-slate-900">${tituloTabla}</h3>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${tabCampania('TODOS', 'Todos (Global)')}
+              ${tabCampania('FAENADO', '❄️ Solo Pavo Faenado')}
+              ${tabCampania('VIVO', '🦃 Solo Pavo Vivo')}
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            ${tabla}
+          </div>
+        </div>
+
+<p class="text-[11px] text-slate-500">
+          Cada guía liquida su peso neto con el precio por kg del cliente configurado en el Módulo 6:
+          <strong>vivo</strong> peso bruto − tara de jabas; <strong>faenado</strong> peso bruto − descuento por merma, buche o agua.
+          El ingreso de cada producto suma solo sus guías y su participación se mide sobre la venta total.
+          Las guías anuladas y las de devolución no suman; el saldo pendiente es acumulado (venta − abonos) e incluye las guías aún pendientes de conformidad.
         </p>
       </div>
     </div>
