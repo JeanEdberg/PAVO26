@@ -95,8 +95,9 @@
       background: #64748b;
     }
     @media print {
-      .no-print { display: none !important; }
+      .no-print, nav, aside { display: none !important; }
       .print-only { display: block !important; }
+      body { background: #fff; }
     }
   </style>
 </head>
@@ -7499,6 +7500,401 @@ function imprimirGuiaInterna(despId) {
 // 9. MÓDULO 5: RESUMEN GENERAL CONSOLIDADO (PLANTA DE FAENAMIENTO + BLANCO + PLOMO + AZUL)
 // ============================================================================
 
+// ---------------------------------------------- REPORTES GERENCIALES DE CAMPAÑA
+// Excel (3 hojas) y PDF horizontal para la junta, con los mismos números que ve M5.
+const M5_GERENCIAL_ARCHIVO = '7POLLITOS_PAVO_Reporte_Gerencial_Campana';
+
+function m5GerencialFechaHora() {
+  return `${fechaHoraPeru()} (hora Perú)`;
+}
+
+function m5GerencialExcel(datos) {
+  const { dias, total } = datos || getConsolidadoCampania();
+  const E = XLSX_ESTILO;
+  const emitido = m5GerencialFechaHora();
+  const usuario = getPerms().name;
+  const f2 = (v) => Number(Number(v || 0).toFixed(2));
+  const pct = (v) => `${Number(v || 0).toFixed(1)} %`;
+  // Una "fila" del xlsx es un array de celdas: se arma el encabezado de cada hoja una vez.
+  const titulo = [[{ v: '7POLLITOS - PAVO — INFORME EJECUTIVO DE CAMPAÑA', s: E.titulo }]];
+  const contexto = [[{ v: `Campaña 20/12 al 24/12 • Emitido: ${emitido} • Usuario: ${usuario}`, s: E.normal }]];
+
+  const resumenGlobal = [
+    ...titulo,
+    contexto,
+    [],
+    [{ v: 'CONCEPTO', s: E.encabezado }, { v: 'VALOR', s: E.encabezado }],
+    [{ v: 'Guías emitidas', s: E.normal }, { v: total.guias, t: 'n', s: E.entero }],
+    [{ v: 'Guías entregadas (con foto)', s: E.normal }, { v: total.faenado.entregadas + total.vivo.entregadas, t: 'n', s: E.entero }],
+    [{ v: 'Bolsas / jabas', s: E.normal }, { v: total.bolsas, t: 'n', s: E.entero }],
+    [{ v: 'Pavos faenado (und)', s: E.normal }, { v: total.pavosFaenado, t: 'n', s: E.entero }],
+    [{ v: 'Pavos vivo (und)', s: E.normal }, { v: total.pavosVivo, t: 'n', s: E.entero }],
+    [{ v: 'Total pavos (und)', s: E.negrita }, { v: total.pavos, t: 'n', s: E.negrita }],
+    [{ v: 'Peso bruto (kg)', s: E.normal }, { v: f2(total.bruto), t: 'n', s: E.dinero }],
+    [{ v: 'Tara / descuentos (kg)', s: E.normal }, { v: f2(total.tara), t: 'n', s: E.dinero }],
+    [{ v: 'Peso neto liquidable (kg)', s: E.negrita }, { v: f2(total.neto), t: 'n', s: E.negrita }],
+    [{ v: 'Venta total (S/)', s: E.negrita }, { v: f2(total.venta), t: 'n', s: E.negrita }],
+    [{ v: 'Abonado / cobrado (S/)', s: E.normal }, { v: f2(total.abonado), t: 'n', s: E.dinero }],
+    [{ v: 'Saldo pendiente (S/)', s: E.negrita }, { v: f2(total.saldo), t: 'n', s: E.negrita }],
+    [],
+    [{ v: 'Las guías anuladas y las de devolución no suman. Los precios por kg son los del cliente configurados en el Módulo 6.', s: E.normal }]
+  ];
+
+  const comparativo = [
+    ...titulo,
+    contexto,
+    [],
+    [
+      { v: 'INDICADOR', s: E.encabezado },
+      { v: 'PAVO FAENADO', s: E.encabezado },
+      { v: 'PAVO VIVO', s: E.encabezado },
+      { v: 'TOTAL', s: E.encabezado }
+    ],
+    [
+      { v: 'Guías emitidas', s: E.normal },
+      { v: total.faenado.guias, t: 'n', s: E.entero },
+      { v: total.vivo.guias, t: 'n', s: E.entero },
+      { v: total.guias, t: 'n', s: E.entero }
+    ],
+    [
+      { v: 'Guías entregadas', s: E.normal },
+      { v: total.faenado.entregadas, t: 'n', s: E.entero },
+      { v: total.vivo.entregadas, t: 'n', s: E.entero },
+      { v: total.faenado.entregadas + total.vivo.entregadas, t: 'n', s: E.entero }
+    ],
+    [
+      { v: 'Bolsas (faenado) / Jabas (vivo)', s: E.normal },
+      { v: total.faenado.bolsas, t: 'n', s: E.entero },
+      { v: total.vivo.bolsas, t: 'n', s: E.entero },
+      { v: total.bolsas, t: 'n', s: E.entero }
+    ],
+    [
+      { v: 'Total pavos (und)', s: E.negrita },
+      { v: total.faenado.pavos, t: 'n', s: E.negrita },
+      { v: total.vivo.pavos, t: 'n', s: E.negrita },
+      { v: total.pavos, t: 'n', s: E.negrita }
+    ],
+    [
+      { v: 'Peso bruto (kg)', s: E.normal },
+      { v: f2(total.faenado.bruto), t: 'n', s: E.dinero },
+      { v: f2(total.vivo.bruto), t: 'n', s: E.dinero },
+      { v: f2(total.bruto), t: 'n', s: E.dinero }
+    ],
+    [
+      { v: 'Tara / merma (kg)', s: E.normal },
+      { v: f2(total.faenado.descuentoKg), t: 'n', s: E.dinero },
+      { v: f2(total.vivo.taraJabas), t: 'n', s: E.dinero },
+      { v: f2(total.tara), t: 'n', s: E.dinero }
+    ],
+    [
+      { v: 'Peso neto liquidable (kg)', s: E.negrita },
+      { v: f2(total.faenado.neto), t: 'n', s: E.negrita },
+      { v: f2(total.vivo.neto), t: 'n', s: E.negrita },
+      { v: f2(total.neto), t: 'n', s: E.negrita }
+    ],
+    [
+      { v: 'Peso promedio por pavo (kg)', s: E.normal },
+      { v: Number(total.faenado.pavosProm.toFixed(3)), t: 'n', s: E.dinero },
+      { v: Number(total.vivo.pavosProm.toFixed(3)), t: 'n', s: E.dinero },
+      { v: Number((total.pavos ? total.neto / total.pavos : 0).toFixed(3)), t: 'n', s: E.dinero }
+    ],
+    [
+      { v: 'Precio promedio real por kg (S/)', s: E.normal },
+      { v: f2(total.faenado.precioProm), t: 'n', s: E.dinero },
+      { v: f2(total.vivo.precioProm), t: 'n', s: E.dinero },
+      { v: f2(total.neto ? total.venta / total.neto : 0), t: 'n', s: E.dinero }
+    ],
+    [
+      { v: 'Ingreso total (S/)', s: E.negrita },
+      { v: f2(total.faenado.venta), t: 'n', s: E.negrita },
+      { v: f2(total.vivo.venta), t: 'n', s: E.negrita },
+      { v: f2(total.venta), t: 'n', s: E.negrita }
+    ],
+    [
+      { v: '% de participación en la venta', s: E.negrita },
+      { v: pct(total.faenado.participacion), s: E.negrita },
+      { v: pct(total.vivo.participacion), s: E.negrita },
+      { v: '100.0 %', s: E.negrita }
+    ]
+  ];
+
+  const detalle = [
+    ...titulo,
+    contexto,
+    [],
+    [
+      { v: 'DÍA', s: E.encabezado },
+      { v: 'GUÍAS', s: E.encabezado },
+      { v: 'PAVOS FAEN.', s: E.encabezado },
+      { v: 'P. NETO FAEN. (kg)', s: E.encabezado },
+      { v: 'VENTA FAEN. (S/)', s: E.encabezado },
+      { v: 'PAVOS VIVO', s: E.encabezado },
+      { v: 'P. NETO VIVO (kg)', s: E.encabezado },
+      { v: 'VENTA VIVO (S/)', s: E.encabezado },
+      { v: 'VENTA TOTAL (S/)', s: E.encabezado },
+      { v: 'ABONADO (S/)', s: E.encabezado },
+      { v: 'SALDO PEND. (S/)', s: E.encabezado }
+    ],
+    ...dias.map(d => [
+      { v: d.label, s: E.normal },
+      { v: d.guias, t: 'n', s: E.entero },
+      { v: d.faenado.pavos, t: 'n', s: E.entero },
+      { v: f2(d.faenado.neto), t: 'n', s: E.dinero },
+      { v: f2(d.faenado.venta), t: 'n', s: E.dinero },
+      { v: d.vivo.pavos, t: 'n', s: E.entero },
+      { v: f2(d.vivo.neto), t: 'n', s: E.dinero },
+      { v: f2(d.vivo.venta), t: 'n', s: E.dinero },
+      { v: f2(d.venta), t: 'n', s: E.negrita },
+      { v: f2(d.abonado), t: 'n', s: E.dinero },
+      { v: f2(d.saldo), t: 'n', s: E.dinero }
+    ]),
+    [
+      { v: 'GRAN TOTAL', s: E.negrita },
+      { v: total.guias, t: 'n', s: E.negrita },
+      { v: total.faenado.pavos, t: 'n', s: E.negrita },
+      { v: f2(total.faenado.neto), t: 'n', s: E.negrita },
+      { v: f2(total.faenado.venta), t: 'n', s: E.negrita },
+      { v: total.vivo.pavos, t: 'n', s: E.negrita },
+      { v: f2(total.vivo.neto), t: 'n', s: E.negrita },
+      { v: f2(total.vivo.venta), t: 'n', s: E.negrita },
+      { v: f2(total.venta), t: 'n', s: E.negrita },
+      { v: f2(total.abonado), t: 'n', s: E.negrita },
+      { v: f2(total.saldo), t: 'n', s: E.negrita }
+    ]
+  ];
+
+  const partes = xlsxCrear([
+    { nombre: 'Resumen Global', filas: resumenGlobal, anchos: [42, 20] },
+    { nombre: 'Comparativo por Producto', filas: comparativo, anchos: [42, 22, 22, 20] },
+    { nombre: 'Detalle Día por Día', filas: detalle, anchos: [22, 10, 12, 18, 17, 12, 18, 17, 18, 15, 17] }
+  ]);
+  descargarBinario(`${M5_GERENCIAL_ARCHIVO}.xlsx`, partes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  registrarLog('REPORTE', `Reporte gerencial de campaña descargado en Excel (${total.guias} guías, venta S/ ${fmtMoney(total.venta)})`);
+  showToast('Reporte gerencial descargado en Excel (3 hojas).', 'success');
+}
+
+function m5GerencialPDF(datos) {
+  const { dias, total } = datos || getConsolidadoCampania();
+  const emitido = m5GerencialFechaHora();
+  const usuario = getPerms().name;
+  const f2 = (v) => Number(v || 0).toFixed(2);
+  const ingreso = (v) => `S/ ${fmtMoney(v)}`;
+  const entregadas = total.faenado.entregadas + total.vivo.entregadas;
+
+  const kpi = (etiqueta, valor, nota) => `
+    <div class="kpi">
+      <span>${etiqueta}</span>
+      <strong>${valor}</strong>
+      ${nota ? `<em>${nota}</em>` : ''}
+    </div>`;
+
+  const filaProducto = (etiqueta, valor, clase) => `
+    <tr class="${clase || ''}"><td>${etiqueta}</td><td class="r">${valor}</td></tr>`;
+
+  const tarjeta = (clase, icono, titulo, p, esVivo) => `
+    <div class="card ${clase}">
+      <div class="card-head">
+        <div>
+          <span class="card-tag">Resumen gerencial</span>
+          <h3>${icono} ${titulo}</h3>
+        </div>
+        <div class="card-monto">
+          <span>Ingreso total</span>
+          <strong>${ingreso(p.venta)}</strong>
+        </div>
+      </div>
+      <table class="card-tabla">
+        ${filaProducto('Guías emitidas / entregadas', `${p.guias} / ${p.entregadas}`)}
+        ${filaProducto(esVivo ? 'Jabas totales' : 'Bolsas totales', p.bolsas)}
+        ${filaProducto(esVivo ? 'Total pavos vivo (und)' : 'Total pavos faenado (und)', p.pavos)}
+        ${filaProducto('Peso bruto', `${f2(p.bruto)} kg`)}
+        ${filaProducto(esVivo ? '(-) Tara de jabas' : '(-) Descuentos / merma', `-${f2(esVivo ? p.taraJabas : p.descuentoKg)} kg`)}
+        ${filaProducto('Peso neto liquidable', `${f2(p.neto)} kg`)}
+        ${filaProducto('Peso promedio por pavo', `${p.pavosProm.toFixed(3)} kg`)}
+        ${filaProducto('Precio promedio real por kg', ingreso(p.precioProm))}
+        ${filaProducto('Ingreso total', ingreso(p.venta), 'fuerte')}
+      </table>
+      <div class="barra-wrap">
+        <div class="barra"><div class="barra-fill" style="width:${Math.max(0, Math.min(100, p.participacion)).toFixed(1)}%"></div></div>
+        <span>${p.participacion.toFixed(1)}% de la venta total</span>
+      </div>
+    </div>`;
+
+  const cuerpo = `
+    <div class="doc">
+      <header class="head">
+        <div class="brand">
+          <div class="logo">${LOGO_7POLLITOS_SVG}</div>
+          <div>
+            <h1>7POLLITOS &middot; PAVO</h1>
+            <div class="titulo">Informe Ejecutivo de Campaña (20/12 al 24/12)</div>
+            <div class="meta">Emitido: ${emitido} &bull; Usuario: ${usuario} &bull; ${dias.length} días &bull; 4 canales</div>
+          </div>
+        </div>
+        <div class="sello">
+          <span>Junta gerencial</span>
+          <strong>${ingreso(total.venta)}</strong>
+          <em>Venta total de campaña</em>
+        </div>
+      </header>
+
+      <section class="kpis">
+        ${kpi('Guías emitidas', total.guias, `${entregadas} entregadas`)}
+        ${kpi('Pavos faenado', total.pavosFaenado, '❄️ producto faenado')}
+        ${kpi('Pavos vivo', total.pavosVivo, '🦃 producto vivo')}
+        ${kpi('Total pavos', total.pavos, `${total.pavosFaenado} + ${total.pavosVivo}`)}
+        ${kpi('Peso bruto', `${f2(total.bruto)} kg`, 'antes de tara / merma')}
+        ${kpi('Tara / descuentos', `-${f2(total.tara)} kg`, 'jabas + merma')}
+        ${kpi('Peso neto', `${f2(total.neto)} kg`, 'base de liquidación')}
+        ${kpi('Venta total', ingreso(total.venta), 'peso neto × precio')}
+        ${kpi('Abonado', ingreso(total.abonado), 'cobrado en M6')}
+        ${kpi('Saldo pendiente', ingreso(total.saldo), 'venta − abonos')}
+      </section>
+
+      <section class="cards">
+        ${tarjeta('sky', '❄️', 'Pavo Faenado', total.faenado, false)}
+        ${tarjeta('amber', '🦃', 'Pavo Vivo', total.vivo, true)}
+      </section>
+
+      <section class="tabla-seccion">
+        <h2>Consolidado día por día</h2>
+        <table class="principal">
+          <thead>
+            <tr>
+              <th>Día</th>
+              <th class="c">Guías</th>
+              <th class="c">Pavos faen.</th>
+              <th class="r">P. neto faen.</th>
+              <th class="r">Venta faen. S/</th>
+              <th class="c">Pavos vivo</th>
+              <th class="r">P. neto vivo</th>
+              <th class="r">Venta vivo S/</th>
+              <th class="r">Venta total S/</th>
+              <th class="r">Abonado S/</th>
+              <th class="r">Saldo pend. S/</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${dias.map(d => `
+              <tr>
+                <td class="b">${d.label}</td>
+                <td class="c">${d.guias}</td>
+                <td class="c">${d.faenado.pavos}</td>
+                <td class="r">${f2(d.faenado.neto)}</td>
+                <td class="r">${fmtMoney(d.faenado.venta)}</td>
+                <td class="c">${d.vivo.pavos}</td>
+                <td class="r">${f2(d.vivo.neto)}</td>
+                <td class="r">${fmtMoney(d.vivo.venta)}</td>
+                <td class="r b">${fmtMoney(d.venta)}</td>
+                <td class="r">${fmtMoney(d.abonado)}</td>
+                <td class="r">${fmtMoney(d.saldo)}</td>
+              </tr>`).join('')}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Gran total</td>
+              <td class="c">${total.guias}</td>
+              <td class="c">${total.faenado.pavos}</td>
+              <td class="r">${f2(total.faenado.neto)}</td>
+              <td class="r">${fmtMoney(total.faenado.venta)}</td>
+              <td class="c">${total.vivo.pavos}</td>
+              <td class="r">${f2(total.vivo.neto)}</td>
+              <td class="r">${fmtMoney(total.vivo.venta)}</td>
+              <td class="r">${fmtMoney(total.venta)}</td>
+              <td class="r">${fmtMoney(total.abonado)}</td>
+              <td class="r">${fmtMoney(total.saldo)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </section>
+
+      <footer class="pie">
+        <span>7POLLITOS - PAVO &bull; Sistema de proyección, pesaje y despacho</span>
+        <span>Campaña 20/12 al 24/12 &bull; ${emitido}</span>
+      </footer>
+    </div>
+    <button type="button" class="no-print boton-imprimir" onclick="window.print()">Imprimir / Guardar PDF</button>`;
+
+  const win = window.open('', '_blank');
+  if (!win) {
+    showToast('Habilita las ventanas emergentes para generar el PDF.', 'error');
+    return;
+  }
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+    <title>7POLLITOS - PAVO — Informe Ejecutivo de Campaña</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bree+Serif&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+      *{box-sizing:border-box}
+      @page{size:A4 landscape;margin:9mm}
+      html,body{margin:0;background:#eef2f7}
+      body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#0f172a;padding:10px}
+      .doc{background:#fff;max-width:1180px;margin:0 auto;padding:16px 18px;border-radius:10px;box-shadow:0 6px 22px rgba(15,23,42,.12)}
+      .head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-bottom:3px solid #0f172a;padding-bottom:10px}
+      .brand{display:flex;gap:12px;align-items:center}
+      .logo{width:60px;height:60px;flex-shrink:0}
+      .logo svg{width:100%;height:100%}
+      h1{font-family:'Bree Serif',Georgia,serif;font-size:22px;margin:0;color:#0f172a;letter-spacing:.4px}
+      .titulo{font-family:'Bree Serif',Georgia,serif;font-size:14px;color:#1d4ed8;font-weight:700;margin-top:2px}
+      .meta{font-size:9.5px;color:#475569;margin-top:3px}
+      .sello{text-align:right;background:#0f172a;color:#fff;border-radius:9px;padding:8px 12px;flex-shrink:0}
+      .sello span{display:block;font-size:7.5px;text-transform:uppercase;letter-spacing:.08em;color:#6ee7b7;font-weight:800}
+      .sello strong{display:block;font-size:17px;font-family:ui-monospace,Menlo,monospace}
+      .sello em{font-style:normal;font-size:8px;color:#cbd5e1}
+      .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:11px 0}
+      .kpi{border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;background:#f8fafc}
+      .kpi span{display:block;font-size:7px;text-transform:uppercase;letter-spacing:.05em;color:#64748b;font-weight:800}
+      .kpi strong{display:block;font-size:13px;margin-top:1px}
+      .kpi em{font-style:normal;display:block;font-size:7.5px;color:#94a3b8}
+      .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+      .card{border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#fff}
+      .card.sky{border-color:#7dd3fc}
+      .card.amber{border-color:#fbbf24}
+      .card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;color:#fff}
+      .card.sky .card-head{background:#0369a1}
+      .card.amber .card-head{background:#b45309}
+      .card-tag{display:block;font-size:7px;text-transform:uppercase;letter-spacing:.08em;opacity:.85;font-weight:800}
+      .card-head h3{margin:0;font-family:'Bree Serif',Georgia,serif;font-size:13px}
+      .card-monto{text-align:right}
+      .card-monto span{display:block;font-size:7px;text-transform:uppercase;font-weight:800;opacity:.85}
+      .card-monto strong{font-size:14px;font-family:ui-monospace,Menlo,monospace}
+      .card-tabla{width:100%;border-collapse:collapse;font-size:9px}
+      .card-tabla td{padding:3px 10px;border-bottom:1px solid #e2e8f0}
+      .card-tabla tr:last-child td{border-bottom:0}
+      .card-tabla td:first-child{color:#334155}
+      .card-tabla .r{text-align:right;font-family:ui-monospace,Menlo,monospace;font-weight:700}
+      .card-tabla tr.fuerte td{background:#f1f5f9;font-weight:800}
+      .card-tabla tr.fuerte td:first-child{text-transform:uppercase;letter-spacing:.03em;font-size:8px}
+      .barra-wrap{display:flex;align-items:center;gap:7px;padding:5px 10px;border-top:1px solid #e2e8f0;background:#f8fafc}
+      .barra{flex:1;height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden}
+      .barra-fill{height:6px;border-radius:999px}
+      .sky .barra-fill{background:#0284c7}
+      .amber .barra-fill{background:#d97706}
+      .barra-wrap span{font-size:8px;font-weight:800;color:#334155;white-space:nowrap}
+      .tabla-seccion{margin-top:11px}
+      .tabla-seccion h2{font-family:'Bree Serif',Georgia,serif;font-size:12px;margin:0 0 5px;color:#0f172a}
+      table.principal{width:100%;border-collapse:collapse;font-size:9px}
+      table.principal th{background:#0f172a;color:#fff;padding:4px 5px;font-size:7.5px;text-transform:uppercase;letter-spacing:.04em}
+      table.principal td{padding:3.5px 5px;border-bottom:1px solid #e2e8f0;font-family:ui-monospace,Menlo,monospace}
+      table.principal td.b{font-family:inherit;font-weight:800}
+      table.principal tbody tr:nth-child(even) td{background:#f8fafc}
+      table.principal tfoot td{background:#e2e8f0;font-weight:900;border-top:2px solid #94a3b8;text-transform:uppercase;font-size:8.5px}
+      .c{text-align:center}.r{text-align:right}
+      .pie{display:flex;justify-content:space-between;gap:10px;margin-top:9px;padding-top:6px;border-top:1px solid #cbd5e1;font-size:8px;color:#64748b}
+      .boton-imprimir{position:fixed;right:16px;bottom:16px;border:0;border-radius:999px;background:#0f172a;color:#fbbf24;font-weight:800;font-size:12px;padding:10px 16px;cursor:pointer;box-shadow:0 6px 18px rgba(15,23,42,.35)}
+      @media print{
+        html,body{background:#fff;padding:0}
+        .doc{box-shadow:none;border-radius:0;max-width:none;padding:0}
+        .no-print{display:none !important}
+        table.principal tbody tr{page-break-inside:avoid}
+        *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      }
+    </style></head><body>${cuerpo}</body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => { win.print(); }, 450);
+  registrarLog('REPORTE', `Informe ejecutivo de campaña generado para la junta (venta S/ ${fmtMoney(total.venta)})`);
+}
+
 function renderConsolidadoCampania() {
   const { dias, total } = getConsolidadoCampania();
   const entregadas = appState.despachos.filter(d => d.estadoEntrega === 'ENTREGADO_OK' && !estaAnulada(d) && !esDespachoDevolucion(d)).length;
@@ -7693,7 +8089,17 @@ function renderConsolidadoCampania() {
           <span class="text-[11px] font-mono text-emerald-400">CONSOLIDADO GENERAL DE CAMPAÑA &bull; 20/12 AL 24/12</span>
           <h2 class="text-lg font-bree">Todos los Días Juntos (Acumulado Global)</h2>
         </div>
-        <span class="px-3 py-1.5 rounded-xl bg-blue-950 border border-blue-700 text-[11px] font-bold text-blue-200">${dias.length} días &bull; 4 canales</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-3 py-1.5 rounded-xl bg-blue-950 border border-blue-700 text-[11px] font-bold text-blue-200">${dias.length} días &bull; 4 canales</span>
+          <button type="button" onclick="m5GerencialExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow flex items-center gap-1.5" title="Descargar reporte gerencial en Excel">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Exportar Excel</span>
+          </button>
+          <button type="button" onclick="m5GerencialPDF()" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 text-[11px] font-extrabold shadow flex items-center gap-1.5" title="Informe ejecutivo en PDF (A4 horizontal)">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>PDF Junta Gerencial</span>
+          </button>
+        </div>
       </div>
 
       <div class="p-4 sm:p-5 space-y-5">

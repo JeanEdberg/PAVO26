@@ -154,6 +154,19 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
     `Venta Total`, `Abonado` y `Saldo Pend.`, o solo el producto elegido con
     bolsas/merma o jabas/tara.
 
+## M5 - Exportaciones para la junta (Excel y PDF)
+
+- Cabecera oscura del acumulado: botón verde `m5GerencialExcel()` y botón ámbar `m5GerencialPDF()`.
+- Excel real (`xlsxCrear`, sin librerías externas) con nombre fijo
+  `7POLLITOS_PAVO_Reporte_Gerencial_Campana.xlsx` y 3 hojas: `Resumen Global`,
+  `Comparativo por Producto` (faenado vs vivo + % de participación) y `Detalle Día por Día`
+  (con fila GRAN TOTAL). Los números salen de `getConsolidadoCampania()`.
+- PDF: ventana nueva con HTML propio (logo `LOGO_7POLLITOS_SVG`, `@page A4 landscape`),
+  cabecera corporativa con fecha/hora de emisión, tarjetas KPI, las 2 tarjetas comparativas
+  con barra de participación y la tabla día por día con totales; el botón flotante y
+  `.no-print` se ocultan al imprimir. Ambos registran `registrarLog('REPORTE', ...)`.
+- Al imprimir la app (`@media print`) se ocultan `.no-print`, `nav` y `aside`.
+
 ## Guías de DEVOLUCIÓN (código 011)
 
 - Como ANULADO (013), DEVOLUCION es un código interno del maestro (`CLIENTES_ESPECIALES`,
