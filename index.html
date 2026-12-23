@@ -1181,6 +1181,10 @@ let appState = {
     m4CarroFilter: 'BLANCO',
     m5CanalFilter: 'TODOS',
     m5Search: '',
+    m5TodoSearch: '',
+    m5TodoDia: 'TODOS',
+    m5TodoCanal: 'TODOS',
+    m5TodoTipo: 'TODOS',
     m6CodigoCliente: '018',
     m6Vista: 'CONSOLIDADO',
     m6DiaFiltro: 'TODOS',
@@ -1783,6 +1787,7 @@ function changeActiveDay(dayStr) {
     return;
   }
   appState.activeDay = dayStr;
+  try { localStorage.setItem(LOCAL_DIA_KEY, dayStr); } catch (e) { /* modo privado */ }
   showToast(`Visualizando operaciones del día ${dayStr}`, 'info');
   renderApp();
 }
@@ -1915,13 +1920,34 @@ function getTipoProductoBadge(tipo) {
 // Los pavos realmente despachados (guías del M4, sin las anuladas) completan
 // la distribución diaria y el saldo pendiente de cada pedido.
 // ---------------------------------------------------------------
+// Nombre del cliente varios guardado en un pedido o guía. Los documentos viejos
+// no traen clienteVarios, así que se rescata del nombre "CLIENTE VARIOS - X".
+function nombreVariosDeRegistro(reg) {
+  if (!reg) return '';
+  const codigo = reg.codigoCliente != null ? reg.codigoCliente : reg.codigo;
+  if (!esCodigoClienteVarios(codigo)) return '';
+  const directo = normalizarNombreVarios(reg.clienteVarios);
+  if (directo) return directo;
+  const nombre = normalizarNombreVarios(reg.cliente);
+  const i = nombre.indexOf(' - ');
+  return i >= 0 ? normalizarNombreVarios(nombre.slice(i + 3)) : '';
+}
+
+// El 012 es un cajón de clientes distintos: cada nombre lleva su propia cuenta
+// (012::JAVIER MAMANI), igual que en M6. Sin esto todas las guías del 012 se
+// sumaban al mismo saco y cada pedido figuraba con la atención de todo el grupo.
+function claveAtendido(codigo, tipoProducto, clienteVarios) {
+  const cod = String(codigo == null ? '' : codigo).trim();
+  return `${m6CuentaKey(cod, clienteVarios)}|${tipoProducto || 'FAENADO'}`;
+}
+
 function getAtendidoPorCliente() {
   const mapa = {};
   appState.despachos.filter(d => !estaAnulada(d)).forEach(d => {
     const codigo = String(d.codigoCliente == null ? '' : d.codigoCliente).trim();
     if (!codigo) return;
     const tipo = getDespachoTipoProducto(d) || 'FAENADO';
-    const key = `${codigo}|${tipo}`;
+    const key = claveAtendido(codigo, tipo, nombreVariosDeRegistro(d));
     if (!mapa[key]) mapa[key] = { porDia: {}, total: 0, guias: 0 };
     const pavos = getDespachoMetrics(d).totalPavos;
     mapa[key].porDia[d.fecha] = (mapa[key].porDia[d.fecha] || 0) + pavos;
@@ -1931,8 +1957,8 @@ function getAtendidoPorCliente() {
   return mapa;
 }
 
-function getAtendidoPedido(mapa, codigo, tipoProducto) {
-  const key = `${String(codigo == null ? '' : codigo).trim()}|${tipoProducto || 'FAENADO'}`;
+function getAtendidoPedido(mapa, codigo, tipoProducto, clienteVarios) {
+  const key = claveAtendido(codigo, tipoProducto, clienteVarios);
   return mapa[key] || { porDia: {}, total: 0, guias: 0 };
 }
 
@@ -2153,7 +2179,7 @@ function renderModule1() {
               ${filtered.map(p => {
                 const totalPed = p.totalPedido !== undefined ? p.totalPedido : ((p.d20 || 0) + (p.d21 || 0) + (p.d22 || 0) + (p.d23 || 0) + (p.d24 || 0));
                 const tipoProd = p.tipoProducto || 'FAENADO';
-                const atendido = getAtendidoPedido(atendidoMapa, p.codigo, tipoProd);
+                const atendido = getAtendidoPedido(atendidoMapa, p.codigo, tipoProd, nombreVariosDeRegistro(p));
                 const pendiente = totalPed - atendido.total;
                 const badgeSaldo = pendiente === 0
                   ? { cls: 'bg-emerald-100 text-emerald-800', txt: '✓ Completado' }
@@ -2339,7 +2365,7 @@ function reportePedidosDatos() {
     const dias = { d20: p.d20 || 0, d21: p.d21 || 0, d22: p.d22 || 0, d23: p.d23 || 0, d24: p.d24 || 0 };
     const asignado = dias.d20 + dias.d21 + dias.d22 + dias.d23 + dias.d24;
     const total = p.totalPedido !== undefined ? p.totalPedido : asignado;
-    const atendido = getAtendidoPedido(atendidoMapa, p.codigo, p.tipoProducto || 'FAENADO');
+    const atendido = getAtendidoPedido(atendidoMapa, p.codigo, p.tipoProducto || 'FAENADO', nombreVariosDeRegistro(p));
     const diasAtendidos = {};
     CAMPAIGN_DAYS.forEach(d => { diasAtendidos[`a${d.date.slice(0, 2)}`] = getAtendidoDia(atendido, d.date); });
     return {
@@ -6846,16 +6872,9 @@ function renderConsolidadoCampania() {
 
 function renderModule5() {
   const cFilter = appState.ui.m5CanalFilter;
-  const q = appState.ui.m5Search.toLowerCase();
   const day = appState.activeDay;
 
   const despachosDia = appState.despachos.filter(d => d.fecha === day);
-
-  const filtered = despachosDia.filter(d => {
-    const matchCanal = cFilter === 'TODOS' || d.canal === cFilter;
-    const matchText = d.codigoCliente.toLowerCase().includes(q) || d.cliente.toLowerCase().includes(q) || d.guiaInterna.includes(q);
-    return matchCanal && matchText;
-  });
 
   const resumenCanales = getCanales().map(canal => {
     const list = despachosDia.filter(d => d.canal === canal && !estaAnulada(d));
@@ -6927,57 +6946,11 @@ function renderModule5() {
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-slate-900 text-slate-200 uppercase text-[11px]">
-              <tr>
-                <th class="px-3 py-3">Fecha</th>
-                <th class="px-3 py-3">Canal</th>
-                <th class="px-3 py-3">N° Guía</th>
-                <th class="px-3 py-3">Cód.</th>
-                <th class="px-3 py-3">Cliente</th>
-                <th class="px-2 py-3 text-center">Jabas</th>
-                <th class="px-2 py-3 text-center">Bolsas x3</th>
-                <th class="px-2 py-3 text-center">Bolsas x2</th>
-                <th class="px-2 py-3 text-center">Bolsas x1</th>
-                <th class="px-2 py-3 text-center">Tot. Jabas / Bolsas</th>
-                <th class="px-2 py-3 text-center bg-emerald-950 text-emerald-300">Cant. Pavos</th>
-                <th class="px-3 py-3 text-right">Peso Bruto</th>
-                <th class="px-3 py-3 text-center">Conformidad</th>
-                <th class="px-3 py-3 text-center">Acción</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200">
-              ${filtered.map(d => {
-                const m = getDespachoMetrics(d);
-                return `
-                  <tr class="${estaAnulada(d) ? 'bg-red-50 text-red-900' : 'hover:bg-slate-50'}">
-                    <td class="px-3 py-2.5 font-mono text-slate-600">${d.fecha}</td>
-                    <td class="px-3 py-2.5">${getCanalBadge(d.canal)}</td>
-                    <td class="px-3 py-2.5 font-mono font-bold text-slate-900">#${d.guiaInterna} ${badgeAnulada(d)}</td>
-                    <td class="px-3 py-2.5 font-mono font-bold text-blue-800">${d.codigoCliente}</td>
-                    <td class="px-3 py-2.5 font-bold text-slate-900">${d.cliente}</td>
-                    <td class="px-2 py-2.5 text-center">${m.jabas ? (d.pavosPorJaba ? `${m.jabas}×${d.pavosPorJaba}` : `${m.jabas} j / ${m.pavosJabas} p`) : 0}</td>
-                    <td class="px-2 py-2.5 text-center">${d.bolsasX3 || 0}</td>
-                    <td class="px-2 py-2.5 text-center">${d.bolsasX2 || 0}</td>
-                    <td class="px-2 py-2.5 text-center">${d.bolsasX1 || 0}</td>
-                    <td class="px-2 py-2.5 text-center font-bold">${m.totalBolsas}</td>
-                    <td class="px-2 py-2.5 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${m.totalPavos}</td>
-                    <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950">${m.pesoBruto.toFixed(2)} kg</td>
-                    <td class="px-3 py-2.5 text-center">
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${d.estadoEntrega === 'ENTREGADO_OK' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                        ${d.estadoEntrega === 'ENTREGADO_OK' ? 'OK' : 'PEND'}
-                      </span>
-                    </td>
-                    <td class="px-3 py-2.5 text-center">
-                      <button onclick="openGuiaInternaModal('${d.id}')" class="text-blue-700 hover:underline font-bold">Detalle</button>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
+          ${m5TablaGuiasHTML(m5BaseDatosDatos())}
         </div>
       </div>
+
+      ${renderGuiasCampania()}
 
       ${renderConsolidadoCampania()}
     </div>
@@ -7004,13 +6977,17 @@ function m5BaseDatosDatos() {
     .sort((a, b) => String(a.canal).localeCompare(String(b.canal)) || String(a.guiaInterna).localeCompare(String(b.guiaInterna)))
     .map(d => {
       const m = getDespachoMetrics(d);
+      const tipoProd = getDespachoTipoProducto(d) || 'FAENADO';
       return {
+        id: d.id,
         fecha: d.fecha,
         canal: d.canal,
         canalLabel: getCanalLabel(d.canal),
         guia: d.guiaInterna,
         codigo: d.codigoCliente,
         cliente: d.cliente,
+        tipo: tipoProd,
+        tipoLabel: m5TipoLabel(tipoProd),
         jabas: m.jabas ? (d.pavosPorJaba ? `${m.jabas}x${d.pavosPorJaba}` : `${m.jabas} j / ${m.pavosJabas} p`) : 0,
         jabasCount: m.jabas || 0,
         bolsasX3: d.bolsasX3 || 0,
@@ -7052,6 +7029,10 @@ function m5BaseDatosDatos() {
   });
 
   return {
+    alcance: 'DIA',
+    titulo: '7POLLITOS - PAVO — BASE DE DATOS CONSOLIDADA',
+    subtitulo: 'BASE DE DATOS CONSOLIDADA — GUÍAS DE DESPACHO DEL DÍA',
+    etiqueta: `Día ${day}`,
     day,
     canal,
     busqueda: q,
@@ -7063,9 +7044,285 @@ function m5BaseDatosDatos() {
   };
 }
 
+function m5TipoLabel(tipo) {
+  return tipo === 'VIVO' ? '🦃 VIVO' : '❄️ FAENADO';
+}
+
+function m5TotalesGuias(filas) {
+  const vigentes = filas.filter(f => !f.anulada);
+  const t = vigentes.reduce((acc, f) => {
+    acc.jabas += f.jabasCount || 0;
+    acc.bolsasX3 += f.bolsasX3;
+    acc.bolsasX2 += f.bolsasX2;
+    acc.bolsasX1 += f.bolsasX1;
+    acc.bolsas += f.totalBolsas;
+    acc.pavos += f.pavos;
+    if (f.tipo === 'VIVO') acc.pavosVivo += f.pavos; else acc.pavosFaenado += f.pavos;
+    acc.kg += f.pesoBruto;
+    return acc;
+  }, { jabas: 0, bolsasX3: 0, bolsasX2: 0, bolsasX1: 0, bolsas: 0, pavos: 0, pavosVivo: 0, pavosFaenado: 0, kg: 0 });
+  t.guias = vigentes.length;
+  t.anuladas = filas.length - vigentes.length;
+  return t;
+}
+
+// Guías de todos los días en una sola lista con su detalle, para encontrar
+// cualquier atención sin ir día por día.
+function m5GuiasCampaniaDatos() {
+  const canal = appState.ui.m5TodoCanal || 'TODOS';
+  const tipo = appState.ui.m5TodoTipo || 'TODOS';
+  const dia = appState.ui.m5TodoDia || 'TODOS';
+  const q = String(appState.ui.m5TodoSearch || '').toLowerCase().trim();
+
+  const filas = appState.despachos
+    .filter(d => canal === 'TODOS' || d.canal === canal)
+    .filter(d => dia === 'TODOS' || d.fecha === dia)
+    .filter(d => tipo === 'TODOS' || (getDespachoTipoProducto(d) || 'FAENADO') === tipo)
+    .filter(d => !q || [d.codigoCliente, d.cliente, d.guiaInterna, d.clienteVarios]
+      .some(v => String(v == null ? '' : v).toLowerCase().includes(q)))
+    .slice()
+    .sort((a, b) => {
+      const fa = fechaCampañaADate(a.fecha);
+      const fb = fechaCampañaADate(b.fecha);
+      return ((fb ? fb.getTime() : 0) - (fa ? fa.getTime() : 0))
+        || String(b.canal).localeCompare(String(a.canal))
+        || String(b.guiaInterna).localeCompare(String(a.guiaInterna));
+    })
+    .map(d => {
+      const m = getDespachoMetrics(d);
+      const tipoProd = getDespachoTipoProducto(d) || 'FAENADO';
+      return {
+        id: d.id,
+        fecha: d.fecha,
+        canal: d.canal,
+        canalLabel: getCanalLabel(d.canal),
+        guia: d.guiaInterna,
+        codigo: d.codigoCliente,
+        cliente: d.cliente,
+        tipo: tipoProd,
+        tipoLabel: m5TipoLabel(tipoProd),
+        jabas: m.jabas ? (d.pavosPorJaba ? `${m.jabas}x${d.pavosPorJaba}` : `${m.jabas} j / ${m.pavosJabas} p`) : 0,
+        jabasCount: m.jabas || 0,
+        bolsasX3: d.bolsasX3 || 0,
+        bolsasX2: d.bolsasX2 || 0,
+        bolsasX1: d.bolsasX1 || 0,
+        totalBolsas: m.totalBolsas,
+        pavos: m.totalPavos,
+        pesoBruto: m.pesoBruto,
+        conformidad: d.estadoEntrega === 'ENTREGADO_OK' ? 'OK' : 'PENDIENTE',
+        hora: d.horaEntrega || '',
+        anulada: estaAnulada(d)
+      };
+    });
+
+  const totales = m5TotalesGuias(filas);
+  const porDia = CAMPAIGN_DAYS.map(d => {
+    const lista = filas.filter(f => f.fecha === d.date && !f.anulada);
+    return {
+      day: d.date,
+      label: d.label,
+      guias: lista.length,
+      pavos: lista.reduce((a, f) => a + f.pavos, 0),
+      kg: lista.reduce((a, f) => a + f.pesoBruto, 0)
+    };
+  });
+  const porCanal = getCanales().map(k => {
+    const lista = filas.filter(f => f.canal === k && !f.anulada);
+    return {
+      canal: k,
+      label: getCanalLabel(k),
+      guias: lista.length,
+      bolsas: lista.reduce((a, f) => a + f.totalBolsas, 0),
+      pavos: lista.reduce((a, f) => a + f.pavos, 0),
+      kg: lista.reduce((a, f) => a + f.pesoBruto, 0)
+    };
+  });
+
+  return {
+    alcance: 'CAMPANIA',
+    titulo: '7POLLITOS - PAVO — GUÍAS ATENDIDAS DE LA CAMPAÑA',
+    subtitulo: 'GUÍAS ATENDIDAS — TODOS LOS DÍAS DE LA CAMPAÑA',
+    etiqueta: `Campaña ${CAMPAIGN_DAYS[0].date} al ${CAMPAIGN_DAYS[CAMPAIGN_DAYS.length - 1].date}`,
+    day: 'TODOS',
+    dia,
+    canal,
+    tipo,
+    busqueda: q,
+    filas,
+    totales,
+    porDia,
+    porCanal,
+    usuario: (getPerms() && getPerms().name) || 'Sistema',
+    generadoEn: new Date()
+  };
+}
+
+// Tabla de guías compartida por el día y la campaña.
+function m5TablaGuiasHTML(datos, opciones) {
+  const opt = opciones || {};
+  const t = datos.totales;
+  const filas = datos.filas;
+  return `
+    <table class="w-full text-xs text-left">
+      <thead class="bg-slate-900 text-slate-200 uppercase text-[11px]">
+        <tr>
+          <th class="px-3 py-3">Fecha</th>
+          <th class="px-3 py-3">Canal</th>
+          <th class="px-3 py-3">N° Guía</th>
+          <th class="px-3 py-3">Cód.</th>
+          <th class="px-3 py-3">Cliente</th>
+          <th class="px-2 py-3 text-center">Producto</th>
+          <th class="px-2 py-3 text-center">Jabas</th>
+          <th class="px-2 py-3 text-center">Bolsas x3</th>
+          <th class="px-2 py-3 text-center">Bolsas x2</th>
+          <th class="px-2 py-3 text-center">Bolsas x1</th>
+          <th class="px-2 py-3 text-center">Tot. Jabas / Bolsas</th>
+          <th class="px-2 py-3 text-center bg-emerald-950 text-emerald-300">Cant. Pavos</th>
+          <th class="px-3 py-3 text-right">Peso Bruto</th>
+          <th class="px-3 py-3 text-center">Conformidad</th>
+          <th class="px-3 py-3 text-center">Acción</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200">
+        ${filas.length ? filas.map(f => `
+          <tr class="${f.anulada ? 'bg-red-50 text-red-900' : 'hover:bg-slate-50'}">
+            <td class="px-3 py-2.5 font-mono text-slate-600 whitespace-nowrap">${f.fecha}</td>
+            <td class="px-3 py-2.5">${getCanalBadge(f.canal)}</td>
+            <td class="px-3 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">#${f.guia} ${f.anulada ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white">ANULADO</span>' : ''}</td>
+            <td class="px-3 py-2.5 font-mono font-bold text-blue-800">${f.codigo}</td>
+            <td class="px-3 py-2.5 font-bold text-slate-900">${f.cliente}</td>
+            <td class="px-2 py-2.5 text-center whitespace-nowrap">${f.tipoLabel || m5TipoLabel(f.tipo)}</td>
+            <td class="px-2 py-2.5 text-center">${f.jabas || 0}</td>
+            <td class="px-2 py-2.5 text-center">${f.bolsasX3 || 0}</td>
+            <td class="px-2 py-2.5 text-center">${f.bolsasX2 || 0}</td>
+            <td class="px-2 py-2.5 text-center">${f.bolsasX1 || 0}</td>
+            <td class="px-2 py-2.5 text-center font-bold">${f.totalBolsas}</td>
+            <td class="px-2 py-2.5 text-center font-extrabold text-emerald-800 bg-emerald-50/70">${f.pavos}</td>
+            <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950">${f.pesoBruto.toFixed(2)} kg</td>
+            <td class="px-3 py-2.5 text-center">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${f.conformidad === 'OK' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${f.conformidad === 'OK' ? 'OK' : 'PEND'}
+              </span>
+            </td>
+            <td class="px-3 py-2.5 text-center">
+              <button onclick="openGuiaInternaModal('${f.id}')" class="text-blue-700 hover:underline font-bold">Detalle</button>
+            </td>
+          </tr>
+        `).join('') : `<tr><td colspan="15" class="px-3 py-6 text-center text-slate-500 font-bold">${opt.vacio || 'Sin guías con el filtro actual.'}</td></tr>`}
+      </tbody>
+      <tfoot class="bg-slate-100 text-slate-900 font-extrabold">
+        <tr>
+          <td class="px-3 py-2.5" colspan="6">TOTALES — ${t.guias} guías vigentes${t.anuladas ? ` (+${t.anuladas} anuladas sin sumar)` : ''}</td>
+          <td class="px-2 py-2.5 text-center">${t.jabas}</td>
+          <td class="px-2 py-2.5 text-center">${t.bolsasX3}</td>
+          <td class="px-2 py-2.5 text-center">${t.bolsasX2}</td>
+          <td class="px-2 py-2.5 text-center">${t.bolsasX1}</td>
+          <td class="px-2 py-2.5 text-center">${t.bolsas}</td>
+          <td class="px-2 py-2.5 text-center text-emerald-800 bg-emerald-50">${t.pavos}</td>
+          <td class="px-3 py-2.5 text-right font-mono text-blue-950">${t.kg.toFixed(2)} kg</td>
+          <td colspan="2"></td>
+        </tr>
+      </tfoot>
+    </table>
+  `;
+}
+
+function renderGuiasCampania() {
+  const datos = m5GuiasCampaniaDatos();
+  const t = datos.totales;
+  const ui = appState.ui;
+  const chip = (label, valor, extra, cls) => `
+    <div class="${cls || 'bg-white border-slate-200'} p-3.5 rounded-2xl border shadow-sm">
+      <span class="text-[10px] font-bold uppercase text-slate-500 block">${label}</span>
+      <div class="text-xl font-extrabold text-slate-900 mt-0.5">${valor}</div>
+      ${extra ? `<div class="text-[10px] text-slate-500 mt-0.5">${extra}</div>` : ''}
+    </div>
+  `;
+  const diasConAtencion = datos.porDia.filter(d => d.guias > 0);
+
+  return `
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-mono text-emerald-400">TODAS LAS GUÍAS ATENDIDAS &bull; 20/12 AL 24/12</span>
+          <h2 class="text-lg font-bree">Resumen de Atenciones de Toda la Campaña</h2>
+          <p class="text-xs text-slate-300">Detalle guía por guía, de la más reciente a la más antigua</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="m5DescargarExcel(m5GuiasCampaniaDatos())" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Excel</span>
+          </button>
+          <button onclick="m5ImprimirBaseDatos(m5GuiasCampaniaDatos())" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/30 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span>PDF A4</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2">
+        <input type="text" value="${ui.m5TodoSearch || ''}" oninput="appState.ui.m5TodoSearch=this.value; renderModuleOnly()" placeholder="Buscar guía, código, cliente o cliente varios..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white sm:w-72" />
+        <select onchange="appState.ui.m5TodoDia=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
+          <option value="TODOS" ${(ui.m5TodoDia || 'TODOS') === 'TODOS' ? 'selected' : ''}>Todos los días</option>
+          ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${ui.m5TodoDia === d.date ? 'selected' : ''}>${d.label}</option>`).join('')}
+        </select>
+        <select onchange="appState.ui.m5TodoCanal=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
+          <option value="TODOS" ${(ui.m5TodoCanal || 'TODOS') === 'TODOS' ? 'selected' : ''}>Todos los canales</option>
+          ${getCanales().map(k => `<option value="${k}" ${ui.m5TodoCanal === k ? 'selected' : ''}>${CARROS_CONFIG[k].label}</option>`).join('')}
+        </select>
+        <select onchange="appState.ui.m5TodoTipo=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
+          <option value="TODOS" ${(ui.m5TodoTipo || 'TODOS') === 'TODOS' ? 'selected' : ''}>Vivo + Faenado</option>
+          <option value="FAENADO" ${ui.m5TodoTipo === 'FAENADO' ? 'selected' : ''}>❄️ Solo faenado</option>
+          <option value="VIVO" ${ui.m5TodoTipo === 'VIVO' ? 'selected' : ''}>🦃 Solo vivo</option>
+        </select>
+        <button onclick="m5LimpiarFiltrosCampania()" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-100">Limpiar filtros</button>
+        <span class="text-[11px] font-bold text-slate-500 ml-auto">${t.guias} guías &bull; ${t.pavos} pavos &bull; ${t.kg.toFixed(2)} kg</span>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 p-4">
+        ${chip('Guías atendidas', t.guias, t.anuladas ? `${t.anuladas} anuladas aparte` : 'Sin anuladas')}
+        ${chip('Bolsas / jabas', t.bolsas, `${t.bolsasX3}×3 &bull; ${t.bolsasX2}×2 &bull; ${t.bolsasX1}×1`)}
+        ${chip('Pavos faenado', t.pavosFaenado, '❄️ Producto faenado')}
+        ${chip('Pavos vivo', t.pavosVivo, '🦃 Producto vivo')}
+        ${chip('Pavos total', t.pavos, 'Vivo + faenado', 'bg-emerald-50 border-emerald-300')}
+        ${chip('Peso bruto', `${t.kg.toFixed(2)} <span class="text-xs font-normal text-slate-500">kg</span>`, 'Antes de tara / merma')}
+        <div class="bg-slate-900 text-white p-3.5 rounded-2xl shadow-md border border-blue-800">
+          <span class="text-[10px] font-bold uppercase text-emerald-400 block">Días con atención</span>
+          <div class="text-xl font-extrabold mt-0.5">${diasConAtencion.length} <span class="text-xs font-normal text-slate-300">de ${CAMPAIGN_DAYS.length}</span></div>
+          <div class="text-[10px] text-slate-400 mt-0.5">${diasConAtencion.map(d => d.day.slice(0, 5)).join(' · ') || '—'}</div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto max-h-[70vh]">
+        ${m5TablaGuiasHTML(datos, { vacio: 'Ninguna guía coincide con el filtro. Prueba con otro nombre, día o canal.' })}
+      </div>
+
+      <div class="p-4 border-t border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+        ${datos.porDia.map(d => `
+          <div class="bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center justify-between text-[11px]">
+            <span class="font-bold text-slate-700">${d.label}</span>
+            <span class="font-mono text-slate-500">${d.guias} guías &bull; <strong class="text-slate-900">${d.pavos}</strong> pavos</span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function m5LimpiarFiltrosCampania() {
+  appState.ui.m5TodoSearch = '';
+  appState.ui.m5TodoDia = 'TODOS';
+  appState.ui.m5TodoCanal = 'TODOS';
+  appState.ui.m5TodoTipo = 'TODOS';
+  renderModuleOnly();
+}
+
 function m5FiltroTexto(datos) {
-  const canal = datos.canal === 'TODOS' ? 'Todos los canales' : getCanalLabel(datos.canal);
-  return datos.busqueda ? `${canal} • Búsqueda: "${datos.busqueda}"` : canal;
+  const partes = [datos.canal === 'TODOS' ? 'Todos los canales' : getCanalLabel(datos.canal)];
+  if (datos.dia && datos.dia !== 'TODOS') partes.push(`Día ${datos.dia}`);
+  if (datos.tipo && datos.tipo !== 'TODOS') partes.push(datos.tipo === 'VIVO' ? 'Solo pavo vivo' : 'Solo pavo faenado');
+  if (datos.busqueda) partes.push(`Búsqueda: "${datos.busqueda}"`);
+  return partes.join(' • ');
 }
 
 function m5BaseDatosXlsxPartes(datos) {
@@ -7073,8 +7330,8 @@ function m5BaseDatosXlsxPartes(datos) {
   const encabezado = ['FECHA', 'CANAL', 'N° GUÍA', 'CÓD.', 'CLIENTE', 'JABAS (CANT×PAVOS)', 'BOLSAS X3', 'BOLSAS X2', 'BOLSAS X1', 'TOT. BOLSAS', 'CANT. PAVOS', 'PESO BRUTO (KG)', 'CONFORMIDAD', 'ESTADO', 'HORA'];
 
   const filasBase = [
-    [{ v: '7POLLITOS - PAVO — BASE DE DATOS CONSOLIDADA', s: E.titulo }],
-    [{ v: `Día ${datos.day} • Generado: ${reportePedidosFechaHora(datos.generadoEn)} • Usuario: ${datos.usuario}`, s: E.normal }],
+    [{ v: datos.titulo || '7POLLITOS - PAVO — BASE DE DATOS CONSOLIDADA', s: E.titulo }],
+    [{ v: `${datos.etiqueta || 'Día ' + datos.day} • Generado: ${reportePedidosFechaHora(datos.generadoEn)} • Usuario: ${datos.usuario}`, s: E.normal }],
     [{ v: `Filtro: ${m5FiltroTexto(datos)}`, s: E.normal }],
     [],
     encabezado.map(t => ({ v: t, s: E.encabezado })),
@@ -7140,20 +7397,25 @@ function m5BaseDatosXlsxPartes(datos) {
   ]);
 }
 
-function m5DescargarExcel() {
-  const datos = m5BaseDatosDatos();
+function m5DescargarExcel(datos) {
+  datos = datos || m5BaseDatosDatos();
+  const campania = datos.alcance === 'CAMPANIA';
   if (!datos.filas.length) {
     showToast('No hay guías para exportar con el filtro actual.', 'error');
     return;
   }
   const partes = m5BaseDatosXlsxPartes(datos);
-  descargarBinario(`base_datos_pavo_${datos.day.split('/').reverse().join('-')}.xlsx`, partes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  registrarLog('REPORTE', `Base de datos del ${datos.day} descargada en Excel (${datos.filas.length} guías)`);
-  showToast(`Excel descargado (${datos.filas.length} guías del ${datos.day}).`, 'success');
+  const nombre = campania
+    ? 'guias_atendidas_campana.xlsx'
+    : `base_datos_pavo_${datos.day.split('/').reverse().join('-')}.xlsx`;
+  descargarBinario(nombre, partes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  registrarLog('REPORTE', `${campania ? 'Guías atendidas de la campaña' : 'Base de datos del ' + datos.day} descargada en Excel (${datos.filas.length} guías)`);
+  showToast(`Excel descargado (${datos.filas.length} guías).`, 'success');
 }
 
-function m5ImprimirBaseDatos() {
-  const datos = m5BaseDatosDatos();
+function m5ImprimirBaseDatos(datos) {
+  datos = datos || m5BaseDatosDatos();
+  const campania = datos.alcance === 'CAMPANIA';
   const t = datos.totales;
 
   const filas = datos.filas.map(f => `
@@ -7188,8 +7450,8 @@ function m5ImprimirBaseDatos() {
     <div class="brand">
       <div>
         <h1>7POLLITOS - PAVO</h1>
-        <div class="sub">BASE DE DATOS CONSOLIDADA — GUÍAS DE DESPACHO DEL DÍA</div>
-        <div class="sub">Día ${datos.day} • ${escHtml(m5FiltroTexto(datos))}</div>
+        <div class="sub">${escHtml(datos.subtitulo || 'BASE DE DATOS CONSOLIDADA — GUÍAS DE DESPACHO DEL DÍA')}</div>
+        <div class="sub">${escHtml(datos.etiqueta || ('Día ' + datos.day))} • ${escHtml(m5FiltroTexto(datos))}</div>
       </div>
       <div class="tag">CAMPAÑA 20 - 24/12</div>
     </div>
@@ -7243,7 +7505,9 @@ function m5ImprimirBaseDatos() {
     </table>
 
     <div class="foot">
-      Base de datos unificada de ${getCanales().map(k => getCanalLabel(k)).join(', ')} para el día ${datos.day}.
+      ${campania
+        ? 'Todas las guías atendidas de la campaña, de la más reciente a la más antigua.'
+        : `Base de datos unificada de ${getCanales().map(k => getCanalLabel(k)).join(', ')} para el día ${datos.day}.`}
       Las guías anuladas se listan pero no suman en los totales. Documento generado el ${reportePedidosFechaHora(datos.generadoEn)}.
     </div>
 
@@ -7254,7 +7518,7 @@ function m5ImprimirBaseDatos() {
     </div>
   `, 'landscape');
 
-  registrarLog('REPORTE', `Base de datos del ${datos.day} impresa / PDF (${datos.filas.length} guías)`);
+  registrarLog('REPORTE', `${campania ? 'Guías atendidas de la campaña' : 'Base de datos del ' + datos.day} impresa / PDF (${datos.filas.length} guías)`);
 }
 
 // ============================================================================
@@ -10635,7 +10899,10 @@ const SUPABASE_CONFIG = {
   key: 'sb_publishable_x5H3sJdgTnnSzzi2qeqw-A_JQUpZh-n'
 };
 
-const NUBE_CLAVES = ['activeDay', 'pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios', 'iaLectura'];
+// OJO: 'activeDay' no se sincroniza. El día es la posición de cada usuario: si
+// viajara en el documento, cuando el desarrollador corrige un día pasado a todos
+// se les cambiaría la fecha de trabajo. Se guarda por equipo en LOCAL_DIA_KEY.
+const NUBE_CLAVES = ['pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios', 'iaLectura'];
 // Claves que no existían en documentos antiguos: si faltan, se sube la semilla local.
 const NUBE_CLAVES_CATALOGO = ['clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios'];
 
@@ -10653,12 +10920,18 @@ let nubeErrorAvisado = false;
 // Copia local del estado: si el equipo queda sin internet (o el guardado falla),
 // los datos no se pierden al recargar y se suben solos cuando vuelve la conexión.
 const LOCAL_ESTADO_KEY = 'pavo26_estado';
+const LOCAL_DIA_KEY = 'pavo26_dia_activo';
 const LOCAL_PENDIENTE_KEY = 'pavo26_pendiente';
 
 function guardarEstadoLocal() {
   try {
     localStorage.setItem(LOCAL_ESTADO_KEY, JSON.stringify(nubeSnapshot()));
+    localStorage.setItem(LOCAL_DIA_KEY, appState.activeDay);
   } catch (e) { /* sin espacio o modo privado: se ignora */ }
+}
+
+function esFechaCampana(fecha) {
+  return CAMPAIGN_DAYS.some(d => d.date === fecha);
 }
 
 function cargarEstadoLocal() {
@@ -10668,6 +10941,11 @@ function cargarEstadoLocal() {
     const doc = JSON.parse(s);
     NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
     sincronizarCatalogos();
+    // El día activo es de este equipo: se recupera de su propia llave (o del
+    // documento local viejo, que antes sí lo guardaba).
+    let dia = '';
+    try { dia = localStorage.getItem(LOCAL_DIA_KEY) || doc.activeDay || ''; } catch (e) { dia = doc.activeDay || ''; }
+    if (esFechaCampana(dia)) appState.activeDay = dia;
     return true;
   } catch (e) { return false; }
 }

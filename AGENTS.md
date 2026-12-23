@@ -127,7 +127,13 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 
 - Proyecto: `https://qjrsichilftorxpdjqrc.supabase.co` (clave `sb_publishable_...`, pública, protegida por RLS).
 - Tabla `app_estado`: un único registro `id = 'principal'` con la columna `data` (jsonb) que guarda
-  `pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, usuarios, abonos, cuentasConfig, activeDay, desarrollador, clientes, choferes, colaboradores, carros`.
+  `pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, usuarios, abonos, cuentasConfig, desarrollador, clientes, choferes, colaboradores, carros`.
+- **`activeDay` no se sincroniza** (`NUBE_CLAVES` no lo incluye). El día es la posición de cada
+  usuario: si viajara en el documento, cuando el desarrollador corrige un día pasado a todos los
+  equipos se les cambiaría la fecha de trabajo (y las guías nuevas se grabarían en el día
+  equivocado). Se guarda por equipo en `localStorage['pavo26_dia_activo']` (`LOCAL_DIA_KEY`),
+  `guardarEstadoLocal()` lo escribe en cada render y `cargarEstadoLocal()` lo restaura validando
+  contra `CAMPAIGN_DAYS` (`esFechaCampana`).
 - Tabla `bitacora`: cada `registrarLog()` inserta una fila (tipo, mensaje, usuario).
 - La app carga al iniciar y guarda con debounce de 1,2 s cuando cambia el snapshot (`nubeAutoGuardar` en `renderApp` y al final de `renderModuleOnly`).
 - Esquema y permisos: `supabase/schema.sql` (crear tablas + políticas RLS + `GRANT` a `anon`).
@@ -300,8 +306,14 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 ## Sincronización Módulo 4 → Módulo 1
 
 - `getAtendidoPorCliente()` agrega los pavos realmente despachados (`appState.despachos`
-  sin anuladas) por `codigoCliente|tipoProducto` y por fecha; `getAtendidoPedido()`
-  devuelve la fila de un pedido.
+  sin anuladas) por `codigoCliente|tipoProducto` y por fecha; `getAtendidoPedido()` devuelve
+  la fila de un pedido.
+- **Cliente varios (012): la clave lleva el nombre.** `claveAtendido()` usa
+  `m6CuentaKey(codigo, nombre)` (misma clave que M6: `012::JAVIER MAMANI`), así que cada
+  nombre atiende solo sus guías. Antes la clave era solo `012|FAENADO` y todos los pedidos
+  del 012 mostraban la atención de todo el grupo (un pedido de 1 pavo figuraba con
+  "Atendido: 12"). `nombreVariosDeRegistro()` saca el nombre de `clienteVarios` o, en
+  documentos viejos, del texto `CLIENTE VARIOS - X`.
 - La tabla de M1 usa esos datos: cada celda de día muestra `✔ X` con lo entregado
   (y el número entregado cuando no hay proyección manual y el usuario no es ADMIN) y
   el badge final pasa a `X x atender` (ámbar), `✓ Completado` (verde) o
@@ -314,6 +326,19 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   proyectado vs. atendido (`totales.a20..a24`).
 - Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
   `renderApp()`, así que las guías de otro dispositivo también se reflejan.
+
+## M5: guías atendidas de toda la campaña
+
+- `m5GuiasCampaniaDatos()` devuelve TODAS las guías (todos los días) con su detalle, ordenadas
+  de la más reciente a la más antigua, con filtros `m5TodoSearch` (guía, código, cliente o
+  nombre del cliente varios), `m5TodoDia`, `m5TodoCanal` y `m5TodoTipo`, y totales
+  (`m5TotalesGuias`: guías, bolsas, pavos vivo/faenado, kg; las anuladas se listan y no suman).
+- `renderGuiasCampania()` pinta el panel dentro de M5 ("Resumen de Atenciones de Toda la
+  Campaña") y `m5TablaGuiasHTML(datos)` es la tabla compartida con la del día (columna
+  Producto, badge ANULADO y botón Detalle).
+- Los exportadores aceptan los datos: `m5DescargarExcel(datos)` y `m5ImprimirBaseDatos(datos)`
+  usan `datos.titulo/subtitulo/etiqueta/alcance` (Día o Campaña) y el archivo de la campaña
+  sale como `guias_atendidas_campana.xlsx`.
 
 ## "Por pelar" en M2 y el pavo vivo vendido en pie
 
