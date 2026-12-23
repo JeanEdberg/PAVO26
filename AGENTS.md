@@ -40,10 +40,17 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   Total Pavos, Peso Bruto, (-) Descuento Tara y Peso Neto Final. El talonario
   imprime un renglón por bloque (`4x3` en CANTD con el peso del bloque) y
   TOTAL DE JABAS / TOTAL DE PAVOS suman el detalle.
-- Bolsas por guía (pavo FAENADO): `bolsasX3` (3 pavos), `bolsasX2` (2) y `bolsasX1` (1). Las tres
-  cuentan en `getDespachoMetrics()` (bolsas y pavos), en la tara por jabas, en el
-  talonario (columna CANTD 3/2/1), en la base del M5 y en sus reportes. Las guías
-  antiguas sin `bolsasX3` siguen funcionando igual (`|| 0`).
+- Bolsas por guía (pavo FAENADO): `bolsasX1` … `bolsasX5`, o sea bolsas de 1 a 5 pavos
+  (M4 las pide como "Bolsas X1 … X5 Pavos"). Todo lo que suma bolsas o pavos pasa por
+  `bolsasDeTamano(d, tam)`, `totalBolsasDespacho(d)`, `pavosBolsasDespacho(d)` y
+  `textoBolsasDespacho(d)` (que devuelve `"2x5 + 3x2"`); `getDespachoMetrics()` los usa,
+  así que la tara por jabas, el talonario, la base del M5 y sus reportes (tabla, Excel,
+  PDF) ya incluyen los cinco tamaños. Las guías antiguas sin `bolsasX4/X5` siguen
+  funcionando igual (`|| 0`).
+- Las casillas de peso se listan en `ORDEN_BOLSAS_PESOS = [2, 1, 3, 4, 5]`: se respeta el
+  orden histórico (x2, x1, x3) para que las guías viejas muestren cada peso en su misma
+  casilla, y las bolsas de 4 y 5 pavos se agregan al final. El talonario imprime el CANTD
+  real (1-5) en ese mismo orden, calculado con `bolsasDeTamano(d, tam)`.
 - Tara is manual, never a fixed 1x2 / 1x3 format.
   - Pavo VIVO: `pesoJabaKg` per guide, tara = jabas × pesoJabaKg (fallback:
     client cfg `taraPorBolsa` only for legacy guides without manual weight).
@@ -80,6 +87,13 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   carro (`moverGuiasDelDia` / `confirmarMoverGuiasDelDia`), que mueve todas las
   guías de esa unidad en el día activo sin tocar pesos. `renderModule4` cae al
   primer canal válido si `appState.ui.m4CarroFilter` quedó con una clave vieja.
+- M4 tiene la vista "🌐 Todos los canales" (`appState.ui.m4CarroFilter = 'TODOS'`): lista
+  las guías del día de todos los canales juntas (con el canal escrito en cada tarjeta) y
+  resume pavos, bolsas y kilos en la cabecera. Como ahí no hay carro activo, las guías
+  nuevas y el escáner usan el carro elegido en el selector "Registrar en"
+  (`appState.ui.m4CarroNuevo` + `m4CarroParaNuevos()`, por defecto el primer carro de
+  reparto). "Corregir día" solo aparece cuando hay un carro seleccionado. Un chofer con
+  `lockedCarro` nunca ve esta vista.
 - Edición y borrado (solo ADMIN): guías de ingreso (`openEditarIngresoGuia`,
   `guardarIngresoGuia`, `eliminarIngresoGuia`), guías internas
   (`editarObservacionGuia`, `eliminarDespacho`), constancias (`m3AbrirAnularViaje`),
