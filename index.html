@@ -2419,6 +2419,7 @@ function eliminarPedido(pedId) {
 function confirmarEliminarPedido(pedId) {
   const p = appState.pedidos.find(x => x.id === pedId);
   appState.pedidos = appState.pedidos.filter(x => x.id !== pedId);
+  nubeOlvidarRegistro('pedidos', pedId);
   registrarLog('M1', `Eliminó el pedido de ${p ? p.cliente : pedId}`);
   closeModal();
   renderApp();
@@ -3972,6 +3973,7 @@ function eliminarIngresoGuia(loteId) {
 function confirmarEliminarIngresoGuia(loteId) {
   const l = appState.faenadoLotes.find(x => x.id === loteId);
   appState.faenadoLotes = appState.faenadoLotes.filter(x => x.id !== loteId);
+  nubeOlvidarRegistro('faenadoLotes', loteId);
   registrarLog('M2', `Eliminó la guía de ingreso ${(l && (l.guiaRemision || l.guiaPluma)) || loteId}`);
   closeModal();
   renderApp();
@@ -4101,6 +4103,7 @@ function deleteMatada(matId) {
     return;
   }
   appState.matadasLog = appState.matadasLog.filter(x => x.id !== matId);
+  nubeOlvidarRegistro('matadasLog', matId);
   showToast('Matada eliminada del acumulado.', 'info');
   renderModuleOnly();
 }
@@ -7102,6 +7105,7 @@ function eliminarDespacho(despId) {
 function confirmarEliminarDespacho(despId) {
   const d = appState.despachos.find(x => x.id === despId);
   appState.despachos = appState.despachos.filter(x => x.id !== despId);
+  nubeOlvidarRegistro('despachos', despId);
   registrarLog('GUIA', `Eliminó la guía interna #${d ? d.guiaInterna : despId}`);
   closeModal();
   renderApp();
@@ -11770,7 +11774,7 @@ const SUPABASE_CONFIG = {
 // OJO: 'activeDay' no se sincroniza. El día es la posición de cada usuario: si
 // viajara en el documento, cuando el desarrollador corrige un día pasado a todos
 // se les cambiaría la fecha de trabajo. Se guarda por equipo en LOCAL_DIA_KEY.
-const NUBE_CLAVES = ['pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'saldosDias', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios', 'iaLectura'];
+const NUBE_CLAVES = ['pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'saldosDias', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios', 'iaLectura', 'movimientosBorradosEl', 'registrosBorrados'];
 // Claves que no existían en documentos antiguos: si faltan, se sube la semilla local.
 const NUBE_CLAVES_CATALOGO = ['clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios'];
 
@@ -11834,6 +11838,74 @@ function programarReintentoNube() {
   }, 15000);
 }
 let nubeCanalRealtime = null;
+
+// Protección contra pérdidas al sincronizar: el estado es UN documento y cada equipo
+// lo sube completo. Si un equipo con una copia vieja guarda después, lo que otro
+// registró en el medio desaparece. Este equipo recuerda los ids que ya subió y, cuando
+// llega un documento remoto que no los trae, los conserva y los vuelve a subir.
+const NUBE_CLAVES_FUSION = ['pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'abonos'];
+const LOCAL_IDS_KEY = 'pavo26_ids_subidos';
+const NUBE_IDS_VIGENCIA_MS = 7 * 24 * 60 * 60 * 1000;
+
+function cargarIdsSubidos() {
+  try {
+    const doc = JSON.parse(localStorage.getItem(LOCAL_IDS_KEY) || '{}');
+    return doc && typeof doc === 'object' ? doc : {};
+  } catch (e) { return {}; }
+}
+
+let nubeIdsSubidos = cargarIdsSubidos();
+
+function guardarIdsSubidos() {
+  try { localStorage.setItem(LOCAL_IDS_KEY, JSON.stringify(nubeIdsSubidos)); } catch (e) {}
+}
+
+function nubeRecordarSubidos(doc) {
+  if (!doc || typeof doc !== 'object') return;
+  const ahora = Date.now();
+  NUBE_CLAVES_FUSION.forEach(k => {
+    (Array.isArray(doc[k]) ? doc[k] : []).forEach(r => { if (r && r.id) nubeIdsSubidos[r.id] = ahora; });
+  });
+  Object.keys(nubeIdsSubidos).forEach(id => {
+    if (ahora - (nubeIdsSubidos[id] || 0) > NUBE_IDS_VIGENCIA_MS) delete nubeIdsSubidos[id];
+  });
+  guardarIdsSubidos();
+}
+
+// Se llama al borrar de verdad un registro: deja la marca para que no vuelva desde
+// otro equipo que todavía lo tenga en su copia.
+function nubeOlvidarRegistro(coleccion, id) {
+  nubeOlvidarIds(id);
+  if (!id) return;
+  if (!appState.registrosBorrados || typeof appState.registrosBorrados !== 'object') appState.registrosBorrados = {};
+  appState.registrosBorrados[id] = Date.now();
+  const ahora = Date.now();
+  Object.keys(appState.registrosBorrados).forEach(k => {
+    if (ahora - (appState.registrosBorrados[k] || 0) > NUBE_IDS_VIGENCIA_MS) delete appState.registrosBorrados[k];
+  });
+}
+
+function nubeOlvidarIds(ids) {
+  (Array.isArray(ids) ? ids : [ids]).forEach(id => { if (id) delete nubeIdsSubidos[id]; });
+  guardarIdsSubidos();
+}
+
+// Registros de este equipo que el documento remoto no trae (y que sí se habían subido).
+function nubeRescatarRegistrosLocales(clave, remotoDoc, local) {
+  if (!clave || !remotoDoc || !Array.isArray(remotoDoc[clave]) || !Array.isArray(local)) return [];
+  const marca = Date.parse(remotoDoc.movimientosBorradosEl) || 0;
+  const borrados = (remotoDoc.registrosBorrados && typeof remotoDoc.registrosBorrados === 'object')
+    ? remotoDoc.registrosBorrados : {};
+  const enRemoto = new Set(remotoDoc[clave].map(r => r && r.id).filter(Boolean));
+  return local.filter(r => {
+    if (!r || !r.id || enRemoto.has(r.id)) return false;
+    const subidoEl = nubeIdsSubidos[r.id] || 0;
+    if (!subidoEl) return false;
+    if (marca && subidoEl <= marca) return false;                    // lo borró un "empezar de cero"
+    if ((borrados[r.id] || 0) >= subidoEl) return false;             // lo eliminó otro equipo
+    return true;
+  });
+}
 
 function nubeConfigurada() {
   return !!(SUPABASE_CONFIG.url && SUPABASE_CONFIG.key);
@@ -11913,8 +11985,18 @@ async function nubeCargar(silencioso, forzado) {
   }
 
   let migrarCatalogos = false;
+  let rescatadosCarga = [];
   if (tieneDatos) {
-    NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
+    NUBE_CLAVES.forEach(k => {
+      if (doc[k] === undefined) return;
+      if (NUBE_CLAVES_FUSION.indexOf(k) >= 0) {
+        const extra = nubeRescatarRegistrosLocales(k, doc, appState[k]);
+        rescatadosCarga.push(...extra);
+        appState[k] = extra.length ? doc[k].concat(extra) : doc[k];
+      } else {
+        appState[k] = doc[k];
+      }
+    });
     migrarCatalogos = NUBE_CLAVES_CATALOGO.some(k => doc[k] === undefined);
     nubeUltimaSync = data.actualizado_en;
   }
@@ -11926,8 +12008,11 @@ async function nubeCargar(silencioso, forzado) {
   nubeEstado = 'ok';
   nubeMsgError = '';
   actualizarChipNube();
-  if (!tieneDatos || migrarCatalogos) await nubeGuardar();
+  if (!tieneDatos || migrarCatalogos || rescatadosCarga.length) await nubeGuardar();
   renderApp();
+  if (rescatadosCarga.length) {
+    showToast(`Se recuperaron ${rescatadosCarga.length} registro(s) que la nube no tenía; ya se volvieron a subir.`, 'success');
+  }
   if (!silencioso) {
     showToast(tieneDatos ? 'Datos recargados desde Supabase.' : 'La nube está vacía: se subirá el estado actual.', tieneDatos ? 'success' : 'info');
   }
@@ -11964,6 +12049,7 @@ async function nubeGuardar(serializado) {
     nubeErrorAvisado = false;
     nubeUltimaSync = marca;
     nubeUltimoHash = nubeHash(data);
+    nubeRecordarSubidos(JSON.parse(data));
     marcarPendienteNube(false);
     clearTimeout(nubeReintentoTimer);
     nubeReintentoTimer = null;
@@ -12415,13 +12501,30 @@ function nubeAplicarCambioRemoto(doc) {
   const fusion = {};
   NUBE_CLAVES.forEach(k => { fusion[k] = doc[k] !== undefined ? doc[k] : appState[k]; });
   if (nubeHash(JSON.stringify(fusion)) === nubeUltimoHash) return;
-  NUBE_CLAVES.forEach(k => { if (doc[k] !== undefined) appState[k] = doc[k]; });
+  const rescatados = [];
+  NUBE_CLAVES.forEach(k => {
+    if (doc[k] === undefined) return;
+    if (NUBE_CLAVES_FUSION.indexOf(k) >= 0) {
+      const extra = nubeRescatarRegistrosLocales(k, doc, appState[k]);
+      rescatados.push(...extra);
+      appState[k] = extra.length ? doc[k].concat(extra) : doc[k];
+    } else {
+      appState[k] = doc[k];
+    }
+  });
   sincronizarCatalogos();
   nubeUltimoHash = nubeHash(JSON.stringify(nubeSnapshot()));
   nubeEstado = 'ok';
   actualizarChipNube();
   renderApp();
-  showToast('Datos actualizados desde otro dispositivo.', 'info');
+  if (rescatados.length) {
+    // Se sube de nuevo lo propio: así la nube recupera lo que el otro equipo no traía.
+    nubeUltimoHash = '';
+    nubeAutoGuardar();
+    showToast(`Se conservaron ${rescatados.length} registro(s) de este equipo que no venían en el cambio del otro dispositivo.`, 'error');
+  } else {
+    showToast('Datos actualizados desde otro dispositivo.', 'info');
+  }
 }
 
 function borrarMovimientos() {
@@ -12430,6 +12533,9 @@ function borrarMovimientos() {
   if (!total) { showToast('No hay movimientos para borrar.', 'info'); return; }
   if (!confirm(`Se borrarán ${total} registros de movimiento (pedidos, guías, matadas, viajes, despachos y abonos).\n\nEsta acción se sincroniza en la nube y no se puede deshacer. ¿Continuar?`)) return;
   claves.forEach(k => { appState[k] = []; });
+  appState.movimientosBorradosEl = new Date().toISOString();
+  nubeIdsSubidos = {};
+  guardarIdsSubidos();
   appState.saldosDias = {};
   appState.logs = [];
   registrarLog('MANTENIMIENTO', `Se borraron ${total} movimientos para iniciar la carga de datos reales.`);

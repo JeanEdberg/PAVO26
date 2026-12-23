@@ -518,6 +518,29 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `parseCampaignDateSortKey()` (acepta ambos formatos). Los abonos no pasan por el candado
   de días futuros: son pagos, no movimientos de campaña.
 
+## Pérdidas por sincronización: fusión de registros propios
+
+- El estado es **un solo documento**: cada equipo sube el documento completo. Si un equipo
+  con una copia vieja guarda después, lo que otro registró en el medio desaparece. Pasó el
+  23/12 con las guías #000133 (WALTER, PLOMO) y #000266 (HILDA, BLANCO): la bitácora tiene
+  el alta, el documento no.
+- Blindaje actual (`index.html`, sección nube):
+  - `nubeIdsSubidos` (localStorage `pavo26_ids_subidos`) guarda los ids de movimientos que
+    este equipo ya subió (7 días). Se llena en `nubeGuardar` con `nubeRecordarSubidos`.
+  - `nubeRescatarRegistrosLocales(clave, docRemoto, locales)` devuelve los registros propios
+    que el documento remoto no trae y `nubeAplicarCambioRemoto`/`nubeCargar` los conservan y
+    los vuelven a subir (aviso en pantalla). Solo aplica a `NUBE_CLAVES_FUSION`
+      (pedidos, faenadoLotes, matadasLog, cargasViajes, despachos, abonos); los catálogos se
+    toman del remoto.
+  - Borrados: `nubeOlvidarRegistro(coleccion, id)` (en los 4 borrados duros) saca el id del
+    registro local y deja la marca en `appState.registrosBorrados` para que otro equipo no lo
+    resucite. `borrarMovimientos` deja `appState.movimientosBorradosEl` y limpia todo, para
+    que un "empezar de cero" no se deshaga solo.
+  - Ambos marcadores viajan en `NUBE_CLAVES`.
+- Si vuelve a faltar una guía: la bitácora (`select * from bitacora`) tiene el alta
+  ("Guía #000133 registrada — CLIENTE (CANAL)"). Comparar esos números con `despachos` dice
+  exactamente cuáles se perdieron; hay que volver a capturarlas (los pesos no se recuperan).
+
 ## Respaldo y tiempo real
 
 - M7 → "Respaldo y restauración" (`renderPanelRespaldo`, solo ADMIN): descarga el estado
