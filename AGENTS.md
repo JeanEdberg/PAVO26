@@ -381,14 +381,18 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `vivo += apto − pelado − vivoDespachado` y `camara += pelado − salidasCamara`, con tope en 0.
   Devuelve también `detalle` (cierre por día) y `diaAnterior`. `getSaldosDisponibles(day)` le suma
   los movimientos del propio día.
-- Los KPIs del M2 trabajan sobre el stock, no sobre el día suelto: `Por Pelar (Vivo)` =
-  `arrastre.vivo + apto hoy − vivos vendidos en pie − pelados hoy` y `Saldo en Cámara` =
-  `arrastre.camara + pelados hoy − salidas de planta hoy`. Si el resultado da negativo se muestra
-  en 0 con un aviso rojo ("Se peló N más de lo disponible" / "Salieron N más de las que había"),
-  porque casi siempre significa que falta registrar la matada del día.
-- `m2AcumuladoCampania(day)` suma los movimientos de la campaña hasta el día (el KPI "Pelado Hoy"
-  muestra el de hoy y, debajo, el acumulado de campaña).
-- Se muestra arriba de los KPIs de M2 ("Saldo que viene del día anterior") y como chips en M5.
+- El balance se muestra en dos cuadros (`m2CuadroVivoHTML`, `m2CuadroCamaraHTML`, dibujados con
+  `m2CuadroBalance` y `m2FilaBalance`) con una fila por concepto, el signo de la operación y el
+  detalle de dónde sale el número, para que gerencia siga la cuenta sin adivinar:
+  - Pavo vivo: `Saldo vivo de ayer` + `Ingresado hoy (apto)` = `Total de pavo vivo` −
+    `Vendido en pie` − `Pelado hoy` = `Saldo vivo por pelar`.
+  - Cámara: `En cámara de ayer` + `Pelado hoy` = `Total en cámara` − `Salidas de planta`
+    (Viajes M3 / Guías M4, se descuenta el mayor) = `Saldo en cámara`.
+  Si el resultado da negativo se muestra en negativo (rojo) con el aviso "La cuenta da −N: …",
+  porque casi siempre significa que falta registrar la matada del día o hay guías contadas dos veces.
+- `m2AcumuladoCampania(day)` suma los movimientos de la campaña hasta el día; el pie del cuadro de
+  vivo muestra el avance de hoy y los pelados de la campaña.
+- Se muestra arriba del M2 ("Saldo que viene del día anterior") y como chips en M5.
   Es data-driven: con la campaña cargada, el 23/12 abre con el cierre real del 22/12.
 - `appState.saldosDias` (`{'22/12/2026': {vivo, camara, nota}}`, sincronizado en `NUBE_CLAVES`)
   permite fijar a mano la apertura de un día cuando el conteo físico no cuadra con lo registrado

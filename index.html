@@ -3103,6 +3103,98 @@ function m2SaldosArrastreHTML(day, arrastre) {
     </div>`;
 }
 
+// Cuadro de balance del día: cada línea muestra el concepto, de dónde sale el número y
+// el resultado de la operación, para que gerencia siga la cuenta sin adivinar.
+function m2FilaBalance(signo, etiqueta, detalle, valor, resaltada) {
+  const colorSigno = signo === '+' ? 'text-emerald-600' : (signo === '-' ? 'text-red-500' : 'text-slate-400');
+  return `
+    <tr class="${resaltada ? 'bg-slate-50' : ''}">
+      <td class="pl-3 pr-0.5 py-2 text-center font-mono font-extrabold text-sm ${colorSigno} w-6">${signo || ''}</td>
+      <td class="px-1.5 py-2">
+        <span class="block font-bold text-slate-800 text-[12px] leading-tight">${etiqueta}</span>
+        ${detalle ? `<span class="block text-[10px] text-slate-500 leading-tight">${detalle}</span>` : ''}
+      </td>
+      <td class="px-3 py-2 text-right font-mono font-extrabold text-[13px] ${resaltada ? 'text-slate-900' : 'text-slate-700'}">${valor}</td>
+    </tr>`;
+}
+
+function m2CuadroBalance(opciones) {
+  const { titulo, subtitulo, tema, filas, totalEtiqueta, totalValor, totalDetalle, aviso } = opciones;
+  const estilos = {
+    amber: { head: 'bg-amber-600', pie: 'bg-amber-100 border-t-2 border-amber-400', texto: 'text-amber-900', valor: 'text-amber-800' },
+    slate: { head: 'bg-slate-900', pie: 'bg-slate-100 border-t-2 border-slate-400', texto: 'text-slate-800', valor: 'text-slate-900' }
+  }[tema];
+  const negativo = Number(totalValor) < 0;
+  return `
+    <div class="bg-white rounded-2xl border ${tema === 'amber' ? 'border-amber-300' : 'border-slate-300'} shadow-sm overflow-hidden">
+      <div class="${estilos.head} text-white px-4 py-2.5 flex items-center justify-between gap-2">
+        <span class="text-[11px] font-extrabold uppercase tracking-wide">${titulo}</span>
+        <span class="text-[10px] font-mono opacity-80">${subtitulo}</span>
+      </div>
+      <table class="w-full">
+        <tbody class="divide-y divide-slate-100">${filas.join('')}</tbody>
+        <tfoot class="${estilos.pie}">
+          <tr>
+            <td colspan="2" class="pl-3 pr-1.5 py-3">
+              <span class="block text-[11px] font-extrabold uppercase ${estilos.texto}">${totalEtiqueta}</span>
+              ${totalDetalle ? `<span class="block text-[10px] ${negativo ? 'text-red-600 font-bold' : 'text-slate-500'} leading-tight">${totalDetalle}</span>` : ''}
+            </td>
+            <td class="px-3 py-3 text-right font-mono text-2xl font-extrabold ${negativo ? 'text-red-600' : estilos.valor}">${totalValor}</td>
+          </tr>
+        </tfoot>
+      </table>
+      ${aviso ? `<div class="px-4 py-2 ${negativo ? 'bg-red-50 text-red-700' : 'bg-slate-50 text-slate-600'} text-[10px] font-bold leading-tight">${aviso}</div>` : ''}
+    </div>
+  `;
+}
+
+// PAVO VIVO: arrastre de ayer + ingresado hoy - vendido en pie - pelado hoy = por pelar.
+function m2CuadroVivoHTML(datos) {
+  const { dia, arrastre, totalJabas, totalGuia, totalAnteMortem, totalApto, totalPeladoAcum, matadas, vivoDespachados, vivoTotal, saldo, avance, peladoCampania } = datos;
+  const cierre = arrastre.diaAnterior ? `Cierre del ${arrastre.diaAnterior}` : 'Sin días previos en la campaña';
+  return m2CuadroBalance({
+    titulo: 'Pavo vivo',
+    subtitulo: `Saldo por pelar - ${dia}`,
+    tema: 'amber',
+    filas: [
+      m2FilaBalance('', 'Saldo vivo de ayer', cierre, arrastre.vivo),
+      m2FilaBalance('+', 'Ingresado hoy (apto beneficio)', `${totalJabas} jabas &bull; ${totalGuia} aves &bull; &minus;${totalAnteMortem} ante mortem`, totalApto),
+      m2FilaBalance('=', 'Total de pavo vivo', 'Lo que hay para pelar o vender en pie hoy', vivoTotal, true),
+      m2FilaBalance('-', 'Vendido en pie', `${vivoDespachados} vendidos en pie (guías de vivo entregadas en M4)`, vivoDespachados),
+      m2FilaBalance('-', 'Pelado hoy', `${matadas} matadas registradas`, totalPeladoAcum)
+    ],
+    totalEtiqueta: 'Saldo vivo por pelar',
+    totalValor: saldo,
+    totalDetalle: `Avance hoy: ${avance}% &bull; Pelados en la campaña: ${peladoCampania}`,
+    aviso: saldo < 0
+      ? `La cuenta da ${saldo}: se peló o se vendió en pie ${Math.abs(saldo)} pavos más de los que figuraban. Revisa las guías de ingreso del día o las matadas.`
+      : ''
+  });
+}
+
+// FAENADO: en cámara de ayer + pelado hoy - salidas de planta = saldo en cámara.
+function m2CuadroCamaraHTML(datos) {
+  const { dia, arrastre, totalPeladoAcum, matadas, salidasViajes, salidasDespachos, salidas, camaraTotal, saldo } = datos;
+  const cierre = arrastre.diaAnterior ? `Cierre del ${arrastre.diaAnterior}` : 'Sin días previos en la campaña';
+  return m2CuadroBalance({
+    titulo: 'Pavo faenado (cámara)',
+    subtitulo: `Saldo en cámara - ${dia}`,
+    tema: 'slate',
+    filas: [
+      m2FilaBalance('', 'En cámara de ayer', cierre, arrastre.camara),
+      m2FilaBalance('+', 'Pelado hoy', `${matadas} matadas registradas`, totalPeladoAcum),
+      m2FilaBalance('=', 'Total en cámara', 'Faenado disponible para despachar', camaraTotal, true),
+      m2FilaBalance('-', 'Salidas de planta', `Viajes M3: ${salidasViajes} &bull; Guías M4: ${salidasDespachos} &bull; se descuenta ${salidas}`, salidas)
+    ],
+    totalEtiqueta: 'Saldo en cámara',
+    totalValor: saldo,
+    totalDetalle: saldo < 0 ? 'Salieron más pavos de los que había en cámara' : 'Faenado que queda para los próximos despachos',
+    aviso: saldo < 0
+      ? `La cuenta da ${saldo}: salieron ${Math.abs(saldo)} pavos más de los que había en cámara. Falta registrar la matada de hoy o hay guías de faenado contadas dos veces.`
+      : ''
+  });
+}
+
 function renderModule2() {
   const day = appState.activeDay;
   const lotesDia = appState.faenadoLotes.filter(l => l.fecha === day);
@@ -3166,38 +3258,34 @@ function renderModule2() {
     <div class="space-y-5">
       ${m2SaldosArrastreHTML(day, arrastre)}
 
-      <!-- KPIs DEL DÍA -->
-      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-          <div class="text-[10px] font-bold text-slate-500 uppercase">Ingresado (${day.slice(0,5)})</div>
-          <div class="text-xl font-extrabold text-slate-900 mt-0.5">${totalGuia} <span class="text-xs font-normal">aves</span></div>
-          <div class="text-[10px] text-slate-600 font-bold">${totalJabas} jabas &bull; <span class="text-red-600">-${totalAnteMortem} AM</span></div>
-        </div>
-        <div class="bg-blue-50 p-3.5 rounded-2xl border border-blue-200 shadow-sm">
-          <div class="text-[10px] font-bold text-blue-800 uppercase">Total Apto Beneficio</div>
-          <div class="text-xl font-extrabold text-blue-950 mt-0.5">${totalApto} <span class="text-xs font-normal">aves</span></div>
-          <div class="text-[10px] text-blue-700">${arrastre.vivo > 0
-            ? `+${arrastre.vivo} de ayer = <strong>${vivoBase}</strong> por pelar`
-            : 'Noche + Día'}</div>
-        </div>
-        <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-300 shadow-sm">
-          <div class="text-[10px] font-bold text-emerald-800 uppercase">Pelado Hoy</div>
-          <div class="text-xl font-extrabold text-emerald-700 mt-0.5">${totalPeladoAcum} <span class="text-xs font-normal">pavos</span></div>
-          <div class="text-[10px] text-emerald-700 font-bold">${matadasVigentes.length} matadas hoy &bull; Campaña: ${acumuladoCampania.pelado}</div>
-        </div>
-        <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-300 shadow-sm">
-          <div class="text-[10px] font-bold text-amber-800 uppercase">Por Pelar (Vivo)</div>
-          <div class="text-xl font-extrabold text-amber-700 mt-0.5">${vivoDisponible} <span class="text-xs font-normal">aves</span></div>
-          <div class="text-[10px] text-amber-700">${arrastre.vivo} de ayer + ${totalApto} de hoy &minus; ${totalPeladoAcum} pelados${pavosVivoDespachados > 0 ? ` &minus; ${pavosVivoDespachados} vendidos en pie` : ''}</div>
-          <div class="text-[10px] text-amber-800 font-bold">Avance hoy: ${avancePelado}%${faltaVivo < 0 ? ` &bull; ⚠️ Se peló ${Math.abs(faltaVivo)} más de lo disponible` : ''}</div>
-        </div>
-        <div class="bg-slate-900 text-white p-3.5 rounded-2xl shadow-md">
-          <div class="text-[10px] font-bold text-emerald-400 uppercase">Saldo en Cámara</div>
-          <div class="text-xl font-extrabold mt-0.5">${camaraDisponible} <span class="text-xs font-normal text-slate-300">pavos</span></div>
-          <div class="text-[10px] text-slate-400">${arrastre.camara} de ayer + ${totalPeladoAcum} pelados &minus; ${totalSalidasCamara} salidas</div>
-          <div class="text-[10px] text-slate-400">Viajes M3: ${totalViajesSalida} &bull; Despachos M4: ${totalFaenadoDespachado}</div>
-          ${faltaCamara < 0 ? `<div class="text-[10px] font-bold text-amber-300">⚠️ Salieron ${Math.abs(faltaCamara)} más de las que había: falta registrar la matada de hoy o revisar las salidas</div>` : ''}
-        </div>
+      <!-- BALANCE DEL DÍA EN DOS CUADROS -->
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+        ${m2CuadroVivoHTML({
+          dia: day,
+          arrastre,
+          totalJabas,
+          totalGuia,
+          totalAnteMortem,
+          totalApto,
+          totalPeladoAcum,
+          matadas: matadasVigentes.length,
+          vivoDespachados: pavosVivoDespachados,
+          vivoTotal: arrastre.vivo + totalApto,
+          saldo: faltaVivo,
+          avance: avancePelado,
+          peladoCampania: acumuladoCampania.pelado
+        })}
+        ${m2CuadroCamaraHTML({
+          dia: day,
+          arrastre,
+          totalPeladoAcum,
+          matadas: matadasVigentes.length,
+          salidasViajes: totalViajesSalida,
+          salidasDespachos: totalFaenadoDespachado,
+          salidas: totalSalidasCamara,
+          camaraTotal: camaraBase,
+          saldo: faltaCamara
+        })}
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
