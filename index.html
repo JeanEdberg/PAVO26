@@ -6087,7 +6087,7 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
   openModal(
     `Nueva Guía Entrega — Carro ${carroKey}`,
     `
-      <form onsubmit="saveNuevaGuiaChofer(event, '${carroKey}')" class="space-y-4">
+      <form onsubmit="saveNuevaGuiaChofer(event, '${carroKey}')" novalidate class="space-y-4">
         ${leida ? `
           <div class="bg-emerald-50 border border-emerald-300 rounded-xl px-3 py-2 text-[11px] text-emerald-900 font-semibold flex items-center gap-2">
             <i data-lucide="scan-line" class="w-4 h-4 text-emerald-700"></i>
@@ -6281,7 +6281,7 @@ function openChoferCaptureModal(despId) {
   openModal(
     `Registrar Entrega — Guía #${d.guiaInterna}`,
     `
-      <form onsubmit="saveChoferEditEntrega(event, '${d.id}')" class="space-y-4">
+      <form onsubmit="saveChoferEditEntrega(event, '${d.id}')" novalidate class="space-y-4">
         <div class="bg-slate-100 p-3 rounded-xl border border-slate-200 text-xs">
           <div class="font-bold text-slate-900">[${d.codigoCliente}] ${d.cliente}</div>
           <div class="text-slate-600">Unidad: <strong>${d.canal}</strong> &bull; Guía N° <strong>${d.guiaInterna}</strong></div>
@@ -6561,10 +6561,10 @@ function jabasRowsRender(prefix, filas) {
     <div data-jaba-row class="grid grid-cols-12 gap-1.5 items-center bg-white p-1.5 rounded-lg border border-violet-200">
       <div class="col-span-1 text-[11px] font-mono font-bold text-violet-400">${i + 1}</div>
       <div class="col-span-2">
-        <input type="number" min="1" max="99" data-campo="jabas" value="${escAttr(f.jabas)}" placeholder="4" oninput="jabasRowsTotales('${prefix}')" class="w-full px-1.5 py-1 rounded border border-violet-300 text-xs font-extrabold text-center" />
+        <input type="number" min="0" max="99" data-campo="jabas" value="${escAttr(f.jabas)}" placeholder="4" oninput="jabasRowsTotales('${prefix}')" class="w-full px-1.5 py-1 rounded border border-violet-300 text-xs font-extrabold text-center" />
       </div>
       <div class="col-span-2">
-        <input type="number" min="1" max="60" data-campo="pavos" value="${escAttr(f.pavos)}" placeholder="3" oninput="jabasRowsTotales('${prefix}')" class="w-full px-1.5 py-1 rounded border border-violet-300 text-xs font-extrabold text-center" />
+        <input type="number" min="0" max="60" data-campo="pavos" value="${escAttr(f.pavos)}" placeholder="3" oninput="jabasRowsTotales('${prefix}')" class="w-full px-1.5 py-1 rounded border border-violet-300 text-xs font-extrabold text-center" />
       </div>
       <div class="col-span-2 text-center text-xs font-extrabold text-violet-900 font-mono">${jabas && pavos ? jabas * pavos : '-'}</div>
       <div class="col-span-3">

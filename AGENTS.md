@@ -424,6 +424,10 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - También se entra desde "Ver Guía" (botón "✏️ Editar guía" en `openGuiaInternaModal`).
 - Los campos cliente, código y N° de guía no se editan aquí: para eso se anula la guía y se
   registra de nuevo (el N° alimenta el correlativo del carro).
+- Los formularios de guía (`saveNuevaGuiaChofer`, `saveChoferEditEntrega`) llevan `novalidate`
+  porque validan a mano con `showToast`. Sin eso, la validación nativa del navegador se
+  disparaba con los bloques ocultos de jabas (`min="1"` con valor 0) y el botón de guardar
+  no hacía nada, sin mensaje visible. Las filas de jabas usan `min="0"` por lo mismo.
 
 ## Escanear la guía de papel (M4)
 
