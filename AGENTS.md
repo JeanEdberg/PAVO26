@@ -337,6 +337,23 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
   `renderApp()`, así que las guías de otro dispositivo también se reflejan.
 
+## Saldos que arrastra el día: pavo vivo y cámara (M2)
+
+- `m2MovimientosDia(fecha)` resume un día en planta: `apto` (guías ingresadas − ante-mortem),
+  `pelado` (matadas), `vivoDespachado` (guías M4 de pavo vivo, que salen en pie) y `salidasCamara`
+  (`max(viajes M3, guías faenado M4)`; son la misma carga vista de dos formas).
+- `getSaldosArrastre(day)` recorre los días anteriores de la campaña acumulando
+  `vivo += apto − pelado − vivoDespachado` y `camara += pelado − salidasCamara`, con tope en 0.
+  Devuelve también `detalle` (cierre por día) y `diaAnterior`. `getSaldosDisponibles(day)` le suma
+  los movimientos del propio día.
+- Se muestra arriba de los KPIs de M2 ("Saldo que viene del día anterior") y como chips en M5.
+  Es data-driven: con la campaña cargada, el 23/12 abre con el cierre real del 22/12.
+- `appState.saldosDias` (`{'22/12/2026': {vivo, camara, nota}}`, sincronizado en `NUBE_CLAVES`)
+  permite fijar a mano la apertura de un día cuando el conteo físico no cuadra con lo registrado
+  (`abrirAjusteSaldoDia`, `guardarAjusteSaldoDia`, `quitarAjusteSaldoDia`; solo ADMIN/desarrollador).
+  Un día ajustado manda como apertura y su cierre (ajuste + movimientos del día) es el que arrastra
+  el día siguiente. `borrarMovimientos` también limpia `saldosDias`.
+
 ## Permiso puntual para corregir pedidos (M1)
 
 - `puedeEditarPedidos()` = ADMIN/desarrollador **o** usuario con el flag `editaPedidos`

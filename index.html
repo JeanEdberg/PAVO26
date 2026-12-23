@@ -1163,6 +1163,11 @@ let appState = {
   // REGISTRO DE ABONOS / ADELANTOS POR DÍA (alimenta el consolidado del Módulo 5)
   abonos: [],
 
+  // MÓDULO 2: SALDO INICIAL AJUSTADO A MANO POR DÍA
+  // {'22/12/2026': { vivo: 27, camara: 1, nota: '' }}, para los días cuyo
+  // arrastre real no cuadra con lo registrado (datos viejos o conteo físico).
+  saldosDias: {},
+
   // MÓDULO 7: CATÁLOGOS MAESTROS (se sincronizan con la nube)
   clientes: [],
   choferes: [],
@@ -2818,6 +2823,208 @@ function m1ImprimirReportePedidos() {
 // 6. MÓDULO 2: INGRESO POR GUÍAS (JABAS X PAVO) / ANTE-MORTEM Y MATADAS (M1..M10+)
 // ============================================================================
 
+// Movimientos de un día en planta: cuántos pavos entraron, cuántos se pelaron y
+// cuántos salieron (vivos en pie o faenados a cámara). Es la base del saldo que
+// queda al cerrar el día y que el día siguiente arrastra.
+function m2MovimientosDia(fecha) {
+  const lotes = appState.faenadoLotes.filter(l => l.fecha === fecha && !estaAnulada(l));
+  const matadas = appState.matadasLog.filter(m => m.fecha === fecha && !estaAnulada(m));
+  const viajes = appState.cargasViajes.filter(v => v.fecha === fecha && !estaAnulada(v));
+  const despachos = appState.despachos.filter(d => d.fecha === fecha && !estaAnulada(d));
+
+  const ingresado = lotes.reduce((a, l) => a + (l.cantidadGuia || 0), 0);
+  const anteMortem = lotes.reduce((a, l) => a + (l.mermaAnteMortem || 0), 0);
+  const apto = Math.max(0, ingresado - anteMortem);
+  const pelado = matadas.reduce((a, m) => a + (m.cantidad || 0), 0);
+  const vivoDespachado = despachos
+    .filter(esDespachoVivo)
+    .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const salidasViajes = viajes.reduce((a, v) => a + getViajeMetrics(v).totalPavos, 0);
+  const faenadoDespachado = despachos
+    .filter(d => !esDespachoVivo(d))
+    .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  // Salir de cámara es salir de planta: el viaje de M3 y la guía de M4 son la misma
+  // carga vista de dos formas, se toma la mayor para no descontar dos veces.
+  const salidasCamara = Math.max(salidasViajes, faenadoDespachado);
+
+  return { fecha, ingresado, anteMortem, apto, pelado, vivoDespachado, salidasCamara };
+}
+
+// Saldo inicial cargado a mano para un día (conteo físico o datos viejos).
+function saldoManualDia(fecha) {
+  const crudo = appState.saldosDias ? appState.saldosDias[fecha] : null;
+  if (!crudo) return null;
+  const num = (v) => (v === '' || v === null || v === undefined || isNaN(parseInt(v)))
+    ? null
+    : Math.max(0, parseInt(v));
+  return {
+    vivo: num(crudo.vivo),
+    camara: num(crudo.camara),
+    nota: crudo.nota || '',
+    registradoPor: crudo.registradoPor || '',
+    registradoEl: crudo.registradoEl || ''
+  };
+}
+
+// Saldo con el que abre un día: los pavos vivos y el faenado en cámara que quedaron
+// sin salir de planta en todos los días anteriores de la campaña. Si un día tiene un
+// saldo cargado a mano, ese manda como apertura y su cierre se calcula igual.
+function getSaldosArrastre(day) {
+  const ref = fechaCampañaADate(day);
+  const previos = CAMPAIGN_DAYS
+    .filter(d => {
+      const dt = fechaCampañaADate(d.date);
+      return dt && ref && dt.getTime() < ref.getTime();
+    })
+    .map(d => d.date);
+
+  let vivo = 0;
+  let camara = 0;
+  const detalle = [];
+  previos.forEach(fecha => {
+    const manual = saldoManualDia(fecha);
+    if (manual) {
+      if (manual.vivo !== null) vivo = manual.vivo;
+      if (manual.camara !== null) camara = manual.camara;
+    }
+    const m = m2MovimientosDia(fecha);
+    vivo = Math.max(0, vivo + m.apto - m.pelado - m.vivoDespachado);
+    camara = Math.max(0, camara + m.pelado - m.salidasCamara);
+    detalle.push({ fecha, vivo, camara, ajustado: !!manual });
+  });
+
+  const manualHoy = saldoManualDia(day);
+  if (manualHoy) {
+    if (manualHoy.vivo !== null) vivo = manualHoy.vivo;
+    if (manualHoy.camara !== null) camara = manualHoy.camara;
+  }
+
+  return {
+    vivo,
+    camara,
+    detalle,
+    diaAnterior: previos.length ? previos[previos.length - 1] : null,
+    diasPrevios: previos.length,
+    manual: !!manualHoy,
+    manualDatos: manualHoy
+  };
+}
+
+// Saldo del día: lo que arrastra + lo que se movió hoy.
+function getSaldosDisponibles(day) {
+  const arrastre = getSaldosArrastre(day);
+  const hoy = m2MovimientosDia(day);
+  return {
+    arrastre,
+    hoy,
+    vivo: arrastre.vivo + hoy.apto - hoy.pelado - hoy.vivoDespachado,
+    camara: arrastre.camara + hoy.pelado - hoy.salidasCamara
+  };
+}
+
+function abrirAjusteSaldoDia() {
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede ajustar el saldo inicial del día.', 'error');
+    return;
+  }
+  const day = appState.activeDay;
+  const arrastre = getSaldosArrastre(day);
+  const nota = (arrastre.manualDatos && arrastre.manualDatos.nota) || '';
+  openModal(
+    `Saldo que viene del día anterior — ${day}`,
+    `<div class="space-y-3 text-xs">
+      <p class="text-[11px] text-slate-600">
+        Es lo que quedó en planta al cerrar el día anterior: pavos vivos sin pelar y faenado en cámara.
+        Si el cálculo no cuadra con el conteo real, escribe aquí lo que realmente quedó; ese número manda
+        para este día y su cierre se suma a los movimientos de hoy.
+      </p>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">🦃 Pavo vivo</label>
+          <input id="ajSaldoVivo" type="number" min="0" value="${arrastre.vivo}" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">❄️ En cámara</label>
+          <input id="ajSaldoCamara" type="number" min="0" value="${arrastre.camara}" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Motivo (opcional)</label>
+        <input id="ajSaldoNota" type="text" value="${escAttr(nota)}" placeholder="Ej. conteo físico en planta" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold" />
+      </div>
+      <div class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-2">
+        Sin ajuste, el día abre con <strong>${arrastre.detalle.length ? 'el cierre del ' + arrastre.diaAnterior : '0 pavos'}</strong>
+        calculado desde los ingresos, matadas, despachos y salidas de planta.
+      </div>
+    </div>`,
+    `<button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-xs">Cancelar</button>
+     ${arrastre.manual ? `<button onclick="quitarAjusteSaldoDia()" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs">Volver al calculado</button>` : ''}
+     <button onclick="guardarAjusteSaldoDia()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Guardar saldo</button>`
+  );
+}
+
+function guardarAjusteSaldoDia() {
+  const day = appState.activeDay;
+  const vivo = Math.max(0, parseInt(document.getElementById('ajSaldoVivo').value) || 0);
+  const camara = Math.max(0, parseInt(document.getElementById('ajSaldoCamara').value) || 0);
+  const nota = (document.getElementById('ajSaldoNota').value || '').trim();
+  if (!appState.saldosDias) appState.saldosDias = {};
+  appState.saldosDias[day] = {
+    vivo,
+    camara,
+    nota,
+    registradoPor: getPerms().name,
+    registradoEl: new Date().toLocaleString('es-PE')
+  };
+  registrarLog('M2', `Ajustó el saldo inicial del ${day}: ${vivo} pavos vivos y ${camara} en cámara${nota ? ' (' + nota + ')' : ''}.`);
+  closeModal();
+  renderApp();
+  showToast(`Saldo del ${day} ajustado: ${vivo} vivos y ${camara} en cámara.`, 'success');
+}
+
+function quitarAjusteSaldoDia() {
+  const day = appState.activeDay;
+  if (!appState.saldosDias || !appState.saldosDias[day]) { closeModal(); return; }
+  delete appState.saldosDias[day];
+  registrarLog('M2', `Quitó el ajuste manual del saldo inicial del ${day}.`);
+  closeModal();
+  renderApp();
+  showToast('El saldo vuelve a calcularse con los movimientos.', 'info');
+}
+
+function m2SaldosArrastreHTML(day, arrastre) {
+  const hay = !!arrastre.diaAnterior;
+  const tarjeta = (label, valor, sub, cls) => `
+    <div class="${cls} rounded-2xl border px-3.5 py-3 shadow-sm">
+      <div class="text-[10px] font-extrabold uppercase">${label}</div>
+      <div class="text-2xl font-extrabold mt-0.5">${valor} <span class="text-xs font-normal">pavos</span></div>
+      <div class="text-[10px] font-semibold mt-0.5">${sub}</div>
+    </div>`;
+  return `
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <span class="text-[11px] font-extrabold uppercase text-slate-500">Saldo que viene del día anterior</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-bold ${arrastre.manual ? 'text-emerald-700' : 'text-slate-400'}">
+            ${arrastre.manual ? '✍️ Ajustado a mano' : (hay ? `Cierre del ${arrastre.diaAnterior}` : 'Primer día de la campaña')}
+          </span>
+          ${puedeGestionarRegistros() ? `
+            <button onclick="abrirAjusteSaldoDia()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shadow">Ajustar saldo</button>
+          ` : ''}
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        ${tarjeta('🦃 Pavo vivo de ayer', arrastre.vivo, 'Quedó sin pelar ni vender en pie', 'bg-amber-50 border-amber-300 text-amber-900')}
+        ${tarjeta('❄️ En cámara de ayer', arrastre.camara, 'Faenado que no salió de planta', 'bg-slate-100 border-slate-300 text-slate-800')}
+      </div>
+      <p class="text-[10px] font-semibold text-slate-500 mt-2">
+        ${arrastre.manual
+          ? `Cargado a mano${arrastre.manualDatos && arrastre.manualDatos.nota ? `: ${arrastre.manualDatos.nota}` : ''}${arrastre.manualDatos && arrastre.manualDatos.registradoEl ? ` (${arrastre.manualDatos.registradoEl})` : ''}. El cierre de hoy se calcula sumando los movimientos del día.`
+          : `Se calcula con los ingresos de guías, las matadas, las guías de despacho y las salidas de planta de los días anteriores. ${hay ? 'Hoy se le suma lo que ingreses en este día.' : 'Al cerrar hoy, este saldo aparecerá mañana.'}`}
+      </p>
+    </div>`;
+}
+
 function renderModule2() {
   const day = appState.activeDay;
   const lotesDia = appState.faenadoLotes.filter(l => l.fecha === day);
@@ -2855,6 +3062,8 @@ function renderModule2() {
   const totalSalidasCamara = Math.max(totalViajesSalida, totalFaenadoDespachado);
   const stockCamara = Math.max(0, totalPeladoAcum - totalSalidasCamara);
 
+  const arrastre = getSaldosArrastre(day);
+
   const rowsJabas = appState.ui.m2JabasRows;
   const m2Form = appState.ui.m2Form;
   const puedeEditarMatadas = puedeGestionarRegistros();
@@ -2868,6 +3077,8 @@ function renderModule2() {
   return `
       ${bannerDiaFuturoHTML()}
     <div class="space-y-5">
+      ${m2SaldosArrastreHTML(day, arrastre)}
+
       <!-- KPIs DEL DÍA -->
       <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
@@ -6957,6 +7168,16 @@ function renderModule5() {
         </div>
       </div>
 
+      ${(() => {
+        const arr = getSaldosArrastre(day);
+        return arr.diaAnterior ? `
+          <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+            <span class="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900">🦃 Viene de ayer: ${arr.vivo} pavos vivos</span>
+            <span class="px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-800">❄️ En cámara de ayer: ${arr.camara} pavos</span>
+            <span class="text-slate-400 font-semibold">Cierre del ${arr.diaAnterior}</span>
+          </div>` : '';
+      })()}
+
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -10949,7 +11170,7 @@ const SUPABASE_CONFIG = {
 // OJO: 'activeDay' no se sincroniza. El día es la posición de cada usuario: si
 // viajara en el documento, cuando el desarrollador corrige un día pasado a todos
 // se les cambiaría la fecha de trabajo. Se guarda por equipo en LOCAL_DIA_KEY.
-const NUBE_CLAVES = ['pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios', 'iaLectura'];
+const NUBE_CLAVES = ['pedidos', 'faenadoLotes', 'matadasLog', 'cargasViajes', 'despachos', 'usuarios', 'abonos', 'saldosDias', 'cuentasConfig', 'desarrollador', 'clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios', 'iaLectura'];
 // Claves que no existían en documentos antiguos: si faltan, se sube la semilla local.
 const NUBE_CLAVES_CATALOGO = ['clientes', 'choferes', 'colaboradores', 'carros', 'clientesVarios'];
 
@@ -11609,6 +11830,7 @@ function borrarMovimientos() {
   if (!total) { showToast('No hay movimientos para borrar.', 'info'); return; }
   if (!confirm(`Se borrarán ${total} registros de movimiento (pedidos, guías, matadas, viajes, despachos y abonos).\n\nEsta acción se sincroniza en la nube y no se puede deshacer. ¿Continuar?`)) return;
   claves.forEach(k => { appState[k] = []; });
+  appState.saldosDias = {};
   appState.logs = [];
   registrarLog('MANTENIMIENTO', `Se borraron ${total} movimientos para iniciar la carga de datos reales.`);
   renderApp();
