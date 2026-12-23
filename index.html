@@ -406,6 +406,7 @@ const LOGO_7POLLITOS_SVG = `
 // Catálogo maestro de clientes (semilla). Vive en appState.clientes y se sincroniza
 // con la nube; zona, teléfono y precio se completan luego desde M7.
 let CLIENTES_CATALOGO = [
+  { codigo: '011', nombre: 'DEVOLUCION', zona: '', telefono: '', precioKg: 17.50 },
   { codigo: '012', nombre: 'CLIENTE VARIOS', zona: '', telefono: '', precioKg: 17.50 },
   { codigo: '013', nombre: 'ANULADO', zona: '', telefono: '', precioKg: 17.50 },
   { codigo: '014', nombre: 'EVA TELMA TICONA QUISPE', zona: '', telefono: '', precioKg: 17.50 },
@@ -710,6 +711,44 @@ function registrarClienteVarios(nombre) {
   return n;
 }
 
+// DEVOLUCION (codigo 011): el cliente devuelve pavo que ya se le despacho. La guia se
+// registra con este codigo y lleva el codigo del cliente al que se le descuenta: esa
+// cantidad y sus kilos se restan en su cuenta y vuelven al saldo de camara (M2).
+const CODIGO_CLIENTE_DEVOLUCION = '011';
+
+const CLIENTES_ESPECIALES = [
+  { codigo: CODIGO_CLIENTE_DEVOLUCION, nombre: 'DEVOLUCION' },
+  { codigo: CODIGO_CLIENTE_VARIOS, nombre: 'CLIENTE VARIOS' },
+  { codigo: '013', nombre: 'ANULADO' }
+];
+
+function esCodigoDevolucion(codigo, cliente) {
+  const cod = String(codigo == null ? '' : codigo).trim();
+  if (cod === CODIGO_CLIENTE_DEVOLUCION) return true;
+  return /^devoluci[oó]n$/i.test(String(cliente == null ? '' : cliente).trim());
+}
+
+function esDespachoDevolucion(d) {
+  if (!d) return false;
+  return !!d.esDevolucion || esCodigoDevolucion(d.codigoCliente, d.cliente);
+}
+
+// Devoluciones que descuentan en la cuenta indicada (y opcionalmente en un canal).
+function devolucionesDeCuenta(cuentaKey, canal) {
+  return appState.despachos.filter(d => !estaAnulada(d) && esDespachoDevolucion(d)
+    && m6CoincideCuenta(cuentaKey, d.codigoDescuento, d.clienteVariosDescuento)
+    && (!canal || d.canal === canal));
+}
+
+function asegurarClientesEspeciales() {
+  if (!Array.isArray(appState.clientes)) appState.clientes = [];
+  CLIENTES_ESPECIALES.forEach(e => {
+    if (!appState.clientes.some(c => String(c.codigo == null ? '' : c.codigo).trim() === e.codigo)) {
+      appState.clientes.push({ codigo: e.codigo, nombre: e.nombre, zona: '', telefono: '', precioKg: 17.50 });
+    }
+  });
+}
+
 // Cuentas de M6: cada cliente varios lleva su propia cuenta por nombre, asi que
 // la clave interna es "012::LUIS CASTILLO" (012::* = todos los clientes varios).
 const SEP_CUENTA_VARIOS = '::';
@@ -773,7 +812,11 @@ function nombreClienteRegistro(codigo, varios) {
 // #ngClienteCod, ...) para no tocar la lógica que ya lee ese valor.
 const CLI_AL_ELEGIR = {};
 
-function clientePickerHTML(base, valor, placeholder, conVarios) {
+// Códigos que no se ofrecen en un buscador concreto (p. ej. DEVOLUCION en pedidos).
+const CLI_OCULTOS = {};
+
+function clientePickerHTML(base, valor, placeholder, conVarios, ocultos) {
+  CLI_OCULTOS[base] = Array.isArray(ocultos) ? ocultos : [];
   const c = CLIENTES_CATALOGO.find(x => x.codigo === valor);
   const abrirVarios = !!(conVarios && esCodigoClienteVarios(valor));
   return `
@@ -856,7 +899,8 @@ function cliFiltrar(base, texto) {
   cliActualizarVarios(base);
 
   const q = (texto || '').toLowerCase().trim();
-  const todos = clientesPorCodigo();
+  const ocultos = CLI_OCULTOS[base] || [];
+  const todos = clientesPorCodigo().filter(c => !ocultos.includes(String(c.codigo).trim()));
   const coincidencias = q ? todos.filter(c => `${c.codigo} ${c.nombre}`.toLowerCase().includes(q)) : todos;
   const max = 60;
   lista.innerHTML = coincidencias.length
@@ -1241,6 +1285,7 @@ function sincronizarCatalogos() {
       || !Object.keys(appState.carros).length) {
     appState.carros = CARROS_SEED;
   }
+  asegurarClientesEspeciales();
   CLIENTES_CATALOGO = appState.clientes;
   CHOFERES_CATALOGO = appState.choferes;
   COLABORADORES_CATALOGO = appState.colaboradores;
@@ -1701,7 +1746,8 @@ function fmtMoney(n) {
 
 function getConsolidadoCampania() {
   const dias = CAMPAIGN_DAYS.map(({ date, label }) => {
-    const guias = appState.despachos.filter(d => d.fecha === date && !estaAnulada(d));
+    const guias = appState.despachos
+      .filter(d => d.fecha === date && !estaAnulada(d) && !esDespachoDevolucion(d));
     let pavosFaenado = 0, pavosVivo = 0, bruto = 0, tara = 0, neto = 0, venta = 0, bolsas = 0;
     guias.forEach(d => {
       const l = getGuiaLiquidacion(d);
@@ -2082,7 +2128,7 @@ function claveAtendido(codigo, tipoProducto, clienteVarios) {
 
 function getAtendidoPorCliente() {
   const mapa = {};
-  appState.despachos.filter(d => !estaAnulada(d)).forEach(d => {
+  appState.despachos.filter(d => !estaAnulada(d) && !esDespachoDevolucion(d)).forEach(d => {
     const codigo = String(d.codigoCliente == null ? '' : d.codigoCliente).trim();
     if (!codigo) return;
     const tipo = getDespachoTipoProducto(d) || 'FAENADO';
@@ -2141,7 +2187,7 @@ function renderModule1() {
       <form onsubmit="handleAddPedido(event)" class="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-12 gap-3 items-end">
         <div class="col-span-2 sm:col-span-4">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Código / Cliente *</label>
-          ${clientePickerHTML('m1Cliente', '', 'Escribe código o nombre…', true)}
+          ${clientePickerHTML('m1Cliente', '', 'Escribe código o nombre…', true, [CODIGO_CLIENTE_DEVOLUCION])}
         </div>
 
         <div class="col-span-2 sm:col-span-2">
@@ -2936,18 +2982,29 @@ function m2MovimientosDia(fecha) {
   const anteMortem = lotes.reduce((a, l) => a + (l.mermaAnteMortem || 0), 0);
   const apto = Math.max(0, ingresado - anteMortem);
   const pelado = matadas.reduce((a, m) => a + (m.cantidad || 0), 0);
-  const vivoDespachado = despachos
+  // Las guías de DEVOLUCIÓN no son salida: el pavo vuelve a planta.
+  const devoluciones = despachos.filter(esDespachoDevolucion);
+  const ventas = despachos.filter(d => !esDespachoDevolucion(d));
+  const vivoDespachado = ventas
     .filter(esDespachoVivo)
     .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
   const salidasViajes = viajes.reduce((a, v) => a + getViajeMetrics(v).totalPavos, 0);
-  const faenadoDespachado = despachos
+  const faenadoDespachado = ventas
     .filter(d => !esDespachoVivo(d))
     .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const pavosDevueltos = devoluciones.reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const devueltoCamara = devoluciones
+    .filter(d => !esDespachoVivo(d))
+    .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const devueltoVivo = pavosDevueltos - devueltoCamara;
   // Salir de cámara es salir de planta: el viaje de M3 y la guía de M4 son la misma
   // carga vista de dos formas, se toma la mayor para no descontar dos veces.
   const salidasCamara = Math.max(salidasViajes, faenadoDespachado);
 
-  return { fecha, ingresado, anteMortem, apto, pelado, vivoDespachado, salidasCamara };
+  return {
+    fecha, ingresado, anteMortem, apto, pelado, vivoDespachado, salidasCamara,
+    devoluciones: devoluciones.length, pavosDevueltos, devueltoCamara, devueltoVivo
+  };
 }
 
 // Saldo inicial cargado a mano para un día (conteo físico o datos viejos).
@@ -2969,7 +3026,7 @@ function saldoManualDia(fecha) {
 // Suma de todos los movimientos de la campaña desde el inicio hasta el día indicado.
 function m2AcumuladoCampania(day) {
   const ref = fechaCampañaADate(day);
-  const acc = { dias: 0, apto: 0, pelado: 0, vivoDespachado: 0, salidasCamara: 0 };
+  const acc = { dias: 0, apto: 0, pelado: 0, vivoDespachado: 0, salidasCamara: 0, devueltoCamara: 0, devueltoVivo: 0 };
   CAMPAIGN_DAYS.forEach(d => {
     const dt = fechaCampañaADate(d.date);
     if (!dt || !ref || dt.getTime() > ref.getTime()) return;
@@ -2979,6 +3036,8 @@ function m2AcumuladoCampania(day) {
     acc.pelado += m.pelado;
     acc.vivoDespachado += m.vivoDespachado;
     acc.salidasCamara += m.salidasCamara;
+    acc.devueltoCamara += m.devueltoCamara || 0;
+    acc.devueltoVivo += m.devueltoVivo || 0;
   });
   return acc;
 }
@@ -3005,8 +3064,8 @@ function getSaldosArrastre(day) {
       if (manual.camara !== null) camara = manual.camara;
     }
     const m = m2MovimientosDia(fecha);
-    vivo = Math.max(0, vivo + m.apto - m.pelado - m.vivoDespachado);
-    camara = Math.max(0, camara + m.pelado - m.salidasCamara);
+    vivo = Math.max(0, vivo + m.apto + (m.devueltoVivo || 0) - m.pelado - m.vivoDespachado);
+    camara = Math.max(0, camara + m.pelado + (m.devueltoCamara || 0) - m.salidasCamara);
     detalle.push({ fecha, vivo, camara, ajustado: !!manual });
   });
 
@@ -3190,6 +3249,8 @@ function m2CuadroBalance(opciones) {
 // PAVO VIVO: arrastre de ayer + ingresado hoy - vendido en pie - pelado hoy = por pelar.
 function m2CuadroVivoHTML(datos) {
   const { dia, arrastre, totalJabas, totalGuia, totalAnteMortem, totalApto, totalPeladoAcum, matadas, vivoDespachados, vivoTotal, saldo, avance, peladoCampania } = datos;
+  const devueltoVivo = datos.devueltoVivo || 0;
+  const guiasDevueltas = datos.guiasDevueltas || 0;
   const cierre = arrastre.diaAnterior ? `Cierre del ${arrastre.diaAnterior}` : 'Sin días previos en la campaña';
   return m2CuadroBalance({
     titulo: 'Pavo vivo',
@@ -3199,6 +3260,9 @@ function m2CuadroVivoHTML(datos) {
       m2FilaBalance('', 'Saldo vivo de ayer', cierre, arrastre.vivo),
       m2FilaBalance('+', 'Ingresado hoy (apto beneficio)', `${totalJabas} jabas &bull; ${totalGuia} aves &bull; &minus;${totalAnteMortem} ante mortem`, totalApto),
       m2FilaBalance('=', 'Total de pavo vivo', 'Lo que hay para pelar o vender en pie hoy', vivoTotal, true),
+      ...(devueltoVivo > 0
+        ? [m2FilaBalance('+', 'Devuelto por clientes (vivo)', `${guiasDevueltas} guía(s) de devolución vuelven a planta`, devueltoVivo)]
+        : []),
       m2FilaBalance('-', 'Vendido en pie', `${vivoDespachados} vendidos en pie (guías de vivo entregadas en M4)`, vivoDespachados),
       m2FilaBalance('-', 'Pelado hoy', `${matadas} matadas registradas`, totalPeladoAcum)
     ],
@@ -3214,6 +3278,8 @@ function m2CuadroVivoHTML(datos) {
 // FAENADO: en cámara de ayer + pelado hoy - salidas de planta = saldo en cámara.
 function m2CuadroCamaraHTML(datos) {
   const { dia, arrastre, totalPeladoAcum, matadas, salidasViajes, salidasDespachos, salidas, camaraTotal, saldo } = datos;
+  const devueltoCamara = datos.devueltoCamara || 0;
+  const guiasDevueltas = datos.guiasDevueltas || 0;
   const cierre = arrastre.diaAnterior ? `Cierre del ${arrastre.diaAnterior}` : 'Sin días previos en la campaña';
   return m2CuadroBalance({
     titulo: 'Pavo faenado (cámara)',
@@ -3222,6 +3288,9 @@ function m2CuadroCamaraHTML(datos) {
     filas: [
       m2FilaBalance('', 'En cámara de ayer', cierre, arrastre.camara),
       m2FilaBalance('+', 'Pelado hoy', `${matadas} matadas registradas`, totalPeladoAcum),
+      ...(devueltoCamara > 0
+        ? [m2FilaBalance('+', 'Devuelto por clientes', `${guiasDevueltas} guía(s) de devolución vuelven a cámara`, devueltoCamara)]
+        : []),
       m2FilaBalance('=', 'Total en cámara', 'Faenado disponible para despachar', camaraTotal, true),
       m2FilaBalance('-', 'Salidas de planta', `Viajes M3: ${salidasViajes} &bull; Guías M4: ${salidasDespachos} &bull; se descuenta ${salidas}`, salidas)
     ],
@@ -3260,24 +3329,34 @@ function renderModule2() {
   // Salir de cámara es salir de planta: el viaje de M3 (pesos cargados) o la guía de
   // faenado de M4 (pavos ya entregados). Son la misma carga vista de dos formas, así que
   // se toma la mayor para no descontar dos veces al mismo pavo.
+  const devolucionesDia = despachosVigentes.filter(esDespachoDevolucion);
   const totalFaenadoDespachado = despachosVigentes
+    .filter(d => !esDespachoDevolucion(d))
     .filter(d => !esDespachoVivo(d))
     .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
   const totalSalidasCamara = Math.max(totalViajesSalida, totalFaenadoDespachado);
+  // El pavo devuelto por los clientes vuelve a planta: suma a cámara (faenado) o a vivo.
+  const pavosDevueltosCamara = devolucionesDia
+    .filter(d => !esDespachoVivo(d))
+    .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const pavosDevueltosVivo = devolucionesDia
+    .filter(esDespachoVivo)
+    .reduce((a, d) => a + getDespachoMetrics(d).totalPavos, 0);
+  const guiasDevueltasDia = devolucionesDia.length;
 
   // El día no arranca de cero: se le suma lo que quedó en planta el día anterior.
   const arrastre = getSaldosArrastre(day);
   const acumuladoCampania = m2AcumuladoCampania(day);
 
   // Vivos: saldo de ayer + aptos de hoy - vivos vendidos en pie - pelados de hoy.
-  const vivoBase = arrastre.vivo + totalApto - pavosVivoDespachados;
+  const vivoBase = arrastre.vivo + totalApto + pavosDevueltosVivo - pavosVivoDespachados;
   const vivoDisponible = Math.max(0, vivoBase - totalPeladoAcum);
   const avancePelado = vivoBase > 0
     ? Math.round((totalPeladoAcum / vivoBase) * 100)
     : (arrastre.vivo > 0 ? 100 : 0);
 
   // Cámara: saldo de ayer + pelados de hoy - salidas de planta de hoy.
-  const camaraBase = arrastre.camara + totalPeladoAcum;
+  const camaraBase = arrastre.camara + totalPeladoAcum + pavosDevueltosCamara;
   const camaraDisponible = Math.max(0, camaraBase - totalSalidasCamara);
   const faltaVivo = vivoBase - totalPeladoAcum;
   const faltaCamara = camaraBase - totalSalidasCamara;
@@ -3309,7 +3388,9 @@ function renderModule2() {
           totalPeladoAcum,
           matadas: matadasVigentes.length,
           vivoDespachados: pavosVivoDespachados,
-          vivoTotal: arrastre.vivo + totalApto,
+          vivoTotal: arrastre.vivo + totalApto + pavosDevueltosVivo,
+          devueltoVivo: pavosDevueltosVivo,
+          guiasDevueltas: guiasDevueltasDia,
           saldo: faltaVivo,
           avance: avancePelado,
           peladoCampania: acumuladoCampania.pelado
@@ -3323,6 +3404,8 @@ function renderModule2() {
           salidasDespachos: totalFaenadoDespachado,
           salidas: totalSalidasCamara,
           camaraTotal: camaraBase,
+          devueltoCamara: pavosDevueltosCamara,
+          guiasDevueltas: guiasDevueltasDia,
           saldo: faltaCamara
         })}
       </div>
@@ -6279,6 +6362,21 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
           </div>
         </div>
 
+        <div id="ngDevBox" class="hidden bg-fuchsia-50 border-2 border-fuchsia-400 rounded-xl p-3 space-y-2">
+          <div class="flex items-center gap-1.5 text-[11px] font-extrabold text-fuchsia-900 uppercase">
+            <i data-lucide="undo-2" class="w-4 h-4"></i>
+            <span>Guía de DEVOLUCIÓN — el cliente devuelve pavo</span>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-fuchsia-900 uppercase mb-1">Cliente al que se le descuenta *</label>
+            ${clientePickerHTML('ngDevCliente', '', 'Código o nombre del cliente que devuelve…', true)}
+          </div>
+          <p class="text-[10px] font-semibold text-fuchsia-900 leading-tight">
+            Los pavos y kilos de esta guía se <strong>restan en la cuenta de ese cliente</strong> (M6) y vuelven al saldo de
+            ${'cámara'} (M2). No cuentan como venta del día.
+          </p>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">N° Viaje (Módulo 3)</label>
@@ -6415,6 +6513,8 @@ function openNuevaGuiaChoferModal(carroKey, preselectCod = '', preselectVarios =
   jabasRowsRender('ng', jabasIniciales(prefill, defaultPorJaba));
   updateNgViajeInfo(carroKey);
   updateNgTaraFields();
+  CLI_AL_ELEGIR['ngCliente'] = () => ngActualizarDevolucion();
+  ngActualizarDevolucion();
   if (preselectVarios) {
     const txtVarios = document.getElementById('ngClienteVariosTxt');
     if (txtVarios) txtVarios.value = preselectVarios;
@@ -6791,6 +6891,14 @@ function readTaraInputs(prefix) {
   };
 }
 
+// La caja de devolución aparece solo cuando el cliente elegido es DEVOLUCION (011).
+function ngActualizarDevolucion() {
+  const cod = document.getElementById('ngClienteCod');
+  const box = document.getElementById('ngDevBox');
+  if (!box) return;
+  box.classList.toggle('hidden', !(cod && esCodigoDevolucion(cod.value, '')));
+}
+
 function saveNuevaGuiaChofer(e, carroKey) {
   e.preventDefault();
   if (diaBloqueado(appState.activeDay)) { avisoDiaBloqueado(); return; }
@@ -6804,7 +6912,27 @@ function saveNuevaGuiaChofer(e, carroKey) {
     return;
   }
   const clienteVarios = esVarios ? (clienteVariosCanonico(variosRaw) || variosRaw) : '';
-  const nombreCliente = nombreClienteRegistro(codigoCliente, clienteVarios);
+
+  // Devolución: la guía va con el código 011 y necesita el cliente al que se descuenta.
+  const esDevolucion = esCodigoDevolucion(codigoCliente, '');
+  const devSel = document.getElementById('ngDevClienteCod');
+  const devCodigo = esDevolucion && devSel ? String(devSel.value || '').trim() : '';
+  const devVariosTxt = document.getElementById('ngDevClienteVariosTxt');
+  const devVariosRaw = esDevolucion && devCodigo && esCodigoClienteVarios(devCodigo)
+    ? normalizarNombreVarios(devVariosTxt ? devVariosTxt.value : '') : '';
+  const devVarios = devVariosRaw ? (clienteVariosCanonico(devVariosRaw) || devVariosRaw) : '';
+  if (esDevolucion && !devCodigo) {
+    showToast('Devolución: elige el cliente al que se le descuenta la guía.', 'error');
+    return;
+  }
+  if (esDevolucion && esCodigoClienteVarios(devCodigo) && !devVarios) {
+    showToast('Devolución: escribe el nombre del cliente varios al que se le descuenta.', 'error');
+    return;
+  }
+  const nombreDescuento = esDevolucion ? nombreClienteRegistro(devCodigo, devVarios) : '';
+  const nombreCliente = esDevolucion
+    ? `DEVOLUCION - ${nombreDescuento}`
+    : nombreClienteRegistro(codigoCliente, clienteVarios);
   const guiaInterna = document.getElementById('ngNumGuia').value.trim();
   const obs = document.getElementById('ngObs').value.trim();
   const viajeSel = document.getElementById('ngViajeId');
@@ -6868,6 +6996,10 @@ function saveNuevaGuiaChofer(e, carroKey) {
     cliente: nombreCliente,
     clienteVarios: clienteVarios || null,
     tipoProducto,
+    esDevolucion: esDevolucion || undefined,
+    codigoDescuento: esDevolucion ? devCodigo : null,
+    clienteDescuento: esDevolucion ? nombreDescuento : null,
+    clienteVariosDescuento: esDevolucion && devVarios ? devVarios : null,
     viajeId: viajeId || null,
     jabas,
     pavosPorJaba,
@@ -6896,7 +7028,9 @@ function saveNuevaGuiaChofer(e, carroKey) {
   // Cliente que llega directo a planta: entra solo al módulo de pedidos.
   const pedidoPlanta = asegurarPedidoPlantaDesdeDespacho(nuevoDespacho);
   closeModal();
-  registrarLog('GUIA', `Guía #${guiaInterna} registrada — ${nombreCliente} (${carroKey})`);
+  registrarLog('GUIA', esDevolucion
+    ? `Guía #${guiaInterna} registrada como DEVOLUCIÓN — se descuenta a ${nombreDescuento} (${carroKey})`
+    : `Guía #${guiaInterna} registrada — ${nombreCliente} (${carroKey})`);
   showToast(`Guía #${guiaInterna} con foto registrada en Base General.`, 'success');
   if (pedidoPlanta) {
     showToast(`Pedido creado en M1: ${nombreCliente} — ${pedidoPlanta.totalPedido} pavos ${tipoProducto} (llegó directo a planta).`, 'info');
@@ -7445,7 +7579,7 @@ function pedidoCantidadDia(p, day) {
 function getClientesAtendidosSinPedido(dayFiltro) {
   const grupos = {};
   appState.despachos
-    .filter(d => !estaAnulada(d) && d.estadoEntrega === 'ENTREGADO_OK')
+    .filter(d => !estaAnulada(d) && !esDespachoDevolucion(d) && d.estadoEntrega === 'ENTREGADO_OK')
     .filter(d => !dayFiltro || dayFiltro === 'TODOS' || d.fecha === dayFiltro)
     .forEach(d => {
       const tipo = getDespachoTipoProducto(d) || 'FAENADO';
@@ -7507,7 +7641,7 @@ function crearPedidoDesdePlanta(grupo) {
 // Se llama al registrar una guía en M4: si el cliente no existe en Pedidos, se crea
 // solo. Si ya tiene pedido (aunque sea de otro producto u otro día) no se toca nada.
 function asegurarPedidoPlantaDesdeDespacho(despacho) {
-  if (!despacho) return null;
+  if (!despacho || esDespachoDevolucion(despacho)) return null;
   const tipo = getDespachoTipoProducto(despacho) || 'FAENADO';
   const clave = claveClientePedido(despacho.codigoCliente, despacho.clienteVarios);
   const tienePedido = appState.pedidos.some(p => claveClientePedido(p.codigo, p.clienteVarios) === clave);
@@ -7773,11 +7907,14 @@ function m5BaseDatosDatos() {
         pesoBruto: m.pesoBruto,
         conformidad: d.estadoEntrega === 'ENTREGADO_OK' ? 'OK' : 'PENDIENTE',
         hora: d.horaEntrega || '',
-        anulada: estaAnulada(d)
+        anulada: estaAnulada(d),
+        devolucion: esDespachoDevolucion(d),
+        descuentaA: d.clienteDescuento || ''
       };
     });
 
-  const vigentes = filas.filter(f => !f.anulada);
+  const vigentes = filas.filter(f => !f.anulada && !f.devolucion);
+  const devueltas = filas.filter(f => !f.anulada && f.devolucion);
   const totales = vigentes.reduce((acc, f) => {
     acc.jabas += f.jabasCount || 0;
     acc.bolsasX5 += f.bolsasX5;
@@ -7791,7 +7928,9 @@ function m5BaseDatosDatos() {
     return acc;
   }, { jabas: 0, bolsasX5: 0, bolsasX4: 0, bolsasX3: 0, bolsasX2: 0, bolsasX1: 0, bolsas: 0, pavos: 0, kg: 0 });
   totales.guias = vigentes.length;
-  totales.anuladas = filas.length - vigentes.length;
+  totales.anuladas = filas.filter(f => f.anulada).length;
+  totales.devueltas = devueltas.length;
+  totales.pavosDevueltos = devueltas.reduce((a, f) => a + f.pavos, 0);
 
   const porCanal = getCanales().map(k => {
     const lista = vigentes.filter(f => f.canal === k);
@@ -7826,7 +7965,7 @@ function m5TipoLabel(tipo) {
 }
 
 function m5TotalesGuias(filas) {
-  const vigentes = filas.filter(f => !f.anulada);
+  const vigentes = filas.filter(f => !f.anulada && !f.devolucion);
   const t = vigentes.reduce((acc, f) => {
     acc.jabas += f.jabasCount || 0;
     acc.bolsasX5 += f.bolsasX5;
@@ -7841,7 +7980,8 @@ function m5TotalesGuias(filas) {
     return acc;
   }, { jabas: 0, bolsasX5: 0, bolsasX4: 0, bolsasX3: 0, bolsasX2: 0, bolsasX1: 0, bolsas: 0, pavos: 0, pavosVivo: 0, pavosFaenado: 0, kg: 0 });
   t.guias = vigentes.length;
-  t.anuladas = filas.length - vigentes.length;
+  t.anuladas = filas.filter(f => f.anulada).length;
+  t.devueltas = filas.filter(f => !f.anulada && f.devolucion).length;
   return t;
 }
 
@@ -7892,7 +8032,9 @@ function m5GuiasCampaniaDatos() {
         pesoBruto: m.pesoBruto,
         conformidad: d.estadoEntrega === 'ENTREGADO_OK' ? 'OK' : 'PENDIENTE',
         hora: d.horaEntrega || '',
-        anulada: estaAnulada(d)
+        anulada: estaAnulada(d),
+        devolucion: esDespachoDevolucion(d),
+        descuentaA: d.clienteDescuento || ''
       };
     });
 
@@ -7968,10 +8110,10 @@ function m5TablaGuiasHTML(datos, opciones) {
       </thead>
       <tbody class="divide-y divide-slate-200">
         ${filas.length ? filas.map(f => `
-          <tr class="${f.anulada ? 'bg-red-50 text-red-900' : 'hover:bg-slate-50'}">
+          <tr class="${f.anulada ? 'bg-red-50 text-red-900' : (f.devolucion ? 'bg-rose-50/60 hover:bg-rose-50' : 'hover:bg-slate-50')}">
             <td class="px-3 py-2.5 font-mono text-slate-600 whitespace-nowrap">${f.fecha}</td>
             <td class="px-3 py-2.5">${getCanalBadge(f.canal)}</td>
-            <td class="px-3 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">#${f.guia} ${f.anulada ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white">ANULADO</span>' : ''}</td>
+            <td class="px-3 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">#${f.guia} ${f.anulada ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white">ANULADO</span>' : (f.devolucion ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white">DEVOLUCIÓN</span>' : '')}${f.devolucion && f.descuentaA ? `<span class="block text-[9px] font-bold text-rose-700">descuenta a ${f.descuentaA}</span>` : ''}</td>
             <td class="px-3 py-2.5 font-mono font-bold text-blue-800">${f.codigo}</td>
             <td class="px-3 py-2.5 font-bold text-slate-900">${f.cliente}</td>
             <td class="px-2 py-2.5 text-center whitespace-nowrap">${f.tipoLabel || m5TipoLabel(f.tipo)}</td>
@@ -8179,7 +8321,8 @@ function m5BaseDatosXlsxPartes(datos) {
       { v: Number(datos.totales.kg.toFixed(2)), t: 'n', s: E.negrita }
     ],
     [],
-    [{ v: `Guías anuladas (no suman): ${datos.totales.anuladas}`, s: E.normal }]
+    [{ v: `Guías anuladas (no suman): ${datos.totales.anuladas}`, s: E.normal }],
+    [{ v: `Guías de devolución (no suman como venta): ${datos.totales.devueltas || 0} — ${datos.totales.pavosDevueltos || 0} pavos volvieron a cámara`, s: E.normal }]
   ];
 
   return xlsxCrear([
@@ -8384,7 +8527,7 @@ function syncAbonosConfig(cod) {
 function getConsolidadoM6() {
   const dia = appState.ui.m6DiaFiltro || 'TODOS';
   const guias = appState.despachos
-    .filter(d => !estaAnulada(d) && (dia === 'TODOS' || d.fecha === dia))
+    .filter(d => !estaAnulada(d) && !esDespachoDevolucion(d) && (dia === 'TODOS' || d.fecha === dia))
     .slice()
     .sort((a, b) => fechaKey(a.fecha).localeCompare(fechaKey(b.fecha)) || String(a.guiaInterna).localeCompare(String(b.guiaInterna)));
 
@@ -8465,6 +8608,34 @@ function getExtractoM6(cuentaKey) {
     });
   });
 
+  // Devoluciones: el pavo que el cliente devolvió se le descuenta de su consumo.
+  devolucionesDeCuenta(cuentaKey).forEach(d => {
+    const m = getDespachoMetrics(d);
+    const tipo = getDespachoTipoProducto(d) || 'FAENADO';
+    const tar = getGuiaTaras(d);
+    const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
+    const precio = getPrecioCuenta(cfg, tipo, d.fecha);
+    movs.push({
+      tipo: 'DEVOLUCION',
+      fecha: d.fecha,
+      orden: 1,
+      canal: d.canal,
+      guia: d.guiaInterna,
+      bolsas: m.totalBolsas,
+      pavos: m.totalPavos,
+      bruto: m.pesoBruto,
+      taraJabas: tar.taraJabas,
+      descuento: tar.descuentoKg,
+      descuentoMotivo: tar.descuentoMotivo,
+      pesoJabaKg: tar.pesoJabaKg,
+      tara: tar.taraJabas + tar.descuentoKg,
+      neto,
+      precio,
+      monto: neto * precio,
+      tipoProducto: tipo
+    });
+  });
+
   appState.abonos.filter(a => !estaAnulada(a) && m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios)).forEach(a => {
     movs.push({
       tipo: 'ABONO',
@@ -8492,13 +8663,16 @@ function getExtractoM6(cuentaKey) {
       acc.neto += mv.neto;
       acc.guias += 1;
       acc.consumo += mv.monto;
+    } else if (mv.tipo === 'DEVOLUCION') {
+      acc.devoluciones += mv.monto;
+      acc.pavosDevueltos += mv.pavos;
     } else {
       acc.abonos += mv.monto;
     }
     return acc;
-  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0 });
+  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0, devoluciones: 0, pavosDevueltos: 0 });
 
-  kpis.saldo = kpis.consumo - kpis.abonos;
+  kpis.saldo = kpis.consumo - kpis.abonos - kpis.devoluciones;
 
   return { cfg, movs, kpis };
 }
@@ -8705,6 +8879,26 @@ function renderM6Extracto() {
         </tr>
       `;
     }
+    if (mv.tipo === 'DEVOLUCION') {
+      return `
+        <tr class="bg-rose-50/60 hover:bg-rose-50">
+          <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
+          <td class="px-3 py-2.5">${getCanalBadge(mv.canal)}</td>
+          <td class="px-3 py-2.5">
+            <div class="font-mono font-bold text-rose-900">#${mv.guia} <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-extrabold">DEVOLUCIÓN</span></div>
+            <div class="text-[10px] text-slate-500">${mv.pavos} pavos devueltos ${mv.tipoProducto === 'VIVO' ? '(vivo)' : '(faenado)'}</div>
+          </td>
+          <td class="px-3 py-2.5 text-center font-bold">${mv.bolsas}</td>
+          <td class="px-3 py-2.5 text-right font-mono">${mv.bruto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono text-slate-400">—</td>
+          <td class="px-3 py-2.5 text-right font-mono text-slate-400">—</td>
+          <td class="px-3 py-2.5 text-right font-mono font-bold text-rose-900 bg-rose-50">${mv.neto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono">S/ ${mv.precio.toFixed(2)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-rose-700 bg-rose-50">- S/ ${fmtMoney(mv.monto)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-slate-100">S/ ${fmtMoney(mv.saldo)}</td>
+        </tr>
+      `;
+    }
     return `
       <tr class="bg-emerald-50/50 hover:bg-emerald-50">
         <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
@@ -8757,7 +8951,7 @@ function renderM6Extracto() {
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
         <div class="md:col-span-4">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente</label>
-          ${clientePickerHTML('m6Cliente', cuentaKey, 'Escribe código o nombre…')}
+          ${clientePickerHTML('m6Cliente', cuentaKey, 'Escribe código o nombre…', false, [CODIGO_CLIENTE_DEVOLUCION])}
         </div>
         ${esBaseVarios ? `
         <div class="md:col-span-6">
@@ -9342,7 +9536,7 @@ function m7cDiaLabel(dia) {
 }
 
 function m7cGuias() {
-  return appState.despachos.filter(d => d.canal === M7C_CANAL && !estaAnulada(d));
+  return appState.despachos.filter(d => d.canal === M7C_CANAL && !estaAnulada(d) && !esDespachoDevolucion(d));
 }
 
 // Solo se pueden elegir cuentas con guías CAMAL.
@@ -9456,6 +9650,33 @@ function getExtractoCamal(cuentaKey) {
       });
     });
 
+  devolucionesDeCuenta(cuentaKey, M7C_CANAL).forEach(d => {
+    const m = getDespachoMetrics(d);
+    const tipo = getDespachoTipoProducto(d) || 'FAENADO';
+    const tar = getGuiaTaras(d);
+    const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
+    const precio = getPrecioCuenta(cfg, tipo, d.fecha);
+    movs.push({
+      tipo: 'DEVOLUCION',
+      fecha: d.fecha,
+      orden: 0.5,
+      canal: d.canal,
+      guia: d.guiaInterna,
+      bolsas: m.totalBolsas,
+      pavos: m.totalPavos,
+      bruto: m.pesoBruto,
+      taraJabas: tar.taraJabas,
+      descuento: tar.descuentoKg,
+      descuentoMotivo: tar.descuentoMotivo,
+      pesoJabaKg: tar.pesoJabaKg,
+      tara: tar.taraJabas + tar.descuentoKg,
+      neto,
+      precio,
+      monto: neto * precio,
+      tipoProducto: tipo
+    });
+  });
+
   m7cAbonosDeCuenta(cuentaKey).forEach(a => {
     movs.push({
       tipo: 'ABONO',
@@ -9487,12 +9708,15 @@ function getExtractoCamal(cuentaKey) {
       acc.neto += mv.neto;
       acc.guias += 1;
       acc.consumo += mv.monto;
+    } else if (mv.tipo === 'DEVOLUCION') {
+      acc.devoluciones += mv.monto;
+      acc.pavosDevueltos += mv.pavos;
     } else {
       acc.abonos += mv.monto;
     }
     return acc;
-  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0 });
-  kpis.saldo = kpis.consumo - kpis.abonos;
+  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0, devoluciones: 0, pavosDevueltos: 0 });
+  kpis.saldo = kpis.consumo - kpis.abonos - kpis.devoluciones;
 
   return { cfg, movs, kpis };
 }
@@ -9705,6 +9929,26 @@ function renderM7Extracto() {
           <td class="px-3 py-2.5 text-right font-mono font-bold text-purple-950 bg-purple-50/70">${mv.neto.toFixed(2)} kg</td>
           <td class="px-3 py-2.5 text-right font-mono">S/ ${mv.precio.toFixed(2)}</td>
           <td class="px-3 py-2.5 text-right font-mono font-extrabold text-purple-800 bg-purple-50/70">+ S/ ${fmtMoney(mv.monto)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-slate-100">S/ ${fmtMoney(mv.saldo)}</td>
+        </tr>
+      `;
+    }
+    if (mv.tipo === 'DEVOLUCION') {
+      return `
+        <tr class="bg-rose-50/60 hover:bg-rose-50">
+          <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
+          <td class="px-3 py-2.5">${getCanalBadge(mv.canal)}</td>
+          <td class="px-3 py-2.5">
+            <div class="font-mono font-bold text-rose-900">#${mv.guia} <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-extrabold">DEVOLUCIÓN</span></div>
+            <div class="text-[10px] text-slate-500">${mv.pavos} pavos devueltos ${mv.tipoProducto === 'VIVO' ? '(vivo)' : '(faenado)'}</div>
+          </td>
+          <td class="px-3 py-2.5 text-center font-bold">${mv.bolsas}</td>
+          <td class="px-3 py-2.5 text-right font-mono">${mv.bruto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono text-slate-400">—</td>
+          <td class="px-3 py-2.5 text-right font-mono text-slate-400">—</td>
+          <td class="px-3 py-2.5 text-right font-mono font-bold text-rose-900 bg-rose-50">${mv.neto.toFixed(2)} kg</td>
+          <td class="px-3 py-2.5 text-right font-mono">S/ ${mv.precio.toFixed(2)}</td>
+          <td class="px-3 py-2.5 text-right font-mono font-extrabold text-rose-700 bg-rose-50">- S/ ${fmtMoney(mv.monto)}</td>
           <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-slate-100">S/ ${fmtMoney(mv.saldo)}</td>
         </tr>
       `;

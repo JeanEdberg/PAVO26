@@ -137,6 +137,31 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   banner según ese flag para no anunciar un acceso restringido que ya no aplica.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
+## Guías de DEVOLUCIÓN (código 011)
+
+- Como ANULADO (013), DEVOLUCION es un código interno del maestro (`CLIENTES_ESPECIALES`,
+  asegurado en `sincronizarCatalogos` con `asegurarClientesEspeciales`). No se ofrece en
+  los buscadores de M1 (pedidos) ni de M6 (cuentas) vía `CLI_OCULTOS`/`clientePickerHTML`.
+- Se registra en M4 → "Nueva Guía": al elegir el código 011 aparece la caja
+  `#ngDevBox` con el buscador `ngDevCliente` (cliente al que se le descuenta, obligatorio).
+  Se guarda en el despacho: `esDevolucion`, `codigoDescuento`, `clienteDescuento`,
+  `clienteVariosDescuento`; `cliente` queda como `DEVOLUCION - <CLIENTE>`.
+- Reglas (no regresar):
+  - No es venta: se excluye de `getConsolidadoM6`, `getConsolidadoCampania`, `m7cGuias`
+    (CAMAL), `getAtendidoPorCliente`, `getClientesAtendidosSinPedido` y de los totales de
+    M5 (`totales.devueltas`/`pavosDevueltos` informan aparte). La fila se ve en M5 con
+    badge rosado "DEVOLUCIÓN — descuenta a …".
+  - Cámara (M2): `m2MovimientosDia` la cuenta como `devueltoCamara`/`devueltoVivo` (suma),
+    nunca como salida; `getSaldosArrastre` la arrastra y el cuadro muestra la fila
+    "+ Devuelto por clientes".
+  - Cuenta del cliente (M6 y CAMAL): `devolucionesDeCuenta(cuentaKey[, canal])` agrega un
+    movimiento `tipo: 'DEVOLUCION'` que resta del saldo (`saldo = consumo - abonos - devoluciones`)
+    y se pinta en rosado en el extracto.
+  - No genera pedido automático (`asegurarPedidoPlantaDesdeDespacho` la ignora).
+  - Si se anula, deja de descontar y de sumar a cámara (usa `estaAnulada`).
+- Humano vs vivo: se respeta el tipo del producto elegido (FAENADO vuelve a cámara,
+  VIVO vuelve al saldo vivo).
+
 ## Hora de Perú en toda la app
 
 - La app trabaja en **America/Lima (UTC-5)** sin importar el reloj del equipo.
