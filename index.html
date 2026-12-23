@@ -1457,9 +1457,47 @@ function puedeGestionarRegistros() {
   return getActiveUser().rol === 'ADMIN';
 }
 
+// Toda la app trabaja en hora de Perú (America/Lima, UTC-5) sin importar cómo esté
+// configurado el reloj del equipo: la campaña y las horas de registro son de planta.
+const TZ_PERU = 'America/Lima';
+const fmtPeru = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TZ_PERU, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+});
+
+function partesPeru(fecha) {
+  const f = fecha instanceof Date ? fecha : (fecha ? new Date(fecha) : new Date());
+  const base = isNaN(f.getTime()) ? new Date() : f;
+  const p = {};
+  fmtPeru.formatToParts(base).forEach(x => { if (x.type !== 'literal') p[x.type] = x.value; });
+  if (p.hour === '24') p.hour = '00';
+  return p;
+}
+
+function horaPeru(fecha) {
+  const p = partesPeru(fecha);
+  return `${p.hour}:${p.minute}`;
+}
+
+function fechaPeru(fecha) {
+  const p = partesPeru(fecha);
+  return `${p.day}/${p.month}/${p.year}`;
+}
+
+function fechaHoraPeru(fecha) {
+  const p = partesPeru(fecha);
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+}
+
+function selloPeru(fecha) {
+  const p = partesPeru(fecha);
+  return `${p.year}${p.month}${p.day}-${p.hour}${p.minute}`;
+}
+
+// "Hoy" según Perú, como Date a medianoche local: así el corte de día es a las 00:00 de Lima.
 function hoyLocal() {
-  const hoy = new Date();
-  return new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  const p = partesPeru();
+  return new Date(parseInt(p.year, 10), parseInt(p.month, 10) - 1, parseInt(p.day, 10));
 }
 
 function fechaCampañaADate(fecha) {
@@ -2525,13 +2563,12 @@ function reportePedidosFiltroTexto(datos) {
 }
 
 function reportePedidosFechaHora(fecha) {
-  return fecha.toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return fechaHoraPeru(fecha);
 }
 
 function reportePedidosNombreArchivo(extension) {
-  const f = new Date();
-  const sello = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
-  return `reporte_pedidos_7pollitos_${sello}.${extension}`;
+  const p = partesPeru();
+  return `reporte_pedidos_7pollitos_${p.year}-${p.month}-${p.day}.${extension}`;
 }
 
 // --- ZIP sin compresión: suficiente para armar un .xlsx válido sin librerías ---
@@ -3054,7 +3091,7 @@ function guardarAjusteSaldoDia() {
     camara,
     nota,
     registradoPor: getPerms().name,
-    registradoEl: new Date().toLocaleString('es-PE')
+    registradoEl: fechaHoraPeru()
   };
   registrarLog('M2', `Ajustó el saldo inicial del ${day}: ${vivo} pavos vivos y ${camara} en cámara${nota ? ' (' + nota + ')' : ''}.`);
   closeModal();
@@ -4019,7 +4056,7 @@ function handleAddMatada(e) {
     cantidad,
     obs,
     registradoPor: getPerms().name,
-    registradoEl: new Date().toLocaleString('es-PE')
+    registradoEl: fechaHoraPeru()
   });
 
   showToast(`Matada (+${cantidad} pavos pelados) sumada al acumulado del ${appState.activeDay}.`, 'success');
@@ -4156,8 +4193,7 @@ function viewSimulatedGuiaPhoto(loteId) {
 // ============================================================================
 
 function ahoraHHMM() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return horaPeru();
 }
 
 function nextM3ViajeNum(canal) {
@@ -6821,8 +6857,7 @@ function saveNuevaGuiaChofer(e, carroKey) {
     CARROS_CONFIG[carroKey].nextNum += 1;
   }
 
-  const now = new Date();
-  const hora = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const hora = horaPeru();
 
   const nuevoDespacho = {
     id: 'DSP-' + Date.now(),
@@ -6915,8 +6950,7 @@ function saveChoferEditEntrega(e, despId) {
     return;
   }
 
-  const now = new Date();
-  const hora = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const hora = horaPeru();
 
   d.jabas = jabas;
   d.pavosPorJaba = pavosPorJaba;
@@ -9254,7 +9288,7 @@ function m6ImprimirExtracto() {
         </tr>
       </tfoot>
     </table>
-    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${fechaHoraPeru()} (hora de Perú).</div>
   `);
 }
 
@@ -9967,7 +10001,7 @@ function m7cImprimirConsolidado() {
       <div><div class="linea">Gerencia / Administración</div></div>
       <div><div class="linea">Planta de Faenamiento (CAMAL)</div></div>
     </div>
-    <div class="foot">Documento generado el ${new Date().toLocaleString('es-PE')}. Solo incluye guías del canal CAMAL.</div>
+    <div class="foot">Documento generado el ${fechaHoraPeru()} (hora de Perú). Solo incluye guías del canal CAMAL.</div>
   `, 'landscape');
 }
 
@@ -10046,7 +10080,7 @@ function m7cImprimirExtracto() {
       <div><div class="linea">Gerencia / Administración</div></div>
       <div><div class="linea">Cliente</div></div>
     </div>
-    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${fechaHoraPeru()} (hora de Perú).</div>
   `);
 }
 
@@ -11386,7 +11420,7 @@ function renderModuleOnly() {
 
 function registrarLog(tipo, mensaje) {
   appState.logs.unshift({
-    ts: new Date().toLocaleString('es-PE'),
+    ts: fechaHoraPeru(),
     tipo,
     mensaje,
     usuario: appState.sesion.activa ? appState.sesion.nombre : 'sin sesión'
@@ -11670,7 +11704,7 @@ async function guardarPinInicialDev() {
   }
   appState.desarrollador.pin = a;
   appState.desarrollador.debeCambiarPin = false;
-  appState.desarrollador.pinActualizado = new Date().toLocaleString('es-PE');
+  appState.desarrollador.pinActualizado = fechaHoraPeru();
   closeModal();
   registrarLog('SEGURIDAD', 'El desarrollador definió su contraseña personal en el primer ingreso.');
   iniciarSesion(DEV_USER, 'DESARROLLADOR');
@@ -11714,7 +11748,7 @@ async function guardarCambioPinDev() {
     return;
   }
   appState.desarrollador.pin = a;
-  appState.desarrollador.pinActualizado = new Date().toLocaleString('es-PE');
+  appState.desarrollador.pinActualizado = fechaHoraPeru();
   closeModal();
   registrarLog('SEGURIDAD', 'El desarrollador cambió su contraseña.');
   renderApp();
@@ -12081,10 +12115,15 @@ function nubeForzarGuardado() {
 
 function nubeRegistrarBitacora(tipo, mensaje) {
   if (!supabaseClient) return;
-  supabaseClient
-    .from('bitacora')
-    .insert({ tipo: tipo, mensaje: mensaje, usuario: (appState.sesion && appState.sesion.nombre) || null })
-    .then(() => {}, () => {});
+  const usuario = (appState.sesion && appState.sesion.nombre) || null;
+  // creado_en llega en UTC (hora del servidor); hora_peru/fecha_peru dejan la hora de
+  // planta en la misma fila. Si la columna aún no existe, se reintenta sin ella.
+  const fila = { tipo, mensaje, usuario, hora_peru: horaPeru(), fecha_peru: fechaPeru() };
+  supabaseClient.from('bitacora').insert(fila).then(({ error }) => {
+    if (error && /hora_peru|fecha_peru|column/i.test(error.message || '')) {
+      supabaseClient.from('bitacora').insert({ tipo, mensaje, usuario }).then(() => {}, () => {});
+    }
+  }, () => {});
 }
 
 function nubeEtiqueta() {
@@ -12142,7 +12181,7 @@ async function nubeProbarConexion() {
 
 function renderNubePanel() {
   const ok = nubeEstado === 'ok' || nubeEstado === 'guardando';
-  const cuando = nubeUltimaSync ? new Date(nubeUltimaSync).toLocaleString('es-PE') : '—';
+  const cuando = nubeUltimaSync ? fechaHoraPeru(nubeUltimaSync) : '—';
   const badge = ok ? 'bg-emerald-600' : nubeEstado === 'error' ? 'bg-red-600' : 'bg-slate-600';
   return `
     <div id="nubePanel" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
@@ -12277,9 +12316,7 @@ const RESPALDO_TABLAS = [
 ];
 
 function selloArchivo() {
-  const d = new Date();
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+  return selloPeru();
 }
 
 function descargarRespaldoJSON() {

@@ -26,6 +26,11 @@ create table if not exists public.bitacora (
   usuario    text
 );
 
+-- Hora de Perú junto al UTC: creado_en es la hora del servidor (UTC) y estas dos
+-- columnas guardan la hora de planta tal como la registró la app.
+alter table public.bitacora add column if not exists hora_peru  text;
+alter table public.bitacora add column if not exists fecha_peru text;
+
 create index if not exists bitacora_creado_en_idx on public.bitacora (creado_en desc);
 
 -- ---------------------------------------------------------------------------

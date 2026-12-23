@@ -137,6 +137,23 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   banner según ese flag para no anunciar un acceso restringido que ya no aplica.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
+## Hora de Perú en toda la app
+
+- La app trabaja en **America/Lima (UTC-5)** sin importar el reloj del equipo.
+  `Intl.DateTimeFormat` con `timeZone` + `formatToParts` en `partesPeru()`, y de ahí
+  salen `horaPeru()`, `fechaPeru()`, `fechaHoraPeru()` y `selloPeru()`.
+- `hoyLocal()` devuelve el "hoy" de Perú a medianoche: el corte de día operativo es
+  a las 00:00 de Lima (19:00 en UTC no adelanta el día).
+- Usar estos helpers en vez de `new Date().getHours()` / `toLocaleString('es-PE')`:
+  guías (`horaEntrega`), viajes (`ahoraHHMM`), bitácora interna (`logs[].ts`), sellos de
+  pulido (`registradoEl`), pies de documentos ("Documento generado el ... (hora de Perú)"),
+  nombres de archivo de reportes/respaldos y la última sincronización que se ve en M8.
+- `bitacora.creado_en` sigue siendo la hora del servidor (UTC). `nubeRegistrarBitacora`
+  manda además `hora_peru` y `fecha_peru`; si las columnas no existen el insert se
+  reintenta sin ellas (ver `supabase/schema.sql`).
+- Las horas ya guardadas antes de este cambio no se pueden corregir retroactivamente
+  (cada equipo pudo haber estado en otra zona).
+
 ## Base de datos en la nube (Supabase)
 
 - Proyecto: `https://qjrsichilftorxpdjqrc.supabase.co` (clave `sb_publishable_...`, pública, protegida por RLS).
