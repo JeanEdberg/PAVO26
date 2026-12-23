@@ -117,6 +117,10 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   copy, numeric-aware `localeCompare`) for lists and `<select>` options; never mutate `CLIENTES_CATALOGO`.
 - M7 → "Carros y Planta" no longer asks for "Correlativo guía pluma": `nextNumPluma` was removed
   from the car panel, from `m7AddCarro` and from the seeds. Only the despatch guide counter remains.
+- Vendedor: `soloIngreso` (M7 → Usuarios, "Solo ingreso de pedido") deja M1 en solo formulario.
+  Al destildarlo el vendedor ve el M1 completo: KPIs, tabla maestra con lo entregado del M4 y
+  reportes, todo en solo lectura (`isAdmin` sigue mandando en la edición). `getPerms()` cambia el
+  banner según ese flag para no anunciar un acceso restringido que ya no aplica.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
 ## Base de datos en la nube (Supabase)
