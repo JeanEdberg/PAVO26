@@ -154,6 +154,16 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `scroll`/`resize` (el teclado del celular también desplaza). No cerrar en scroll.
 - `cliCerrarSiPerdioFoco(base)` (blur con 150 ms) evita que la lista se cierre sola cuando
   el input pierde y recupera el foco (teclado móvil, tocar una opción).
+
+## Buscadores en vivo (`filtroEnVivo`)
+
+- Los buscadores de tabla (M1 `#m1BuscarInput`, M5 `#m5BuscarInput` y `#m5TodoBuscarInput`, y los
+  tres de M7) aplican el filtro con `filtroEnVivo(id, aplicar)`: guarda el valor en `appState.ui`
+  al instante y espera 220 ms sin tecleo para re-renderizar (`renderModuleOnly()`), devolviendo
+  el foco y el cursor al campo.
+- No volver a poner `oninput="appState.ui.x=this.value; renderModuleOnly()"`: el re-render por
+  tecla recrea el input y el usuario tenía que volver a tocar el campo para escribir la
+  segunda letra (en el celular se cerraba el teclado).
 - El input visible usa `text-[16px] sm:text-xs` para que iOS no haga zoom al enfocar.
 
 ## Cliente varios (código 012)
@@ -326,6 +336,16 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   proyectado vs. atendido (`totales.a20..a24`).
 - Es en vivo: el render lee el estado actual y `nubeAplicarCambioRemoto()` llama a
   `renderApp()`, así que las guías de otro dispositivo también se reflejan.
+
+## Permiso puntual para corregir pedidos (M1)
+
+- `puedeEditarPedidos()` = ADMIN/desarrollador **o** usuario con el flag `editaPedidos`
+  (M7 → Usuarios, casilla "Puede corregir y eliminar pedidos del M1"). Se guarda por usuario en la
+  nube, así que sobrevive a recargas.
+- Con el flag, un VENDEDOR edita en la tabla de M1 el producto, el total y el reparto por día, y
+  puede eliminar pedidos duplicados (`updatePedidoField`, `updatePedidoTipo`, `eliminarPedido`
+  usan `puedeEditarPedidos()`, no `puedeGestionarRegistros()`).
+- El resto de movimientos (guías, matadas, camal, configuración) sigue cerrado para él.
 
 ## M5: guías atendidas de toda la campaña
 

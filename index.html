@@ -815,6 +815,26 @@ function ubicarListaDe(idInput, idLista) {
   lista.style.maxHeight = Math.max(140, Math.min(320, window.innerHeight - r.bottom - 20)) + 'px';
 }
 
+// Los buscadores re-renderizaban el modulo en cada tecla: el input se recreaba y
+// el foco se perdia, habia que volver a tocar el campo para escribir la siguiente
+// letra. Ahora se aplica el filtro al instante y el re-render espera a que el
+// usuario deje de teclear, devolviendo el foco y el cursor al campo.
+let filtroEnVivoTimer = null;
+function filtroEnVivo(id, aplicar) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  aplicar(el.value);
+  const cursor = el.selectionStart;
+  clearTimeout(filtroEnVivoTimer);
+  filtroEnVivoTimer = setTimeout(() => {
+    renderModuleOnly();
+    const nuevo = document.getElementById(id);
+    if (!nuevo) return;
+    nuevo.focus();
+    try { nuevo.setSelectionRange(cursor, cursor); } catch (e) { /* input sin seleccion */ }
+  }, 220);
+}
+
 function cliUbicarLista(base) { ubicarListaDe(base + 'Buscar', base + 'Lista'); }
 function cliUbicarListaVarios(base) { ubicarListaDe(base + 'VariosTxt', base + 'VariosLista'); }
 
@@ -1031,6 +1051,7 @@ const DEV_USER = {
   modulos: [1, 2, 3, 4, 5, 6, 7, 8],
   lockedCarro: null,
   soloIngreso: false,
+  editaPedidos: true,
   esDev: true
 };
 
@@ -1071,7 +1092,9 @@ function getPerms() {
     bannerMsg: u.rol === 'CHOFER' && lockedCarro
       ? `Perfil Chofer (${CARROS_CONFIG[lockedCarro] ? CARROS_CONFIG[lockedCarro].label : lockedCarro}): Acceso exclusivo a tu hoja de ruta para registrar guías peso por peso y tomar foto de conformidad.`
       : (u.rol === 'VENDEDOR' && !u.soloIngreso
-        ? 'Acceso Vendedor: puedes registrar pedidos y consultar la programación maestra con lo entregado (tabla y reportes en solo lectura). Editar proyecciones o eliminar pedidos sigue siendo de Administración.'
+        ? (u.editaPedidos
+          ? 'Acceso Vendedor: puedes registrar pedidos, corregir el producto y el reparto por día, y eliminar pedidos duplicados. La programación maestra se puede consultar con lo entregado.'
+          : 'Acceso Vendedor: puedes registrar pedidos y consultar la programación maestra con lo entregado (tabla y reportes en solo lectura). Editar proyecciones o eliminar pedidos sigue siendo de Administración.')
         : base.bannerMsg)
   };
 }
@@ -1382,6 +1405,17 @@ function esDesarrollador() {
 }
 
 // Editar, anular y borrar: Administración y la cuenta de Desarrollador.
+// Permiso puntual para corregir pedidos del M1 sin dar el perfil ADMIN completo.
+// Se activa por usuario en M7 ("Puede corregir pedidos del M1") porque hay casos
+// (duplicados, reparto mal puesto) que quien toma el pedido debe poder arreglar.
+function puedeEditarPedidos() {
+  if (puedeGestionarRegistros()) return true;
+  const sesion = appState.sesion || {};
+  if (!sesion.activa) return false;
+  const u = getActiveUser();
+  return !!(u && u.editaPedidos);
+}
+
 function puedeGestionarRegistros() {
   if (esDesarrollador()) return true;
   const sesion = appState.sesion || {};
@@ -1976,6 +2010,7 @@ function renderModule1() {
   const perms = getPerms();
   const atendidoMapa = getAtendidoPorCliente();
   const isAdmin = puedeGestionarRegistros();
+  const editaPedidos = puedeEditarPedidos();
   const isVendedor = appState.currentRole === 'VENDEDOR';
   const soloIngreso = isVendedor && perms.soloIngreso;
 
@@ -1992,7 +2027,9 @@ function renderModule1() {
         <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-blue-900 text-blue-200 border border-blue-700">
           ${isAdmin
             ? '👑 Modo Maestro: Puedes editar producto y días en tabla'
-            : (soloIngreso ? '🔒 Modo Vendedor: Solo ingreso de pedidos' : '👁 Modo Vendedor: registro de pedidos · tabla en solo lectura')}
+            : (editaPedidos
+              ? '✏️ Modo Vendedor: puedes corregir y eliminar tus pedidos'
+              : (soloIngreso ? '🔒 Modo Vendedor: Solo ingreso de pedidos' : '👁 Modo Vendedor: registro de pedidos · tabla en solo lectura'))}
         </span>
       </div>
 
@@ -2155,7 +2192,7 @@ function renderModule1() {
               <option value="FAENADO" ${tFilter==='FAENADO'?'selected':''}>❄️ Solo Pavo Faenado</option>
               <option value="VIVO" ${tFilter==='VIVO'?'selected':''}>🦃 Solo Pavo Vivo</option>
             </select>
-            <input type="text" value="${appState.ui.m1Search}" oninput="appState.ui.m1Search=this.value; renderModuleOnly()" placeholder="Buscar cliente o código..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white" />
+            <input type="text" id="m1BuscarInput" value="${escAttr(appState.ui.m1Search)}" oninput="filtroEnVivo('m1BuscarInput', function(v){ appState.ui.m1Search = v; })" placeholder="Buscar cliente o código..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white" />
           </div>
         </div>
 
@@ -2192,10 +2229,10 @@ function renderModule1() {
                     <td class="px-3 py-2.5">
                       <div class="font-bold text-slate-900">${p.cliente}</div>
                       <div class="text-[10px] text-slate-400">Reg: ${p.vendedor} (${p.fechaReg})</div>
-                      ${isAdmin ? `<button onclick="eliminarPedido('${p.id}')" class="text-[10px] font-bold text-red-600 hover:underline">Eliminar pedido</button>` : ''}
+                      ${editaPedidos ? `<button onclick="eliminarPedido('${p.id}')" class="text-[10px] font-bold text-red-600 hover:underline">Eliminar pedido</button>` : ''}
                     </td>
                     <td class="px-3 py-2.5 text-center">
-                      ${isAdmin ? `
+                      ${editaPedidos ? `
                         <select onchange="updatePedidoTipo('${p.id}', this.value)" class="px-2 py-1 rounded-lg text-[11px] font-extrabold border ${tipoProd==='VIVO' ? 'bg-amber-100 text-amber-900 border-amber-400' : 'bg-emerald-100 text-emerald-900 border-emerald-400'}">
                           <option value="FAENADO" ${tipoProd==='FAENADO'?'selected':''}>❄️ FAENADO</option>
                           <option value="VIVO" ${tipoProd==='VIVO'?'selected':''}>🦃 VIVO</option>
@@ -2203,14 +2240,14 @@ function renderModule1() {
                       ` : getTipoProductoBadge(tipoProd)}
                     </td>
                     <td class="px-3 py-2.5 text-center font-extrabold text-blue-950 bg-blue-50/60">
-                      ${isAdmin ? `<input type="number" min="0" value="${totalPed}" onchange="updatePedidoField('${p.id}', 'totalPedido', this.value)" class="w-16 text-center font-extrabold border border-blue-300 rounded px-1 py-0.5 bg-white" />` : totalPed}
+                      ${editaPedidos ? `<input type="number" min="0" value="${totalPed}" onchange="updatePedidoField('${p.id}', 'totalPedido', this.value)" class="w-16 text-center font-extrabold border border-blue-300 rounded px-1 py-0.5 bg-white" />` : totalPed}
                     </td>
                     ${['d20','d21','d22','d23','d24'].map((dayKey, idx) => {
                       const entregadoDia = getAtendidoDia(atendido, CAMPAIGN_DAYS[idx].date);
                       const proyectado = p[dayKey] || 0;
                       return `
                       <td class="px-2 py-2.5 text-center ${dayKey==='d24'?'bg-emerald-50/50':''}">
-                        ${isAdmin ? `
+                        ${editaPedidos ? `
                           <input type="number" min="0" value="${proyectado}" onchange="updatePedidoField('${p.id}', '${dayKey}', this.value)" class="w-14 text-center font-bold border border-slate-300 rounded px-1 py-0.5 bg-white" />
                         ` : `<span class="font-bold">${proyectado || entregadoDia}</span>`}
                         ${entregadoDia > 0 ? `<div class="mt-0.5 text-[9px] font-extrabold text-emerald-700 leading-none" title="Pavos entregados en el Módulo 4">✔ ${entregadoDia}</div>` : ''}
@@ -2296,8 +2333,8 @@ function handleAddPedido(e) {
 }
 
 function eliminarPedido(pedId) {
-  if (!puedeGestionarRegistros()) {
-    showToast('Solo Administración puede eliminar pedidos.', 'error');
+  if (!puedeEditarPedidos()) {
+    showToast('No tienes permiso para eliminar pedidos.', 'error');
     return;
   }
   const p = appState.pedidos.find(x => x.id === pedId);
@@ -2322,7 +2359,7 @@ function confirmarEliminarPedido(pedId) {
 }
 
 function updatePedidoTipo(pedId, newTipo) {
-  if (!puedeGestionarRegistros()) return;
+  if (!puedeEditarPedidos()) return;
   const p = appState.pedidos.find(x => x.id === pedId);
   if (!p) return;
   p.tipoProducto = newTipo;
@@ -2331,8 +2368,8 @@ function updatePedidoTipo(pedId, newTipo) {
 }
 
 function updatePedidoField(pedId, field, value) {
-  if (!puedeGestionarRegistros()) {
-    showToast('Solo Administración puede editar la distribución de pedidos.', 'error');
+  if (!puedeEditarPedidos()) {
+    showToast('No tienes permiso para editar la distribución de pedidos.', 'error');
     return;
   }
   const p = appState.pedidos.find(x => x.id === pedId);
@@ -2341,7 +2378,7 @@ function updatePedidoField(pedId, field, value) {
     p.totalPedido = (p.d20 || 0) + (p.d21 || 0) + (p.d22 || 0) + (p.d23 || 0) + (p.d24 || 0);
   }
   p[field] = Math.max(0, parseInt(value) || 0);
-  showToast('Distribución actualizada por Administración.', 'success');
+  showToast('Distribución del pedido actualizada.', 'success');
   renderModuleOnly();
 }
 
@@ -6927,7 +6964,7 @@ function renderModule5() {
             <p class="text-xs text-slate-500">Unificación automática de ${getCanales().map(k => CARROS_CONFIG[k].label).join(', ')} del día seleccionado</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <input type="text" value="${appState.ui.m5Search}" oninput="appState.ui.m5Search=this.value; renderModuleOnly()" placeholder="Buscar guía, código o cliente..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white" />
+            <input type="text" id="m5BuscarInput" value="${escAttr(appState.ui.m5Search)}" oninput="filtroEnVivo('m5BuscarInput', function(v){ appState.ui.m5Search = v; })" placeholder="Buscar guía, código o cliente..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white" />
             <select onchange="appState.ui.m5CanalFilter=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
               <option value="TODOS" ${cFilter==='TODOS'?'selected':''}>Todos los Canales</option>
               ${getCanales().map(k => `<option value="${k}" ${cFilter===k?'selected':''}>${CARROS_CONFIG[k].label}</option>`).join('')}
@@ -7261,7 +7298,7 @@ function renderGuiasCampania() {
       </div>
 
       <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2">
-        <input type="text" value="${ui.m5TodoSearch || ''}" oninput="appState.ui.m5TodoSearch=this.value; renderModuleOnly()" placeholder="Buscar guía, código, cliente o cliente varios..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white sm:w-72" />
+        <input type="text" id="m5TodoBuscarInput" value="${escAttr(ui.m5TodoSearch || '')}" oninput="filtroEnVivo('m5TodoBuscarInput', function(v){ appState.ui.m5TodoSearch = v; })" placeholder="Buscar guía, código, cliente o cliente varios..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white sm:w-72" />
         <select onchange="appState.ui.m5TodoDia=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
           <option value="TODOS" ${(ui.m5TodoDia || 'TODOS') === 'TODOS' ? 'selected' : ''}>Todos los días</option>
           ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${ui.m5TodoDia === d.date ? 'selected' : ''}>${d.label}</option>`).join('')}
@@ -9332,7 +9369,7 @@ function renderM7Clientes() {
             <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
             Maestro de Clientes <span class="text-[11px] font-mono text-emerald-300">(${CLIENTES_CATALOGO.length})</span>
           </h3>
-          <input type="text" value="${escAttr(appState.ui.m7Search)}" oninput="appState.ui.m7Search=this.value; renderModuleOnly()" placeholder="Buscar código, nombre o zona..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
+          <input type="text" id="m7BuscarClientes" value="${escAttr(appState.ui.m7Search)}" oninput="filtroEnVivo('m7BuscarClientes', function(v){ appState.ui.m7Search = v; })" placeholder="Buscar código, nombre o zona..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
         </div>
         <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
           <table class="w-full text-xs text-left">
@@ -9726,7 +9763,7 @@ function renderM7Choferes() {
             <i data-lucide="car" class="w-4 h-4 text-emerald-400"></i>
             Maestro de Choferes <span class="text-[11px] font-mono text-emerald-300">(${CHOFERES_CATALOGO.length})</span>
           </h3>
-          <input type="text" value="${escAttr(appState.ui.m7Search)}" oninput="appState.ui.m7Search=this.value; renderModuleOnly()" placeholder="Buscar nombre, DNI o licencia..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
+          <input type="text" id="m7BuscarChoferes" value="${escAttr(appState.ui.m7Search)}" oninput="filtroEnVivo('m7BuscarChoferes', function(v){ appState.ui.m7Search = v; })" placeholder="Buscar nombre, DNI o licencia..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
         </div>
         <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
           <table class="w-full text-xs text-left">
@@ -9856,7 +9893,7 @@ function renderM7Colaboradores() {
             <i data-lucide="user-check" class="w-4 h-4 text-emerald-400"></i>
             Maestro de Colaboradores <span class="text-[11px] font-mono text-emerald-300">(${COLABORADORES_CATALOGO.length})</span>
           </h3>
-          <input type="text" value="${escAttr(appState.ui.m7Search)}" oninput="appState.ui.m7Search=this.value; renderModuleOnly()" placeholder="Buscar nombre o DNI..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
+          <input type="text" id="m7BuscarColaboradores" value="${escAttr(appState.ui.m7Search)}" oninput="filtroEnVivo('m7BuscarColaboradores', function(v){ appState.ui.m7Search = v; })" placeholder="Buscar nombre o DNI..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-600 bg-slate-800 text-white placeholder-slate-400 w-56" />
         </div>
         <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
           <table class="w-full text-xs text-left">
@@ -10249,6 +10286,13 @@ function renderM7Usuarios() {
                     </label>
                   </div>
                 ` : ''}
+
+                <div class="flex flex-wrap items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                  <label class="inline-flex items-center gap-2 text-[11px] font-bold text-emerald-900">
+                    <input type="checkbox" ${u.editaPedidos ? 'checked' : ''} onchange="m7UpdateUsuario('${u.id}','editaPedidos',this.checked)" class="w-3.5 h-3.5 accent-emerald-600" />
+                    Puede corregir y eliminar pedidos del M1
+                  </label>
+                </div>
               </div>
             `;
           }).join('')}
@@ -10326,6 +10370,7 @@ function m7SaveUsuario(e) {
     modulos: base.allowedModules.slice(),
     lockedCarro: rol === 'CHOFER' ? (carro || getCarrosReparto()[0] || null) : null,
     soloIngreso: rol === 'VENDEDOR',
+    editaPedidos: false,
     dni,
     pin: m7PinUnico(),
     telefono
@@ -10363,6 +10408,8 @@ function m7UpdateUsuario(id, field, val) {
     }
   } else if (field === 'soloIngreso') {
     u.soloIngreso = !!val;
+  } else if (field === 'editaPedidos') {
+    u.editaPedidos = !!val;
   } else if (field === 'lockedCarro') {
     u.lockedCarro = val || null;
   } else if (field === 'dni') {
