@@ -3301,7 +3301,7 @@ function m2CuadroCamaraHTML(datos) {
     filas: [
       m2FilaBalance('', 'En cámara de ayer', cierre, arrastre.camara),
       m2FilaBalance('+', 'Pelado hoy', `${matadas} matadas registradas`, totalPeladoAcum),
-      m2FilaBalance('=', 'Total en cámara', `${arrastre.camara} + ${totalPeladoAcum} = faenado disponible para despachar`, camaraTotal, true),
+      m2FilaBalance('=', 'Total en cámara', `${arrastre.camara} + ${totalPeladoAcum} = ${camaraTotal} &bull; faenado disponible para despachar`, camaraTotal, true),
       m2FilaBalance('-', 'Salidas de planta', `Viajes M3: ${salidasViajes} &bull; Guías M4: ${salidasDespachos} &bull; se descuenta ${salidas}`, salidas),
       ...(devueltoCamara > 0
         ? [m2FilaInformativa('Devuelto por clientes', `${guiasDevueltas} guía(s) de devolución (ya incluido en el saldo físico) &bull; ${devueltoCamara} pavos`, devueltoCamara)]
