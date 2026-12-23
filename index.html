@@ -1576,7 +1576,21 @@ function getCuentaCfg(cuentaKey) {
   const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codigo);
   return appState.cuentasConfig[cuentaKey]
     || appState.cuentasConfig[codigo]
-    || { precioKg: (clienteObj && clienteObj.precioKg) || 17.50, taraPorBolsa: 7.50, abonos: 0 };
+    || {
+      precioKg: (clienteObj && clienteObj.precioKg) || 17.50,
+      precioKgVivo: (clienteObj && clienteObj.precioKgVivo) || 0,
+      precioKgFaenado: (clienteObj && clienteObj.precioKgFaenado) || 0,
+      taraPorBolsa: 7.50,
+      abonos: 0
+    };
+}
+
+// Un cliente puede comprar pavo vivo y faenado a precios distintos. Cada tipo tiene su
+// precio; si no está cargado (0 o vacío) se usa el precio base de la cuenta.
+function getPrecioCuenta(cfg, tipo) {
+  const base = Math.max(0, parseFloat(cfg && cfg.precioKg) || 0);
+  const propio = Math.max(0, parseFloat(cfg && (tipo === 'VIVO' ? cfg.precioKgVivo : cfg.precioKgFaenado)) || 0);
+  return propio > 0 ? propio : base;
 }
 
 // Tara manual: en pavo VIVO se pesa cada jaba (jabas x kg por jaba); en FAENADO
@@ -1612,8 +1626,8 @@ function getGuiaLiquidacion(d) {
     descuentoKg: t.descuentoKg,
     tara: t.taraJabas + t.descuentoKg,
     neto,
-    precioKg: cfg.precioKg,
-    monto: neto * cfg.precioKg
+    precioKg: getPrecioCuenta(cfg, t.tipo),
+    monto: neto * getPrecioCuenta(cfg, t.tipo)
   };
 }
 
@@ -8022,7 +8036,8 @@ function getConsolidadoM6() {
     const taraJabas = tar.taraJabas;
     const descuento = tar.descuentoKg;
     const neto = Math.max(0, m.pesoBruto - taraJabas - descuento);
-    const monto = neto * cfg.precioKg;
+    const precio = getPrecioCuenta(cfg, tipo);
+    const monto = neto * precio;
 
     total.bolsas += m.totalBolsas;
     total.pavos += m.totalPavos;
@@ -8046,6 +8061,7 @@ function getConsolidadoM6() {
       descuento,
       tara: taraJabas + descuento,
       neto,
+      precio,
       monto
     };
   });
@@ -8063,6 +8079,7 @@ function getExtractoM6(cuentaKey) {
     const tipo = getDespachoTipoProducto(d);
     const tar = getGuiaTaras(d);
     const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
+    const precio = getPrecioCuenta(cfgGuia, tipo);
     movs.push({
       tipo: 'CARGO',
       fecha: d.fecha,
@@ -8079,8 +8096,8 @@ function getExtractoM6(cuentaKey) {
       pesoJabaKg: tar.pesoJabaKg,
       tara: tar.taraJabas + tar.descuentoKg,
       neto,
-      precio: cfgGuia.precioKg,
-      monto: neto * cfgGuia.precioKg,
+      precio,
+      monto: neto * precio,
       tipoProducto: tipo
     });
   });
@@ -8199,7 +8216,7 @@ function renderM6Consolidado() {
         ${f.descuento > 0 ? `<div class="text-[9px] text-amber-700 font-sans">${f.tar.descuentoMotivo || 'Merma'}</div>` : ''}
       </td>
       <td class="px-3 py-2.5 text-right font-mono font-bold text-blue-950 bg-blue-50/50">${f.neto.toFixed(2)} kg</td>
-      <td class="px-3 py-2.5 text-right font-mono">S/ ${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="px-3 py-2.5 text-right font-mono">S/ ${f.precio.toFixed(2)}</td>
       <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/60">S/ ${fmtMoney(f.monto)}</td>
     </tr>
   `).join('');
@@ -8280,6 +8297,8 @@ function renderM6Extracto() {
   const { codigo: codBase, varios: variosSel } = m6SplitCuentaKey(cuentaKey);
   const clienteObj = CLIENTES_CATALOGO.find(c => c.codigo === codBase) || CLIENTES_CATALOGO[0];
   const { cfg, movs, kpis } = getExtractoM6(cuentaKey);
+  const precioVivo = getPrecioCuenta(cfg, 'VIVO');
+  const precioFaenado = getPrecioCuenta(cfg, 'FAENADO');
   const dia = appState.ui.m6DiaFiltro || 'TODOS';
   const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
 
@@ -8373,7 +8392,7 @@ function renderM6Extracto() {
   return `
     <div class="space-y-4">
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div class="md:col-span-6">
+        <div class="md:col-span-4">
           <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cliente</label>
           ${clientePickerHTML('m6Cliente', cuentaKey, 'Escribe código o nombre…')}
         </div>
@@ -8387,14 +8406,23 @@ function renderM6Extracto() {
           </select>
           <span class="block text-[9px] text-purple-800 mt-1">Cada nombre lleva su cuenta y su saldo por separado.</span>
         </div>` : ''}
-        <div class="md:col-span-3">
-          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio Venta x Kg (S/)</label>
-          <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+        <div class="md:col-span-2">
+          <label class="block text-[10px] font-bold text-amber-800 uppercase mb-1">Precio VIVO x Kg (S/)</label>
+          <input type="number" step="0.10" min="0" value="${precioVivo.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKgVivo', this.value)" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 font-mono text-xs font-bold text-right" />
         </div>
-        <div class="md:col-span-3">
+        <div class="md:col-span-2">
+          <label class="block text-[10px] font-bold text-sky-800 uppercase mb-1">Precio FAENADO x Kg (S/)</label>
+          <input type="number" step="0.10" min="0" value="${precioFaenado.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKgFaenado', this.value)" class="w-full px-3 py-2 rounded-xl border border-sky-300 bg-sky-50/40 font-mono text-xs font-bold text-right" />
+        </div>
+        <div class="md:col-span-2">
           <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara Jabas por Bolsa (kg)</label>
           <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'taraPorBolsa', this.value)" title="Peso de referencia por jaba para guías de pavo vivo sin peso manual registrado" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
           <span class="block text-[9px] text-slate-500 mt-1">Respaldo para guías de vivo sin peso manual de jaba</span>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Precio Base (S/)</label>
+          <input type="number" step="0.10" min="0" value="${Number(cfg.precioKg).toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKg', this.value)" title="Se usa cuando el producto no tiene precio propio (0)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 font-mono text-xs font-bold text-right" />
+          <span class="block text-[9px] text-slate-500 mt-1">Respaldo si un producto queda en 0</span>
         </div>
       </div>
 
@@ -8725,7 +8753,7 @@ function m6ImprimirConsolidado() {
       <td class="r">${f.taraJabas.toFixed(2)}</td>
       <td class="r">${f.descuento.toFixed(2)}${f.descuento > 0 ? ` <small>${f.tar.descuentoMotivo || 'Merma'}</small>` : ''}</td>
       <td class="r">${f.neto.toFixed(2)}</td>
-      <td class="r">${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="r">${f.precio.toFixed(2)}</td>
       <td class="r">${fmtMoney(f.monto)}</td>
     </tr>
   `).join('');
@@ -8771,6 +8799,8 @@ function m6ImprimirExtracto() {
   const cuentaKey = appState.ui.m6CodigoCliente;
   const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
   const { cfg, movs, kpis } = getExtractoM6(cuentaKey);
+  const precioVivo = getPrecioCuenta(cfg, 'VIVO');
+  const precioFaenado = getPrecioCuenta(cfg, 'FAENADO');
   const dia = appState.ui.m6DiaFiltro || 'TODOS';
   const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
 
@@ -8835,13 +8865,15 @@ function m6ImprimirExtracto() {
         </tr>
       </tfoot>
     </table>
-    <div class="foot">Precio por kg: S/ ${cfg.precioKg.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
   `);
 }
 
 function exportCuentaWhatsApp(cuentaKey) {
   const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
   const { cfg, movs, kpis } = getExtractoM6(cuentaKey);
+  const precioVivo = getPrecioCuenta(cfg, 'VIVO');
+  const precioFaenado = getPrecioCuenta(cfg, 'FAENADO');
 
   const lineas = movs.map(mv => {
     if (mv.tipo === 'CARGO') {
@@ -8852,7 +8884,7 @@ function exportCuentaWhatsApp(cuentaKey) {
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''}: -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg (S/ ${cfg.precioKg.toFixed(2)}/kg)\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }
@@ -8933,8 +8965,10 @@ function getConsolidadoCamal() {
     const m = getDespachoMetrics(d);
     const cfg = getCuentaCfg(d.codigoCliente);
     const tar = getGuiaTaras(d);
+    const tipo = getDespachoTipoProducto(d);
     const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
-    const monto = neto * cfg.precioKg;
+    const precio = getPrecioCuenta(cfg, tipo);
+    const monto = neto * precio;
 
     total.guias += 1;
     total.bolsas += m.totalBolsas;
@@ -8950,11 +8984,13 @@ function getConsolidadoCamal() {
       m,
       cfg,
       tar,
+      tipo,
       nombre: d.cliente || m6NombreCuenta(m6CuentaKey(d.codigoCliente, d.clienteVarios)),
       taraJabas: tar.taraJabas,
       descuento: tar.descuentoKg,
       tara: tar.taraJabas + tar.descuentoKg,
       neto,
+      precio,
       monto
     };
   });
@@ -8972,7 +9008,9 @@ function getExtractoCamal(cuentaKey) {
       const cfgGuia = getCuentaCfg(m6CuentaKey(d.codigoCliente, d.clienteVarios));
       const m = getDespachoMetrics(d);
       const tar = getGuiaTaras(d);
+      const tipo = getDespachoTipoProducto(d);
       const neto = Math.max(0, m.pesoBruto - tar.taraJabas - tar.descuentoKg);
+      const precio = getPrecioCuenta(cfgGuia, tipo);
       movs.push({
         tipo: 'CARGO',
         fecha: d.fecha,
@@ -8989,9 +9027,9 @@ function getExtractoCamal(cuentaKey) {
         pesoJabaKg: tar.pesoJabaKg,
         tara: tar.taraJabas + tar.descuentoKg,
         neto,
-        precio: cfgGuia.precioKg,
-        monto: neto * cfgGuia.precioKg,
-        tipoProducto: getDespachoTipoProducto(d)
+        precio,
+        monto: neto * precio,
+        tipoProducto: tipo
       });
     });
 
@@ -9118,7 +9156,7 @@ function renderM7Consolidado() {
         ${f.tara > 0 ? `<div class="text-[9px] text-slate-400 font-sans">${f.taraJabas > 0 ? `${f.m.totalBolsas} &times; ${f.tar.pesoJabaKg.toFixed(2)}` : ''}${f.taraJabas > 0 && f.descuento > 0 ? ' + ' : ''}${f.descuento > 0 ? (f.tar.descuentoMotivo || 'Merma') : ''}</div>` : ''}
       </td>
       <td class="px-3 py-2.5 text-right font-mono font-bold text-purple-950 bg-purple-50/70">${f.neto.toFixed(2)} kg</td>
-      <td class="px-3 py-2.5 text-right font-mono">S/ ${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="px-3 py-2.5 text-right font-mono">S/ ${f.precio.toFixed(2)}</td>
       <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/60">S/ ${fmtMoney(f.monto)}</td>
     </tr>
   `).join('');
@@ -9207,6 +9245,8 @@ function renderM7Extracto() {
 
   const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
   const { cfg, movs, kpis } = getExtractoCamal(cuentaKey);
+  const precioVivo = getPrecioCuenta(cfg, 'VIVO');
+  const precioFaenado = getPrecioCuenta(cfg, 'FAENADO');
   const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
 
   const formaPagoBadge = (fp) => {
@@ -9296,20 +9336,29 @@ function renderM7Extracto() {
   return `
     <div class="space-y-4">
       <div class="bg-white rounded-2xl shadow-sm border border-purple-200 p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div class="md:col-span-6">
+        <div class="md:col-span-4">
           <label class="block text-[11px] font-bold text-purple-800 uppercase mb-1">Cliente con guías CAMAL</label>
           <select onchange="m7cSetCuenta(this.value)" class="w-full px-3 py-2 rounded-xl border-2 border-purple-500 bg-purple-50/40 text-xs font-bold">
             ${cuentas.map(c => `<option value="${escAttr(c.key)}" ${c.key === cuentaKey ? 'selected' : ''}>[${escHtml(c.codigo)}] ${escHtml(c.nombre)}</option>`).join('')}
           </select>
         </div>
-        <div class="md:col-span-3">
-          <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Precio Venta x Kg (S/)</label>
-          <input type="number" step="0.10" value="${cfg.precioKg.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKg', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
+        <div class="md:col-span-2">
+          <label class="block text-[10px] font-bold text-amber-800 uppercase mb-1">Precio VIVO x Kg (S/)</label>
+          <input type="number" step="0.10" min="0" value="${precioVivo.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKgVivo', this.value)" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 font-mono text-xs font-bold text-right" />
         </div>
-        <div class="md:col-span-3">
+        <div class="md:col-span-2">
+          <label class="block text-[10px] font-bold text-sky-800 uppercase mb-1">Precio FAENADO x Kg (S/)</label>
+          <input type="number" step="0.10" min="0" value="${precioFaenado.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKgFaenado', this.value)" class="w-full px-3 py-2 rounded-xl border border-sky-300 bg-sky-50/40 font-mono text-xs font-bold text-right" />
+        </div>
+        <div class="md:col-span-2">
           <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Tara Jabas por Bolsa (kg)</label>
           <input type="number" step="0.01" value="${cfg.taraPorBolsa.toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'taraPorBolsa', this.value)" title="Peso de referencia por jaba para guías de pavo vivo sin peso manual registrado" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-bold text-right" />
           <span class="block text-[9px] text-slate-500 mt-1">Respaldo para guías de vivo sin peso manual de jaba</span>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Precio Base (S/)</label>
+          <input type="number" step="0.10" min="0" value="${Number(cfg.precioKg).toFixed(2)}" onchange="updateCuentaParam('${cuentaKey}', 'precioKg', this.value)" title="Se usa cuando el producto no tiene precio propio (0)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 font-mono text-xs font-bold text-right" />
+          <span class="block text-[9px] text-slate-500 mt-1">Respaldo si un producto queda en 0</span>
         </div>
       </div>
 
@@ -9487,7 +9536,7 @@ function m7cImprimirConsolidado() {
       <td class="r">${f.m.pesoBruto.toFixed(2)}</td>
       <td class="r">${f.tara.toFixed(2)}</td>
       <td class="r">${f.neto.toFixed(2)}</td>
-      <td class="r">${f.cfg.precioKg.toFixed(2)}</td>
+      <td class="r">${f.precio.toFixed(2)}</td>
       <td class="r">${fmtMoney(f.monto)}</td>
     </tr>
   `).join('');
@@ -9536,6 +9585,8 @@ function m7cImprimirExtracto() {
   if (!cuentaKey) return;
   const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
   const { cfg, movs, kpis } = getExtractoCamal(cuentaKey);
+  const precioVivo = getPrecioCuenta(cfg, 'VIVO');
+  const precioFaenado = getPrecioCuenta(cfg, 'FAENADO');
   const dia = appState.ui.m7cDiaFiltro || 'TODOS';
   const visibles = dia === 'TODOS' ? movs : movs.filter(mv => mv.fecha === dia);
 
@@ -9604,7 +9655,7 @@ function m7cImprimirExtracto() {
       <div><div class="linea">Gerencia / Administración</div></div>
       <div><div class="linea">Cliente</div></div>
     </div>
-    <div class="foot">Precio por kg: S/ ${cfg.precioKg.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
+    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual). Documento generado el ${new Date().toLocaleString('es-PE')}.</div>
   `);
 }
 
@@ -9613,6 +9664,8 @@ function exportCuentaCamalWhatsApp() {
   if (!cuentaKey) return;
   const { codigo: codBase } = m6SplitCuentaKey(cuentaKey);
   const { cfg, movs, kpis } = getExtractoCamal(cuentaKey);
+  const precioVivo = getPrecioCuenta(cfg, 'VIVO');
+  const precioFaenado = getPrecioCuenta(cfg, 'FAENADO');
 
   const lineas = movs.map(mv => {
     if (mv.tipo === 'CARGO') {
@@ -9623,7 +9676,7 @@ function exportCuentaCamalWhatsApp() {
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''} (${mv.fecha}): -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const msg = `*7POLLITOS - PAVO — CUENTA CAMAL (PLANTA DE FAENAMIENTO)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg (S/ ${cfg.precioKg.toFixed(2)}/kg)\nTotal Consumo CAMAL: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+  const msg = `*7POLLITOS - PAVO — CUENTA CAMAL (PLANTA DE FAENAMIENTO)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg\nTotal Consumo CAMAL: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }

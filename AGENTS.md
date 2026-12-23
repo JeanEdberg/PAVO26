@@ -310,6 +310,20 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   registrados y los que ya tienen guías o abonos (`m6NombresVariosDisponibles`).
 - Los registros viejos del 012 sin nombre siguen existiendo y se ven en la vista `012::*`.
 
+## Precio por kilo: pavo vivo y faenado (M6 y Cuentas CAMAL)
+
+- Un cliente puede comprar pavo vivo y faenado a precios distintos. `cuentasConfig[clave]`
+  guarda `precioKgVivo` y `precioKgFaenado`; `precioKg` queda como precio base.
+- `getPrecioCuenta(cfg, tipo)` devuelve el precio del producto y, si ese campo está vacío o en 0,
+  cae al `precioKg` base (así las cuentas ya cargadas siguen cuadrando sin tocar nada).
+- Lo usan `getGuiaLiquidacion`, `getConsolidadoM6`, `getExtractoM6`, `getConsolidadoCamal`,
+  `getExtractoCamal` y los PDF/WhatsApp. Cada guía se cobra con el precio de su producto.
+- En el extracto (M6 y M7 → Cuentas CAMAL) el panel del cliente muestra cuatro campos:
+  Precio VIVO x Kg, Precio FAENADO x Kg, Tara de jabas y Precio Base. Se editan con
+  `updateCuentaParam(clave, 'precioKgVivo' | 'precioKgFaenado' | 'precioKg', valor)`.
+- El maestro de clientes (`CLIENTES_CATALOGO`) acepta `precioKgVivo`/`precioKgFaenado` como
+  respaldo cuando la cuenta todavía no tiene configuración propia.
+
 ## Copia local y reintento (no perder ingresos)
 
 - Cada cambio deja el estado completo en `localStorage['pavo26_estado']`
