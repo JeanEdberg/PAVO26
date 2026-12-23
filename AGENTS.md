@@ -331,6 +331,25 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `CAMPAIGN_DAYS` en M6 → Extracto y en M7 → Cuentas CAMAL, y `textoPreciosDia(cfg)` los
   resume en el pie del PDF y en el WhatsApp.
 
+## Clientes atendidos sin pedido: guía en M4 → pedido en M1
+
+- Un cliente puede llegar directo a planta sin pedido previo. La guía de M4 lo registra
+  igual, pero M1 tiene que enterarse para controlar lo atendido y lo que falta.
+- `getClientesAtendidosSinPedido(dayFiltro)` agrupa las guías entregadas (`ENTREGADO_OK`, sin
+  anular) por cliente + producto + día y las marca según el pedido que las respalde:
+  - `SIN_PEDIDO`: el cliente no existe en M1 (el caso típico de planta).
+  - `OTRO_PRODUCTO`: tiene pedido pero de otro tipo (vivo vs faenado).
+  - `DIA_NO_PROGRAMADO`: su pedido es para otro día de la campaña.
+  El cliente varios se compara con `m6CuentaKey` (`012::NOMBRE`), así cada nombre es un cliente.
+- `crearPedidoDesdePlanta(grupo)` arma el pedido con lo realmente entregado (`totalPedido` y la
+  casilla `d20..d24` del día), `origen: 'PLANTA'` y una nota con las guías. Lo usan el botón
+  "Registrar en Pedidos" (por fila), "Registrar los N en Pedidos" (todos) y el hook automático.
+- `asegurarPedidoPlantaDesdeDespacho(despacho)` se llama al guardar una guía nueva en M4
+  (`saveNuevaGuiaChofer`): si el cliente no tiene ningún pedido, lo crea solo y avisa con un toast.
+  Si ya tiene pedido (aunque sea de otro producto u otro día) no toca nada, para no duplicar.
+- Panel `renderClientesSinPedido()` en M5 → Resumen General (filtro toda la campaña o por día),
+  con el detalle por cliente y el total de pavos atendidos sin pedido.
+
 ## Copia local y reintento (no perder ingresos)
 
 - Cada cambio deja el estado completo en `localStorage['pavo26_estado']`

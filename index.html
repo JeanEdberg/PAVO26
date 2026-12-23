@@ -1210,6 +1210,7 @@ let appState = {
     m5CanalFilter: 'TODOS',
     m5Search: '',
     m5TodoSearch: '',
+    m5SinPedidoDia: 'TODOS',
     m5TodoDia: 'TODOS',
     m5TodoCanal: 'TODOS',
     m5TodoTipo: 'TODOS',
@@ -6820,7 +6821,7 @@ function saveNuevaGuiaChofer(e, carroKey) {
   const now = new Date();
   const hora = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
 
-  appState.despachos.unshift({
+  const nuevoDespacho = {
     id: 'DSP-' + Date.now(),
     fecha: appState.activeDay,
     canal: carroKey,
@@ -6850,12 +6851,18 @@ function saveNuevaGuiaChofer(e, carroKey) {
     observacionChofer: obs || 'Registrado por chofer en punto de entrega.',
     observacion: obs,
     registradoPor: getPerms().name
-  });
+  };
+  appState.despachos.unshift(nuevoDespacho);
 
   if (clienteVarios) registrarClienteVarios(clienteVarios);
+  // Cliente que llega directo a planta: entra solo al módulo de pedidos.
+  const pedidoPlanta = asegurarPedidoPlantaDesdeDespacho(nuevoDespacho);
   closeModal();
   registrarLog('GUIA', `Guía #${guiaInterna} registrada — ${nombreCliente} (${carroKey})`);
   showToast(`Guía #${guiaInterna} con foto registrada en Base General.`, 'success');
+  if (pedidoPlanta) {
+    showToast(`Pedido creado en M1: ${nombreCliente} — ${pedidoPlanta.totalPedido} pavos ${tipoProducto} (llegó directo a planta).`, 'info');
+  }
   renderApp();
 }
 
@@ -7377,6 +7384,215 @@ function renderConsolidadoCampania() {
   `;
 }
 
+// ---------------------------------------------------------------
+// M5: clientes que llegaron directo a planta (guías M4) y no figuran en M1.
+// El cliente varios se compara por nombre para no mezclar cuentas distintas.
+// ---------------------------------------------------------------
+const MOTIVOS_SIN_PEDIDO = {
+  SIN_PEDIDO: 'No tiene pedido',
+  OTRO_PRODUCTO: 'Tiene pedido de otro producto',
+  DIA_NO_PROGRAMADO: 'Su pedido es para otro día'
+};
+
+function claveClientePedido(codigo, clienteVarios) {
+  return m6CuentaKey(codigo, clienteVarios);
+}
+
+function pedidoCantidadDia(p, day) {
+  return parseInt(p[campoDiaDeFecha(day)], 10) || 0;
+}
+
+// Agrupa las guías entregadas por cliente + producto y marca las que no tienen
+// pedido que las respalde. 'TODOS' revisa la campaña completa.
+function getClientesAtendidosSinPedido(dayFiltro) {
+  const grupos = {};
+  appState.despachos
+    .filter(d => !estaAnulada(d) && d.estadoEntrega === 'ENTREGADO_OK')
+    .filter(d => !dayFiltro || dayFiltro === 'TODOS' || d.fecha === dayFiltro)
+    .forEach(d => {
+      const tipo = getDespachoTipoProducto(d) || 'FAENADO';
+      const clave = claveClientePedido(d.codigoCliente, d.clienteVarios);
+      const k = `${clave}|${tipo}|${d.fecha}`;
+      const m = getDespachoMetrics(d);
+      if (!grupos[k]) {
+        grupos[k] = {
+          clave, codigo: d.codigoCliente, clienteVarios: d.clienteVarios || '',
+          cliente: d.cliente, tipo, dia: d.fecha,
+          guias: [], pavos: 0, kg: 0, bolsas: 0, canales: []
+        };
+      }
+      const g = grupos[k];
+      g.guias.push(d.guiaInterna);
+      g.pavos += m.totalPavos;
+      g.kg += m.pesoBruto;
+      g.bolsas += m.totalBolsas;
+      if (d.canal && g.canales.indexOf(d.canal) < 0) g.canales.push(d.canal);
+    });
+
+  return Object.values(grupos).map(g => {
+    const pedidosCliente = appState.pedidos.filter(p => claveClientePedido(p.codigo, p.clienteVarios) === g.clave);
+    const delProducto = pedidosCliente.filter(p => (p.tipoProducto || 'FAENADO') === g.tipo);
+    const programadoHoy = delProducto.some(p => pedidoCantidadDia(p, g.dia) > 0);
+    const programadoAlgunDia = delProducto.some(p => ['d20', 'd21', 'd22', 'd23', 'd24'].some(c => (parseInt(p[c], 10) || 0) > 0));
+    let motivo = '';
+    if (!pedidosCliente.length) motivo = 'SIN_PEDIDO';
+    else if (!delProducto.length) motivo = 'OTRO_PRODUCTO';
+    else if (!programadoHoy && programadoAlgunDia) motivo = 'DIA_NO_PROGRAMADO';
+    return Object.assign(g, { motivo, motivoTexto: MOTIVOS_SIN_PEDIDO[motivo] || '' });
+  })
+    .filter(g => g.motivo)
+    .sort((a, b) => fechaKey(a.dia).localeCompare(fechaKey(b.dia)) || a.cliente.localeCompare(b.cliente, 'es'));
+}
+
+// Pedido que se crea cuando el cliente aparece en planta sin haberlo pedido en M1.
+function crearPedidoDesdePlanta(grupo) {
+  const pedido = {
+    id: 'PED-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    codigo: grupo.codigo,
+    cliente: grupo.cliente,
+    clienteVarios: grupo.clienteVarios || null,
+    tipoProducto: grupo.tipo,
+    totalPedido: grupo.pavos,
+    d20: 0, d21: 0, d22: 0, d23: 0, d24: 0,
+    vendedor: getPerms().name,
+    fechaReg: grupo.dia,
+    origen: 'PLANTA',
+    nota: `Atendido en planta sin pedido previo — guía(s) ${grupo.guias.join(', ')}`
+  };
+  pedido[campoDiaDeFecha(grupo.dia)] = grupo.pavos;
+  appState.pedidos.unshift(pedido);
+  if (grupo.clienteVarios) registrarClienteVarios(grupo.clienteVarios);
+  registrarLog('M1', `Pedido desde planta: ${grupo.cliente} (${grupo.pavos} pavos ${grupo.tipo}, ${grupo.dia})`);
+  return pedido;
+}
+
+// Se llama al registrar una guía en M4: si el cliente no existe en Pedidos, se crea
+// solo. Si ya tiene pedido (aunque sea de otro producto u otro día) no se toca nada.
+function asegurarPedidoPlantaDesdeDespacho(despacho) {
+  if (!despacho) return null;
+  const tipo = getDespachoTipoProducto(despacho) || 'FAENADO';
+  const clave = claveClientePedido(despacho.codigoCliente, despacho.clienteVarios);
+  const tienePedido = appState.pedidos.some(p => claveClientePedido(p.codigo, p.clienteVarios) === clave);
+  if (tienePedido) return null;
+  const m = getDespachoMetrics(despacho);
+  return crearPedidoDesdePlanta({
+    clave,
+    codigo: despacho.codigoCliente,
+    clienteVarios: despacho.clienteVarios || '',
+    cliente: despacho.cliente,
+    tipo,
+    dia: despacho.fecha,
+    guias: [despacho.guiaInterna],
+    pavos: m.totalPavos
+  });
+}
+
+function m5RegistrarPedidoAtendido(clave, tipo, dia) {
+  const grupo = getClientesAtendidosSinPedido('TODOS')
+    .find(g => g.clave === clave && g.tipo === tipo && g.dia === dia);
+  if (!grupo) {
+    showToast('Ese cliente ya tiene su pedido registrado.', 'info');
+    renderModuleOnly();
+    return;
+  }
+  crearPedidoDesdePlanta(grupo);
+  showToast(`Pedido registrado: ${grupo.cliente} — ${grupo.pavos} pavos ${grupo.tipo} (${grupo.dia}).`, 'success');
+  renderModuleOnly();
+}
+
+function m5RegistrarTodosLosAtendidos() {
+  const grupos = getClientesAtendidosSinPedido(appState.ui.m5SinPedidoDia || 'TODOS');
+  if (!grupos.length) {
+    showToast('No hay clientes atendidos sin pedido.', 'info');
+    return;
+  }
+  grupos.forEach(g => crearPedidoDesdePlanta(g));
+  showToast(`${grupos.length} pedido(s) registrados desde las guías atendidas.`, 'success');
+  renderModuleOnly();
+}
+
+function renderClientesSinPedido() {
+  const filtro = appState.ui.m5SinPedidoDia || 'TODOS';
+  const grupos = getClientesAtendidosSinPedido(filtro);
+  const totalPavos = grupos.reduce((a, g) => a + g.pavos, 0);
+  const hay = grupos.length > 0;
+  return `
+    <div class="bg-white rounded-2xl shadow-sm border ${hay ? 'border-amber-300' : 'border-slate-200'} overflow-hidden">
+      <div class="p-4 border-b border-slate-200 bg-slate-50 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bree text-slate-900 flex items-center gap-2">
+            <i data-lucide="${hay ? 'user-plus' : 'user-check'}" class="w-4 h-4 ${hay ? 'text-amber-600' : 'text-emerald-600'}"></i>
+            Clientes atendidos que no están en Pedidos
+          </h2>
+          <p class="text-xs text-slate-500">Guías entregadas en planta a clientes sin pedido en M1 (llegan directo). Regístralas para controlar lo atendido y lo que falta atender.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select onchange="appState.ui.m5SinPedidoDia=this.value; renderModuleOnly()" class="px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white">
+            <option value="TODOS" ${filtro === 'TODOS' ? 'selected' : ''}>Toda la campaña</option>
+            ${CAMPAIGN_DAYS.map(d => `<option value="${d.date}" ${filtro === d.date ? 'selected' : ''}>${d.date}</option>`).join('')}
+          </select>
+          ${hay ? `<button onclick="m5RegistrarTodosLosAtendidos()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow flex items-center gap-1.5">
+            <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+            <span>Registrar los ${grupos.length} en Pedidos</span>
+          </button>` : `<span class="px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">Todo atendido tiene pedido</span>`}
+        </div>
+      </div>
+      ${hay ? `
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead class="bg-slate-900 text-white">
+            <tr>
+              <th class="px-3 py-2 text-left font-bold text-[10px] uppercase">Día</th>
+              <th class="px-3 py-2 text-left font-bold text-[10px] uppercase">Cliente</th>
+              <th class="px-3 py-2 text-center font-bold text-[10px] uppercase">Producto</th>
+              <th class="px-3 py-2 text-center font-bold text-[10px] uppercase">Guías</th>
+              <th class="px-3 py-2 text-right font-bold text-[10px] uppercase">Pavos</th>
+              <th class="px-3 py-2 text-right font-bold text-[10px] uppercase">Kg</th>
+              <th class="px-3 py-2 text-left font-bold text-[10px] uppercase">Situación</th>
+              <th class="px-3 py-2 text-center font-bold text-[10px] uppercase">Acción</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${grupos.map(g => `
+              <tr class="hover:bg-amber-50/50">
+                <td class="px-3 py-2 font-mono font-bold text-slate-700">${g.dia}</td>
+                <td class="px-3 py-2">
+                  <span class="font-mono text-[10px] font-extrabold text-blue-800">[${escHtml(g.codigo)}]</span>
+                  <span class="font-bold text-slate-900">${escHtml(g.cliente)}</span>
+                  <span class="block text-[10px] text-slate-500">${g.canales.map(c => escHtml(getCanalLabel(c))).join(' • ')}</span>
+                </td>
+                <td class="px-3 py-2 text-center">${getTipoProductoBadge(g.tipo)}</td>
+                <td class="px-3 py-2 text-center font-mono">${g.guias.join(', ')}</td>
+                <td class="px-3 py-2 text-right font-mono font-extrabold text-slate-900">${g.pavos}</td>
+                <td class="px-3 py-2 text-right font-mono text-slate-600">${g.kg.toFixed(2)}</td>
+                <td class="px-3 py-2">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${g.motivo === 'SIN_PEDIDO' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-900'}">${g.motivoTexto}</span>
+                </td>
+                <td class="px-3 py-2 text-center">
+                  <button onclick="m5RegistrarPedidoAtendido('${jsq(g.clave)}', '${g.tipo}', '${g.dia}')" class="px-2.5 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white text-[10px] font-bold">
+                    Registrar en Pedidos
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+          <tfoot class="bg-slate-100">
+            <tr>
+              <td colspan="4" class="px-3 py-2 text-[11px] font-extrabold uppercase text-slate-700">Total atendido sin pedido</td>
+              <td class="px-3 py-2 text-right font-mono font-extrabold text-slate-900">${totalPavos}</td>
+              <td colspan="3" class="px-3 py-2 text-[10px] text-slate-500">${grupos.length} cliente(s) por registrar</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>` : `
+      <div class="px-4 py-6 text-center text-xs text-slate-500">
+        Todas las guías entregadas del día tienen su pedido en M1.
+        <span class="block text-[10px] text-slate-400 mt-1">Cuando un cliente llega directo a planta sin pedido, la guía de M4 lo registra aquí automáticamente.</span>
+      </div>`}
+    </div>
+  `;
+}
+
 function renderModule5() {
   const cFilter = appState.ui.m5CanalFilter;
   const day = appState.activeDay;
@@ -7466,6 +7682,8 @@ function renderModule5() {
           ${m5TablaGuiasHTML(m5BaseDatosDatos())}
         </div>
       </div>
+
+      ${renderClientesSinPedido()}
 
       ${renderGuiasCampania()}
 
