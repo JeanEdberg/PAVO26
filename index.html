@@ -11239,13 +11239,18 @@ function renderM7Clientes() {
               ${varios.length ? varios.map((n, i) => `
                 <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
                   <span class="text-xs font-bold text-slate-800 truncate">${escHtml(n)}</span>
-                  <button onclick="m7DeleteClienteVarios(${i})" title="Quitar de la lista" class="text-red-600 hover:text-red-800 shrink-0">
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                  </button>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="m7RenombrarClienteVarios(${i})" title="Corregir el nombre" class="text-blue-700 hover:text-blue-900">
+                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="m7DeleteClienteVarios(${i})" title="Quitar de la lista" class="text-red-600 hover:text-red-800">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
                 </div>`).join('')
                 : '<p class="text-xs text-slate-500">Aún no hay nombres. Se agregan solos al registrar un pedido o guía del cliente 012.</p>'}
             </div>
-            <p class="px-3 pb-3 text-[10px] text-slate-500 leading-snug">Se ofrecen al escribir en la casilla "Nombre del cliente varios" para no repetir nombres.</p>
+            <p class="px-3 pb-3 text-[10px] text-slate-500 leading-snug">Se ofrecen al escribir en la casilla "Nombre del cliente varios" para no repetir nombres. Con el lápiz se corrige el nombre en todo lo registrado (pedidos, guías, abonos y su cuenta del Módulo 6).</p>
           </div>`;
         })()}
       </div>
@@ -11261,6 +11266,148 @@ function m7DeleteClienteVarios(indice) {
   registrarLog('CLIENTES', `Cliente varios "${nombre}" quitado de la lista.`);
   showToast(`"${nombre}" quitado de la lista de clientes varios.`, 'success');
   renderModuleOnly();
+}
+
+// Corregir el nombre de un cliente varios tiene que arrastrar todo lo ya registrado
+// (pedidos, guías, devoluciones, abonos y su cuenta de M6) para no partir la historia
+// en dos cuentas con el nombre mal escrito.
+function renombrarClienteVarios(viejo, nuevo) {
+  const de = normalizarNombreVarios(viejo);
+  const a = normalizarNombreVarios(nuevo);
+  if (!de || !a) return null;
+  const claveDe = claveNombreVarios(de);
+  if (claveDe === claveNombreVarios(a)) return null;
+
+  // Si el nombre correcto ya existe, se fusiona en él en vez de duplicarlo.
+  const destino = clienteVariosCanonico(a) || a;
+  const mismo = (valor) => {
+    const t = normalizarNombreVarios(valor);
+    return !!t && claveNombreVarios(t) === claveDe;
+  };
+  const variosDeTexto = (valor) => {
+    const t = normalizarNombreVarios(valor);
+    const i = t.indexOf(' - ');
+    return i >= 0 ? t.slice(i + 3).trim() : '';
+  };
+  const cambios = { nombres: 0, pedidos: 0, despachos: 0, abonos: 0, cuentas: 0 };
+
+  if (!Array.isArray(appState.clientesVarios)) appState.clientesVarios = [];
+  appState.clientesVarios = appState.clientesVarios.map(v => {
+    if (!mismo(nombreDeVarios(v))) return v;
+    cambios.nombres++;
+    return typeof v === 'string' ? destino : Object.assign({}, v, { nombre: destino });
+  });
+  const vistos = new Set();
+  appState.clientesVarios = appState.clientesVarios.filter(v => {
+    const k = claveNombreVarios(nombreDeVarios(v));
+    if (!k || vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+  if (!vistos.has(claveNombreVarios(destino))) {
+    appState.clientesVarios.push({ nombre: destino, creadoEn: appState.activeDay });
+  }
+
+  (appState.pedidos || []).forEach(p => {
+    let tocado = false;
+    if (mismo(p.clienteVarios)) { p.clienteVarios = destino; tocado = true; }
+    if (mismo(p.cliente) || mismo(variosDeTexto(p.cliente))) {
+      p.cliente = nombreClienteRegistro(p.codigo, destino);
+      tocado = true;
+    }
+    if (tocado) cambios.pedidos++;
+  });
+
+  (appState.despachos || []).forEach(d => {
+    let tocado = false;
+    if (mismo(d.clienteVarios)) { d.clienteVarios = destino; tocado = true; }
+    if (mismo(variosDeTexto(d.cliente))) {
+      d.cliente = nombreClienteRegistro(d.codigoCliente, destino);
+      tocado = true;
+    }
+    if (mismo(d.clienteVariosDescuento)) { d.clienteVariosDescuento = destino; tocado = true; }
+    if (mismo(variosDeTexto(d.clienteDescuento))) {
+      d.clienteDescuento = nombreClienteRegistro(d.codigoDescuento, destino);
+      tocado = true;
+    }
+    if (tocado) cambios.despachos++;
+  });
+
+  (appState.abonos || []).forEach(a => {
+    let tocado = false;
+    if (mismo(a.clienteVarios)) { a.clienteVarios = destino; tocado = true; }
+    if (mismo(variosDeTexto(a.cliente))) {
+      a.cliente = nombreClienteRegistro(a.codigo, destino);
+      tocado = true;
+    }
+    if (tocado) cambios.abonos++;
+  });
+
+  const cfg = appState.cuentasConfig || (appState.cuentasConfig = {});
+  Object.keys(cfg).forEach(k => {
+    const { codigo, varios } = m6SplitCuentaKey(k);
+    if (!varios || varios === '*' || !mismo(varios)) return;
+    const destinoKey = `${codigo}${SEP_CUENTA_VARIOS}${destino}`;
+    // Si el nombre correcto ya tenía cuenta, la suya manda y la vieja solo completa.
+    if (cfg[destinoKey]) cfg[destinoKey] = Object.assign(Object.assign({}, cfg[k]), cfg[destinoKey]);
+    else cfg[destinoKey] = cfg[k];
+    delete cfg[k];
+    cambios.cuentas++;
+  });
+
+  const seleccion = appState.ui.m6CodigoCliente;
+  if (seleccion) {
+    const { codigo, varios } = m6SplitCuentaKey(seleccion);
+    if (varios && varios !== '*' && mismo(varios)) {
+      appState.ui.m6CodigoCliente = `${codigo}${SEP_CUENTA_VARIOS}${destino}`;
+    }
+  }
+
+  return Object.assign({ destino }, cambios);
+}
+
+function m7RenombrarClienteVarios(indice) {
+  const viejo = clientesVariosRegistrados()[indice];
+  if (!viejo) return;
+  openModal('Renombrar cliente varios', `
+    <div class="space-y-3 text-xs">
+      <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+        <span class="block text-[10px] font-bold uppercase text-slate-500">Nombre registrado</span>
+        <span class="font-extrabold text-slate-900">${escHtml(viejo)}</span>
+      </div>
+      <label class="block">
+        <span class="block text-[11px] font-bold text-slate-600 mb-1">Nombre correcto</span>
+        <input id="m7VariosNuevo" value="${escAttr(viejo)}" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold uppercase" placeholder="NOMBRE Y APELLIDO" />
+      </label>
+      <p class="text-[11px] text-slate-500 leading-snug">Se corrige el nombre en los pedidos, guías, devoluciones, abonos y en su cuenta del Módulo 6. No se borra ningún movimiento ni se pierden los montos.</p>
+    </div>
+  `, `
+    <button onclick="closeModal()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600">Cancelar</button>
+    <button onclick="m7GuardarRenombreVarios(${indice})" class="px-3 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold">Guardar nombre</button>
+  `);
+}
+
+function m7GuardarRenombreVarios(indice) {
+  const viejo = clientesVariosRegistrados()[indice];
+  const input = document.getElementById('m7VariosNuevo');
+  const nuevo = normalizarNombreVarios(input ? input.value : '');
+  if (!viejo) { closeModal(); return; }
+  if (!nuevo) { showToast('Escribe el nombre correcto.', 'error'); return; }
+  const cambios = renombrarClienteVarios(viejo, nuevo);
+  closeModal();
+  if (!cambios) {
+    showToast('El nombre es el mismo, no hubo cambios.', 'info');
+    return;
+  }
+  const detalle = [
+    cambios.pedidos ? `${cambios.pedidos} pedido(s)` : '',
+    cambios.despachos ? `${cambios.despachos} guía(s)` : '',
+    cambios.abonos ? `${cambios.abonos} abono(s)` : '',
+    cambios.cuentas ? `${cambios.cuentas} cuenta(s)` : ''
+  ].filter(Boolean).join(', ');
+  registrarLog('CLIENTES', `Cliente varios renombrado: "${viejo}" → "${cambios.destino}"${detalle ? ` (${detalle})` : ''}`);
+  showToast(`"${viejo}" ahora es "${cambios.destino}".${detalle ? ` Se actualizaron ${detalle}.` : ''}`, 'success');
+  renderApp();
 }
 
 function m7AddCliente(e) {

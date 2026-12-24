@@ -154,6 +154,17 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
     `Venta Total`, `Abonado` y `Saldo Pend.`, o solo el producto elegido con
     bolsas/merma o jabas/tara.
 
+## Clientes varios (código 012): renombrar
+
+- M8 → "Clientes Varios": cada nombre tiene lápiz (`m7RenombrarClienteVarios`) y papelera
+  (`m7DeleteClienteVarios`).
+- `renombrarClienteVarios(viejo, nuevo)` corrige el nombre en todo lo registrado, porque cada
+  nombre varios es una cuenta propia (`012::NOMBRE`): lista `clientesVarios`, `pedidos`
+  (`clienteVarios` y el visible `cliente`), `despachos` (incluida la devolución:
+  `clienteVariosDescuento` / `clienteDescuento`), `abonos` y la llave de `cuentasConfig`.
+  Si el nombre correcto ya existe se fusiona (la cuenta destino manda y la vieja solo completa),
+  nunca se duplica ni se borra un movimiento. Devuelve el conteo de registros tocados.
+
 ## Día operativo (fecha de trabajo de cada equipo)
 
 - El día activo es de cada equipo (`localStorage['pavo26_dia_activo']`), no viaja en la nube.
