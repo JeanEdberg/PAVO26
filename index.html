@@ -9457,6 +9457,13 @@ function getEstadoCuentasM6() {
       if (mv.tipo === 'CARGO' && mv.tipoProducto && !tipos.includes(mv.tipoProducto)) tipos.push(mv.tipoProducto);
     });
     const abonos = movs.filter(mv => mv.tipo === 'ABONO');
+    let consumoFaenado = 0;
+    let consumoVivo = 0;
+    movs.forEach(mv => {
+      if (mv.tipo !== 'CARGO') return;
+      if (mv.tipoProducto === 'VIVO') consumoVivo += mv.monto;
+      else consumoFaenado += mv.monto;
+    });
     const saldo = Math.round((kpis.consumo - kpis.abonos - kpis.devoluciones) * 100) / 100;
     const { codigo, varios } = m6SplitCuentaKey(key);
     return {
@@ -9468,6 +9475,8 @@ function getEstadoCuentasM6() {
       guias: kpis.guias,
       pavos: kpis.pavos,
       consumo: kpis.consumo,
+      consumoFaenado,
+      consumoVivo,
       abonos: kpis.abonos,
       devoluciones: kpis.devoluciones,
       saldo,
@@ -9483,6 +9492,17 @@ function getEstadoCuentasM6() {
     return a.nombre.localeCompare(b.nombre, 'es');
   });
   return lista;
+}
+
+// Filtro y búsqueda de la vista, compartidos por la pantalla y el Excel.
+function m6CobranzaVisibles(lista) {
+  const filtro = appState.ui.m6CobranzaFiltro || 'TODOS';
+  const busca = String(appState.ui.m6CobranzaBusca || '').trim().toLowerCase();
+  return (lista || getEstadoCuentasM6()).filter(c => {
+    if (filtro === 'PENDIENTES' && c.cancelado) return false;
+    if (filtro === 'CANCELADOS' && !c.cancelado) return false;
+    return !busca || c.nombre.toLowerCase().includes(busca);
+  });
 }
 
 function m6AbrirExtracto(cuentaKey) {
@@ -9514,16 +9534,11 @@ function badgeEstadoCuenta(c) {
 function renderM6Cobranza() {
   const lista = getEstadoCuentasM6();
   const filtro = appState.ui.m6CobranzaFiltro || 'TODOS';
-  const busca = String(appState.ui.m6CobranzaBusca || '').trim().toLowerCase();
   const pendientes = lista.filter(c => !c.cancelado);
   const cancelados = lista.filter(c => c.cancelado);
   const porCobrar = pendientes.reduce((s, c) => s + c.saldo, 0);
 
-  const visibles = lista.filter(c => {
-    if (filtro === 'PENDIENTES' && c.cancelado) return false;
-    if (filtro === 'CANCELADOS' && !c.cancelado) return false;
-    return !busca || c.nombre.toLowerCase().includes(busca);
-  });
+  const visibles = m6CobranzaVisibles(lista);
 
   const chip = (valor, etiqueta, total, activo, color) => `
     <button onclick="m6SetCobranzaFiltro('${valor}')" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold border-2 transition ${activo ? color : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
@@ -9592,9 +9607,14 @@ function renderM6Cobranza() {
             ${chip('PENDIENTES', 'Falta cobrar', pendientes.length, filtro === 'PENDIENTES', 'bg-red-600 border-red-600 text-white')}
             ${chip('CANCELADOS', 'Cancelados', cancelados.length, filtro === 'CANCELADOS', 'bg-emerald-600 border-emerald-600 text-white')}
           </div>
-          <div class="relative">
-            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
-            <input id="m6CobranzaBusca" value="${escHtml(appState.ui.m6CobranzaBusca || '')}" oninput="filtroEnVivo('m6CobranzaBusca', m6SetBuscaCobranza)" placeholder="Buscar cliente..." class="w-full sm:w-56 pl-8 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold" />
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 sm:flex-none">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+              <input id="m6CobranzaBusca" value="${escHtml(appState.ui.m6CobranzaBusca || '')}" oninput="filtroEnVivo('m6CobranzaBusca', m6SetBuscaCobranza)" placeholder="Buscar cliente..." class="w-full sm:w-56 pl-8 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold" />
+            </div>
+            <button onclick="m6DescargarCobranzaExcel()" title="Descargar esta lista en Excel" class="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold shadow whitespace-nowrap">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i><span>Excel</span>
+            </button>
           </div>
         </div>
 
@@ -9626,6 +9646,111 @@ function renderM6Cobranza() {
       </div>
     </div>
   `;
+}
+
+// ---------------------------------------------- ESTADO DE CUENTAS EN EXCEL
+function m6CobranzaXlsxPartes() {
+  const E = XLSX_ESTILO;
+  const lista = getEstadoCuentasM6();
+  const visibles = m6CobranzaVisibles(lista);
+  const filtro = appState.ui.m6CobranzaFiltro || 'TODOS';
+  const busca = String(appState.ui.m6CobranzaBusca || '').trim();
+  const etiquetaFiltro = `${filtro === 'PENDIENTES' ? 'Falta cobrar' : filtro === 'CANCELADOS' ? 'Cancelados' : 'Todos'}${busca ? ` • búsqueda "${busca}"` : ''}`;
+  const usuario = (appState.sesion && appState.sesion.nombre) || 'sistema';
+  const generado = reportePedidosFechaHora(Date.now());
+  const cancelados = visibles.filter(c => c.cancelado).length;
+  const t = visibles.reduce((a, c) => {
+    a.guias += c.guias;
+    a.pavos += c.pavos;
+    a.consumo += c.consumo;
+    a.abonos += c.abonos;
+    a.devoluciones += c.devoluciones;
+    if (!c.cancelado) a.saldo += c.saldo;
+    a.faenado += c.consumoFaenado;
+    a.vivo += c.consumoVivo;
+    return a;
+  }, { guias: 0, pavos: 0, consumo: 0, abonos: 0, devoluciones: 0, saldo: 0, faenado: 0, vivo: 0 });
+
+  const encabezado = ['CÓDIGO', 'CLIENTE', 'PRODUCTO', 'GUÍAS', 'PAVOS', 'CONSUMO S/', 'ABONOS S/', 'DEVOLUCIONES S/', 'SALDO S/', 'ESTADO', 'ÚLT. ABONO'];
+
+  const filas = [
+    [{ v: '7POLLITOS - PAVO — ESTADO DE CUENTAS (COBRANZA)', s: E.titulo }],
+    [{ v: `Campaña 20/12 al 24/12 • Generado: ${generado} • Usuario: ${usuario}`, s: E.normal }],
+    [{ v: `Filtro: ${etiquetaFiltro} — ${visibles.length} de ${lista.length} clientes atendidos`, s: E.normal }],
+    [],
+    encabezado.map(h => ({ v: h, s: E.encabezado })),
+    ...visibles.map(c => [
+      { v: c.codigo, s: E.normal },
+      { v: c.nombre, s: E.normal },
+      { v: c.tipos.length ? c.tipos.map(x => (x === 'VIVO' ? 'VIVO' : 'FAENADO')).join(' + ') : '—', s: E.normal },
+      { v: c.guias, t: 'n', s: E.entero },
+      { v: c.pavos, t: 'n', s: E.entero },
+      { v: Number(c.consumo.toFixed(2)), t: 'n', s: E.dinero },
+      { v: Number(c.abonos.toFixed(2)), t: 'n', s: E.dinero },
+      { v: Number(c.devoluciones.toFixed(2)), t: 'n', s: E.dinero },
+      { v: Number(c.saldo.toFixed(2)), t: 'n', s: E.dinero },
+      { v: c.cancelado ? 'CANCELADO 100%' : 'DEBE', s: E.normal },
+      { v: c.ultimoAbono || '—', s: E.normal }
+    ]),
+    [
+      { v: `TOTALES (${visibles.length} clientes • ${cancelados} cancelados)`, s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: '', s: E.negrita },
+      { v: t.guias, t: 'n', s: E.negrita },
+      { v: t.pavos, t: 'n', s: E.negrita },
+      { v: Number(t.consumo.toFixed(2)), t: 'n', s: E.negrita },
+      { v: Number(t.abonos.toFixed(2)), t: 'n', s: E.negrita },
+      { v: Number(t.devoluciones.toFixed(2)), t: 'n', s: E.negrita },
+      { v: Number(t.saldo.toFixed(2)), t: 'n', s: E.negrita },
+      { v: 'POR COBRAR', s: E.negrita }
+    ],
+    [],
+    [{ v: 'Saldo = consumo − abonos − devoluciones, acumulado de toda la campaña. Verde: canceló al 100%. Rojo: aún debe.', s: E.normal }]
+  ];
+
+  const resumen = [
+    [{ v: '7POLLITOS - PAVO — RESUMEN DE COBRANZA', s: E.titulo }],
+    [{ v: `Generado: ${generado} • Usuario: ${usuario}`, s: E.normal }],
+    [],
+    ['CONCEPTO', 'VALOR'].map(h => ({ v: h, s: E.encabezado })),
+    [{ v: 'Clientes atendidos', s: E.normal }, { v: lista.length, t: 'n', s: E.entero }],
+    [{ v: 'Cancelaron al 100%', s: E.normal }, { v: lista.filter(c => c.cancelado).length, t: 'n', s: E.entero }],
+    [{ v: 'Aún deben', s: E.normal }, { v: lista.filter(c => !c.cancelado).length, t: 'n', s: E.entero }],
+    [{ v: 'Total por cobrar (S/)', s: E.negrita }, { v: Number(lista.filter(c => !c.cancelado).reduce((s, c) => s + c.saldo, 0).toFixed(2)), t: 'n', s: E.dinero }],
+    [],
+    ['PRODUCTO', 'CLIENTES', 'CONSUMO S/'].map(h => ({ v: h, s: E.encabezado })),
+    [{ v: 'Pavo faenado', s: E.normal }, { v: lista.filter(c => c.consumoFaenado > 0).length, t: 'n', s: E.entero }, { v: Number(t.faenado.toFixed(2)), t: 'n', s: E.dinero }],
+    [{ v: 'Pavo vivo', s: E.normal }, { v: lista.filter(c => c.consumoVivo > 0).length, t: 'n', s: E.entero }, { v: Number(t.vivo.toFixed(2)), t: 'n', s: E.dinero }],
+    [],
+    [{ v: 'Nota: el consumo por producto corresponde a los clientes del filtro aplicado en la hoja "Estado de Cuentas".', s: E.normal }]
+  ];
+
+  return xlsxCrear([
+    { nombre: 'Estado de Cuentas', filas, anchos: [9, 38, 18, 8, 8, 14, 14, 15, 14, 16, 12] },
+    { nombre: 'Resumen', filas: resumen, anchos: [30, 12, 16] }
+  ]);
+}
+
+function m6DescargarCobranzaExcel() {
+  const lista = getEstadoCuentasM6();
+  if (!lista.length) {
+    showToast('Todavía no hay clientes atendidos para exportar.', 'error');
+    return;
+  }
+  const visibles = m6CobranzaVisibles(lista);
+  if (!visibles.length) {
+    showToast('No hay clientes con el filtro actual.', 'error');
+    return;
+  }
+  const p = partesPeru();
+  descargarBinario(
+    `estado_cuentas_cobranza_${p.year}-${p.month}-${p.day}.xlsx`,
+    m6CobranzaXlsxPartes(),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
+  const porCobrar = visibles.filter(c => !c.cancelado).reduce((s, c) => s + c.saldo, 0);
+  registrarLog('M6', `Estado de cuentas (cobranza) en Excel: ${visibles.length} clientes, S/ ${fmtMoney(porCobrar)} por cobrar`);
+  showToast(`Excel descargado (${visibles.length} clientes, S/ ${fmtMoney(porCobrar)} por cobrar).`, 'success');
 }
 
 function renderModule6() {

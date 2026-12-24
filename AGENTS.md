@@ -167,6 +167,10 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   que sirve de indicador en vivo. No usa el filtro de día: el saldo es acumulado.
 - No lista devoluciones, anulados ni descarte (`CODIGOS_SIN_COBRANZA = ['011','013','089']`) ni
   clientes que solo dejaron abono sin guías. En móvil se dibuja como tarjetas; en escritorio, tabla.
+- Botón **Excel** (`m6DescargarCobranzaExcel` → `m6CobranzaXlsxPartes`, xlsx propio): hoja
+  "Estado de Cuentas" con la lista tal como está en pantalla (respeta filtro y búsqueda, con fila
+  de totales) y hoja "Resumen" (atendidos, cancelados, por cobrar y consumo por producto). El
+  filtro compartido vive en `m6CobranzaVisibles()` para que pantalla y archivo nunca difieran.
 
 ## Corregir el producto de una guía ya emitida (FAENADO / VIVO)
 
