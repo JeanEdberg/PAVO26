@@ -1541,9 +1541,29 @@ function selloPeru(fecha) {
   return `${p.year}${p.month}${p.day}-${p.hour}${p.minute}`;
 }
 
+// Fecha de referencia del día operativo. El reloj de un equipo puede estar mal
+// (un día atrasado) y entonces la app bloqueaba como "futuro" el día que la planta
+// ya está trabajando. Se toma la fecha del servidor (encabezado Date de Supabase);
+// si no hay internet se usa el reloj del equipo.
+let hoyServidorMs = 0;
+
+function registrarFechaServidor(resp) {
+  try {
+    const valor = resp && resp.headers && resp.headers.get ? resp.headers.get('date') : '';
+    const ms = valor ? Date.parse(valor) : 0;
+    if (!ms || isNaN(ms)) return false;
+    hoyServidorMs = ms;
+    return true;
+  } catch (e) { return false; }
+}
+
+function ahoraReferencia() {
+  return hoyServidorMs ? new Date(hoyServidorMs) : new Date();
+}
+
 // "Hoy" según Perú, como Date a medianoche local: así el corte de día es a las 00:00 de Lima.
 function hoyLocal() {
-  const p = partesPeru();
+  const p = partesPeru(ahoraReferencia());
   return new Date(parseInt(p.year, 10), parseInt(p.month, 10) - 1, parseInt(p.day, 10));
 }
 
@@ -1578,6 +1598,27 @@ function diaOperativoInicial() {
   return pasados.length ? pasados[pasados.length - 1].date : CAMPAIGN_DAYS[0].date;
 }
 
+// Cada equipo recuerda su día, pero si quedó atrás hay que abrir en el día de hoy:
+// si no, al día siguiente se siguen registrando matadas, guías y abonos en la fecha de ayer.
+function ajustarDiaAlOperativo() {
+  const operativo = diaOperativoInicial();
+  const actual = fechaCampañaADate(appState.activeDay);
+  const objetivo = fechaCampañaADate(operativo);
+  if (!actual || !objetivo) return false;
+  if (actual.getTime() >= objetivo.getTime()) return false;
+  appState.activeDay = operativo;
+  try { localStorage.setItem(LOCAL_DIA_KEY, operativo); } catch (e) { /* modo privado */ }
+  return true;
+}
+
+// Moverse de día no es exclusivo de Administración: cada uno trabaja en su fecha y
+// antes un colaborador quedaba clavado en el día que su equipo guardó la última vez.
+// Lo único reservado a Administración es abrir un día que todavía no llega.
+function puedeIrAlDia(fecha) {
+  if (puedeGestionarRegistros()) return true;
+  return !diaBloqueado(fecha);
+}
+
 function avisoDiaBloqueado(fecha) {
   const dia = fechaCampañaADate(fecha || appState.activeDay);
   const txt = dia
@@ -1595,10 +1636,12 @@ function selectorDiaHTML(id, seleccionado) {
 
 function bannerDiaFuturoHTML() {
   if (!diaBloqueado(appState.activeDay)) return '';
+  const referencia = fechaPeru(ahoraReferencia());
   return `
     <div class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-center gap-2.5">
       <i data-lucide="lock" class="w-4 h-4 shrink-0"></i>
-      <span><strong>Día futuro (${appState.activeDay}):</strong> no se pueden registrar movimientos nuevos. Puedes revisar, editar, anular o eliminar lo ya ingresado.</span>
+      <span><strong>Día futuro (${appState.activeDay}):</strong> no se pueden registrar movimientos nuevos. Puedes revisar, editar, anular o eliminar lo ya ingresado.
+      <span class="block text-[10px] text-amber-700 mt-0.5">Fecha de referencia: ${referencia} (si no es la fecha real, revisa el reloj del equipo o la conexión).</span></span>
     </div>`;
 }
 
@@ -2006,14 +2049,22 @@ function changeActiveUser(userId) {
 }
 
 function changeActiveDay(dayStr) {
-  if (!puedeGestionarRegistros()) {
-    showToast('Solo Administración puede cambiar el día activo.', 'error');
+  if (!esFechaCampana(dayStr)) {
+    showToast('Ese día no pertenece a la campaña 20/12 al 24/12.', 'error');
+    return;
+  }
+  if (diaBloqueado(dayStr) && !puedeGestionarRegistros()) {
+    avisoDiaBloqueado(dayStr);
     return;
   }
   appState.activeDay = dayStr;
   try { localStorage.setItem(LOCAL_DIA_KEY, dayStr); } catch (e) { /* modo privado */ }
   showToast(`Visualizando operaciones del día ${dayStr}`, 'info');
   renderApp();
+}
+
+function irAlDiaHoy() {
+  changeActiveDay(diaOperativoInicial());
 }
 
 function selectModule(modId) {
@@ -2074,22 +2125,28 @@ function renderNavigation() {
 
   const daysContainer = document.getElementById('campaignDaysBtns');
   if (daysContainer) {
-    const puedeCambiarDia = puedeGestionarRegistros();
+    const diaHoy = diaOperativoInicial();
+    const esHoy = appState.activeDay === diaHoy;
     daysContainer.innerHTML = CAMPAIGN_DAYS.map(d => {
       const active = appState.activeDay === d.date;
       const futuro = diaBloqueado(d.date);
-      const titulo = !puedeCambiarDia
-        ? `Día ${d.date} (solo Administración cambia el día activo)`
-        : (futuro ? 'Día futuro: solo lectura' : 'Día operativo');
+      const habilitado = puedeIrAlDia(d.date);
+      const titulo = !habilitado
+        ? `Día ${d.date}: todavía no llega (solo Administración puede abrirlo)`
+        : (futuro ? 'Día futuro: solo lectura' : (d.date === diaHoy ? 'Día de hoy: día operativo' : 'Día operativo'));
       const base = active
         ? 'bg-emerald-600 text-white shadow'
-        : `bg-slate-700/80 text-slate-300${puedeCambiarDia ? ' hover:bg-slate-700' : ''}`;
+        : `bg-slate-700/80 text-slate-300${habilitado ? ' hover:bg-slate-700' : ''}`;
       return `
-        <button ${puedeCambiarDia ? `onclick="changeActiveDay('${d.date}')"` : 'disabled'} title="${titulo}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${base} ${puedeCambiarDia ? 'cursor-pointer' : 'cursor-default'}">
+        <button ${habilitado ? `onclick="changeActiveDay('${d.date}')"` : 'disabled'} title="${titulo}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${base} ${habilitado ? 'cursor-pointer' : 'cursor-default opacity-60'}">
           ${futuro ? '🔒 ' : ''}${d.label}
         </button>
       `;
-    }).join('');
+    }).join('') + `
+      <button onclick="irAlDiaHoy()" title="Ir al día de hoy (${diaHoy})" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${esHoy ? 'bg-slate-700/60 text-emerald-300 cursor-default' : 'bg-emerald-700 text-white hover:bg-emerald-600'}">
+        Hoy
+      </button>
+    `;
   }
 
   const navContainer = document.getElementById('navTabsContainer');
@@ -12700,6 +12757,7 @@ function cargarEstadoLocal() {
     let dia = '';
     try { dia = localStorage.getItem(LOCAL_DIA_KEY) || doc.activeDay || ''; } catch (e) { dia = doc.activeDay || ''; }
     if (esFechaCampana(dia)) appState.activeDay = dia;
+    ajustarDiaAlOperativo();
     return true;
   } catch (e) { return false; }
 }
@@ -12822,6 +12880,7 @@ async function nubeInit() {
       auth: { persistSession: false }
     });
     await nubeCargar(true);
+    nubeSincronizarFechaServidor();
     nubeSuscribirRealtime();
     nubeVigilarCambios();
     await restaurarSesionAuth();
@@ -12899,6 +12958,25 @@ async function nubeCargar(silencioso, forzado) {
     showToast(tieneDatos ? 'Datos recargados desde Supabase.' : 'La nube está vacía: se subirá el estado actual.', tieneDatos ? 'success' : 'info');
   }
   return true;
+}
+
+// Consulta mínima solo para leer el encabezado Date: corrige equipos con el reloj
+// adelantado o atrasado y, si el día guardado quedó atrás, abre el día de hoy.
+async function nubeSincronizarFechaServidor() {
+  try {
+    const resp = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/app_estado?select=id&limit=1`, {
+      headers: { apikey: SUPABASE_CONFIG.key, Authorization: `Bearer ${SUPABASE_CONFIG.key}` },
+      cache: 'no-store'
+    });
+    const referenciaPrevia = hoyServidorMs;
+    if (!registrarFechaServidor(resp)) return false;
+    const cambioDia = ajustarDiaAlOperativo();
+    if (appState.sesion && appState.sesion.activa && (cambioDia || referenciaPrevia !== hoyServidorMs)) {
+      renderApp();
+      if (cambioDia) showToast(`La app abrió en el día de hoy (${appState.activeDay}).`, 'info');
+    }
+    return true;
+  } catch (e) { return false; }
 }
 
 async function nubeGuardar(serializado) {

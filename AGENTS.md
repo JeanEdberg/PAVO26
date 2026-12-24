@@ -154,6 +154,19 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
     `Venta Total`, `Abonado` y `Saldo Pend.`, o solo el producto elegido con
     bolsas/merma o jabas/tara.
 
+## Día operativo (fecha de trabajo de cada equipo)
+
+- El día activo es de cada equipo (`localStorage['pavo26_dia_activo']`), no viaja en la nube.
+- `ajustarDiaAlOperativo()` corre al cargar la copia local y al recibir la fecha del servidor: si el
+  día guardado quedó atrás abre el día de hoy. Antes un colaborador quedaba clavado en la fecha de ayer
+  (caso "no me deja entrar al 24/12") porque solo ADMIN podía cambiar de día.
+- `puedeIrAlDia()` + `changeActiveDay()`: cualquier usuario puede moverse entre días ya iniciados;
+  abrir un día que todavía no llega sigue siendo solo de ADMIN y ahí no se registra (`diaBloqueado`).
+  La barra de días incluye el atajo "Hoy" (`irAlDiaHoy`).
+- La fecha de corte sale de `ahoraReferencia()`: usa el encabezado `Date` del servidor de Supabase
+  (`registrarFechaServidor` / `nubeSincronizarFechaServidor`) y cae al reloj del equipo sin internet,
+  así un equipo con el reloj atrasado no bloquea el día real como "futuro".
+
 ## M5 - Exportaciones para la junta (Excel y PDF)
 
 - Cabecera oscura del acumulado: botón verde `m5GerencialExcel()` y botón ámbar `m5GerencialPDF()`.
