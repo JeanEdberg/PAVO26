@@ -154,6 +154,18 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
     `Venta Total`, `Abonado` y `Saldo Pend.`, o solo el producto elegido con
     bolsas/merma o jabas/tara.
 
+## Corregir el producto de una guía ya emitida (FAENADO / VIVO)
+
+- M4 → botón **Producto** en la tarjeta de la guía (y en el modal "Ver Guía"):
+  `m4CambiarTipoGuia` / `m4GuardarTipoGuia`, solo Administración.
+- Solo cambia `tipoProducto` y, en VIVO, `pesoJabaKg` (tara por jaba; **0 = sin tara**).
+  Pesos, bolsas, jabas, pavos, cliente, viaje y foto no se tocan: M2, M5, M6 y M7 se
+  recalculan solos. También actualiza el pedido de planta (`origen: 'PLANTA'`) que se creó
+  con esa guía y deja rastro en la bitácora con el neto y el precio resultantes.
+- `getDespachoTipoProducto(d)` busca el pedido de respaldo por **cliente** (código + nombre
+  varios, recuperando el nombre desde "CLIENTE VARIOS - X"): antes lo buscaba solo por código
+  y el pedido de un cliente varios definía el producto de todas las guías viejas del 012.
+
 ## Clientes varios (código 012): renombrar
 
 - M8 → "Clientes Varios": cada nombre tiene lápiz (`m7RenombrarClienteVarios`) y papelera

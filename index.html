@@ -1654,7 +1654,12 @@ function esDespachoVivo(d) {
 
 function getDespachoTipoProducto(d) {
   if (d.tipoProducto) return d.tipoProducto;
-  const ped = appState.pedidos.find(p => p.codigo === d.codigoCliente);
+  // Guías viejas sin tipo guardado: se busca el pedido del MISMO cliente (código +
+  // nombre varios). Buscando solo por código, el pedido de un cliente varios definía
+  // el producto de todos los demás del 012.
+  const varios = d.clienteVarios || nombreVariosDeRegistro(d);
+  const clave = claveClientePedido(d.codigoCliente, varios);
+  const ped = appState.pedidos.find(p => claveClientePedido(p.codigo, p.clienteVarios) === clave);
   return ped ? ped.tipoProducto : null;
 }
 
@@ -6399,6 +6404,7 @@ function renderModule4() {
               <div class="bg-white px-4 py-2 border-t border-slate-200 flex flex-wrap items-center gap-1.5">
                 <button onclick="abrirEditarDiaGuia('${d.id}')" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-800 text-[10px] font-bold">Editar día</button>
                 <button onclick="editarObservacionGuia('${d.id}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold">Observación</button>
+                <button onclick="m4CambiarTipoGuia('${d.id}')" title="Corregir el producto (faenado / vivo) de la guía" class="px-2 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-300 text-purple-800 text-[10px] font-bold">Producto</button>
                 ${estaAnulada(d)
                   ? `<button onclick="reactivarConAviso('despachos', '${d.id}', 'GUIA', 'la guía #${d.guiaInterna}')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10px] font-bold">Reactivar</button>`
                   : `<button onclick="abrirModalAnular('despachos', '${d.id}', 'Anular guía interna', 'La guía <strong>#${d.guiaInterna}</strong> de ${jsq(d.cliente)} quedará en rojo como <strong>ANULADO</strong> y sus pesos y pavos dejarán de sumar en el resumen y en la liquidación.', 'GUIA', 'la guía #${d.guiaInterna}')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 text-[10px] font-bold">Anular</button>`}
@@ -7325,6 +7331,87 @@ function confirmarMoverGuiasDelDia(carroKey) {
   showToast(`${lista.length} guías movidas al ${destino}.`, 'success');
 }
 
+// Una guía emitida con el producto equivocado se corrige sin volver a registrarla:
+// solo cambia el producto (y con VIVO la tara por jaba; 0 = sin tara). Los pesos,
+// bolsas, pavos, cliente y viaje quedan intactos, así que la cuenta, M2, M5 y M7
+// se recalculan solos.
+function m4CambiarTipoGuia(despId) {
+  const d = appState.despachos.find(x => x.id === despId);
+  if (!d) return;
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede cambiar el producto de una guía.', 'error');
+    return;
+  }
+  const actual = getDespachoTipoProducto(d) || 'FAENADO';
+  const liq = getGuiaLiquidacion(d);
+  const m = getDespachoMetrics(d);
+  const taraActual = actual === 'VIVO' ? Math.max(0, parseFloat(d.pesoJabaKg) || 0) : 0;
+  openModal(`Producto de la guía N° ${String(d.guiaInterna).padStart(6, '0')}`, `
+    <div class="space-y-3 text-xs">
+      <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 leading-relaxed">
+        <strong class="text-slate-900">${escHtml(d.cliente)}</strong> &bull; ${d.fecha} &bull; ${m.totalPavos} pavo(s) &bull; bruto ${liq.pesoBruto.toFixed(2)} kg
+        <span class="block text-[10px] text-slate-500 mt-0.5">Hoy figura como <strong>PAVO ${actual}</strong>: tara ${liq.tara.toFixed(2)} kg, neto ${liq.neto.toFixed(2)} kg a S/ ${liq.precioKg.toFixed(2)} = <strong>S/ ${fmtMoney(liq.monto)}</strong></span>
+      </div>
+      <label class="block">
+        <span class="block text-[11px] font-bold text-slate-600 mb-1">Producto correcto</span>
+        <select id="m4TipoProducto" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold">
+          <option value="FAENADO" ${actual === 'FAENADO' ? 'selected' : ''}>PAVO FAENADO</option>
+          <option value="VIVO" ${actual === 'VIVO' ? 'selected' : ''}>PAVO VIVO</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="block text-[11px] font-bold text-slate-600 mb-1">Tara por jaba (kg) &mdash; solo PAVO VIVO</span>
+        <input id="m4TipoTara" type="number" min="0" step="0.01" value="${taraActual}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold" />
+        <span class="block text-[10px] text-slate-500 mt-1">Deja <strong>0</strong> para corregirlo <strong>sin tara</strong>: no se descuenta peso de jabas.</span>
+      </label>
+      <p class="text-[11px] text-slate-500 leading-snug">No se tocan los pesos, bolsas, pavos, cliente ni el viaje. Solo cambia el producto, la tara y el precio por kilo que usa la cuenta.</p>
+    </div>
+  `, `
+    <button onclick="closeModal()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-600">Cancelar</button>
+    <button onclick="m4GuardarTipoGuia('${despId}')" class="px-3 py-1.5 rounded-lg bg-blue-800 hover:bg-blue-900 text-white text-xs font-bold">Guardar producto</button>
+  `);
+}
+
+function m4GuardarTipoGuia(despId) {
+  const d = appState.despachos.find(x => x.id === despId);
+  if (!d) return;
+  if (!puedeGestionarRegistros()) {
+    showToast('Solo Administración puede cambiar el producto de una guía.', 'error');
+    return;
+  }
+  const sel = document.getElementById('m4TipoProducto');
+  const tipo = sel && sel.value === 'VIVO' ? 'VIVO' : 'FAENADO';
+  const inputTara = document.getElementById('m4TipoTara');
+  const tara = tipo === 'VIVO' ? Math.max(0, parseFloat(inputTara ? inputTara.value : 0) || 0) : 0;
+
+  const antes = getDespachoTipoProducto(d) || 'FAENADO';
+  const taraAntes = antes === 'VIVO' ? Math.max(0, parseFloat(d.pesoJabaKg) || 0) : 0;
+  closeModal();
+  if (antes === tipo && Math.abs(taraAntes - tara) < 0.001) {
+    showToast('La guía ya está registrada con ese producto.', 'info');
+    return;
+  }
+
+  const guia = String(d.guiaInterna).padStart(6, '0');
+  d.tipoProducto = tipo;
+  d.pesoJabaKg = tipo === 'VIVO' ? tara : null;
+
+  // El pedido que se creó solo al registrar la guía debe seguir el mismo producto.
+  const claveGuia = claveClientePedido(d.codigoCliente, d.clienteVarios);
+  appState.pedidos.forEach(p => {
+    if (p.origen !== 'PLANTA' || p.tipoProducto === tipo) return;
+    if (claveClientePedido(p.codigo, p.clienteVarios) !== claveGuia) return;
+    if (!String(p.nota || '').includes(guia)) return;
+    p.tipoProducto = tipo;
+  });
+
+  const liq = getGuiaLiquidacion(d);
+  const detalle = tipo === 'VIVO' ? (tara > 0 ? `tara ${tara.toFixed(2)} kg por jaba` : 'sin tara') : 'sin tara de jabas';
+  registrarLog('M4', `Guía #${guia} pasó de PAVO ${antes} a PAVO ${tipo} (${detalle}): neto ${liq.neto.toFixed(2)} kg a S/ ${liq.precioKg.toFixed(2)}`);
+  showToast(`Guía #${guia} corregida a PAVO ${tipo} (${detalle}). Neto ${liq.neto.toFixed(2)} kg a S/ ${liq.precioKg.toFixed(2)} = S/ ${fmtMoney(liq.monto)}.`, 'success');
+  renderApp();
+}
+
 function editarObservacionGuia(despId) {
   if (!puedeGestionarRegistros()) {
     showToast('Solo Administración puede editar la observación.', 'error');
@@ -7525,6 +7612,7 @@ function openGuiaInternaModal(despId) {
      <button onclick="openChoferCaptureModal('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-800 font-bold text-xs">✏️ Editar guía</button>
      ${puedeGestionarRegistros() ? `<button onclick="abrirEditarDiaGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-blue-300 hover:bg-blue-50 text-blue-800 font-bold text-xs">Editar día</button>` : ''}
      ${puedeGestionarRegistros() ? `<button onclick="editarObservacionGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-xs">Observación</button>` : ''}
+     ${puedeGestionarRegistros() ? `<button onclick="m4CambiarTipoGuia('${d.id}')" class="px-4 py-2 rounded-lg bg-white border border-purple-300 hover:bg-purple-50 text-purple-800 font-bold text-xs">Producto</button>` : ''}
      <button onclick="imprimirGuiaInterna('${d.id}')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow flex items-center gap-1.5">
        <i data-lucide="printer" class="w-3.5 h-3.5"></i>
        <span>Imprimir / PDF</span>
