@@ -154,6 +154,20 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
     `Venta Total`, `Abonado` y `Saldo Pend.`, o solo el producto elegido con
     bolsas/merma o jabas/tara.
 
+## M6 → Estado de Cuentas (Cobranza)
+
+- Tercera vista del Módulo 6 (`m6SetVista('COBRANZA')` → `renderM6Cobranza`), con los datos de
+  `getEstadoCuentasM6()`: una fila por cuenta con guías de venta (código + nombre varios) y su
+  saldo acumulado de toda la campaña, calculado con `getExtractoM6` (consumo − abonos − devoluciones).
+- Verde `CANCELADO 100%` cuando el saldo es 0 (o a favor), rojo `DEBE` cuando falta cobrar.
+  Arriba: total por cobrar, cuántos cancelaron y cuántos deben. Filtros Todos / Falta cobrar /
+  Cancelados y buscador con `filtroEnVivo` (mantiene el foco). Orden: deudores primero, saldo
+  mayor arriba; los cancelados al final. Cada deudor tiene "Ver extracto" (`m6AbrirExtracto`).
+- Se recalcula con cada guía, abono o devolución (incluye el cambio que llega por realtime), así
+  que sirve de indicador en vivo. No usa el filtro de día: el saldo es acumulado.
+- No lista devoluciones, anulados ni descarte (`CODIGOS_SIN_COBRANZA = ['011','013','089']`) ni
+  clientes que solo dejaron abono sin guías. En móvil se dibuja como tarjetas; en escritorio, tabla.
+
 ## Corregir el producto de una guía ya emitida (FAENADO / VIVO)
 
 - M4 → botón **Producto** en la tarjeta de la guía (y en el modal "Ver Guía"):
