@@ -221,6 +221,23 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `.no-print` se ocultan al imprimir. Ambos registran `registrarLog('REPORTE', ...)`.
 - Al imprimir la app (`@media print`) se ocultan `.no-print`, `nav` y `aside`.
 
+## M5 - Excel detallado peso por peso (sábana de control)
+
+- En la misma cabecera: selector `Día Actual (<activeDay>)` / `Todos los Días (General 20-24/12)`
+  (`m5SetDetalleAlcance`, estado `appState.ui.m5DetalleAlcance`) y el botón verde
+  `📥 Excel Detallado (P1, P2...)` (`m5DescargarDetallePesos`).
+- Una fila por guía de `appState.despachos` del alcance elegido (incluye anuladas, marcadas
+  `ANULADO`, para control): `DIA | FECHA | CARRO | N° GUIA | COD | CLIENTES | P1..PMAX |
+  TOTAL PESO BRUTO`, con fila `TOTALES` al pie. DIA = `Jue`, FECHA = `24-Dic`, N° GUIA =
+  `#000123` (o `GP-<guiaPluma>` si la guía la tiene).
+- `P1..Pn` se calcula con `m5DetallePesosDatos().maxPesos` = la guía más larga del filtro con
+  mínimo 15, sin cortar pesos. Cada peso es una celda numérica.
+- El xlsx sale de `xlsxCrear` con los estilos nuevos de `XLSX_ESTILO.detalle`
+  (encabezado `#cbd5e1`, filas alternas `#e2e84b` / `#a7c9c9`, bordes negros finos) y
+  `congelarFilas` para dejar fijo el encabezado. Archivos:
+  `7POLLITOS_Detalle_Pesos_AAAA-MM-DD.xlsx` y `7POLLITOS_Detalle_Pesos_GENERAL_20_24_DIC.xlsx`.
+- Es solo lectura: no toca los cálculos de M5 (`getConsolidadoCampania` sigue siendo la fuente).
+
 ## Guías de DEVOLUCIÓN (código 011)
 
 - Como ANULADO (013), DEVOLUCION es un código interno del maestro (`CLIENTES_ESPECIALES`,
