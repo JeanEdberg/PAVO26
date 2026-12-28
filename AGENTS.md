@@ -228,15 +228,23 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   `📥 Excel Detallado (P1, P2...)` (`m5DescargarDetallePesos`).
 - Una fila por guía de `appState.despachos` del alcance elegido (incluye anuladas, marcadas
   `ANULADO`, para control): `DIA | FECHA | CARRO | N° GUIA | COD | CLIENTES | P1..PMAX |
-  TOTAL PESO BRUTO`, con fila `TOTALES` al pie. DIA = `Jue`, FECHA = `24-Dic`, N° GUIA =
+  # JABAS / BOLSAS | # PAVOS | PESO TOTAL | DSCTO TARA | DSCTO ADIC. | PESO NETO |
+  OBSERVACION`, con fila `GRAN TOTAL` al pie. DIA = `Jue`, FECHA = `24-Dic`, N° GUIA =
   `#000123` (o `GP-<guiaPluma>` si la guía la tiene).
 - `P1..Pn` se calcula con `m5DetallePesosDatos().maxPesos` = la guía más larga del filtro con
   mínimo 15, sin cortar pesos. Cada peso es una celda numérica.
-- El xlsx sale de `xlsxCrear` con los estilos nuevos de `XLSX_ESTILO.detalle`
-  (encabezado `#cbd5e1`, filas alternas `#e2e84b` / `#a7c9c9`, bordes negros finos) y
-  `congelarFilas` para dejar fijo el encabezado. Archivos:
+- Las columnas finales salen de los helpers centrales (nunca se recalculan a mano):
+  `# JABAS / BOLSAS` = `getDespachoMetrics().totalBolsas` (jabas del vivo / bolsas del faenado),
+  `# PAVOS` = `totalPavos`, `PESO TOTAL` = `getGuiaLiquidacion().pesoBruto`, `DSCTO TARA` =
+  `taraJabas` (jabas × kg por jaba; el faenado no lleva tara), `DSCTO ADIC.` = `descuentoKg`
+  (merma / buche / agua) y `PESO NETO` = bruto − tara − adicional. `OBSERVACION` lleva
+  `PAVO FAENADO` o `PAVO VIVO` (+ motivo de merma y `ANULADO`) para filtrar con Autofiltro.
+- El xlsx sale de `xlsxCrear` con los estilos de `XLSX_ESTILO.detalle` (encabezado `#cbd5e1`
+  para DIA..Pn y `#7aa8dc` para los totales, filas alternas `#ffff00` / `#ccf2f4`, bordes negros
+  finos) y `congelarFilas` para dejar fijo el encabezado. Archivos:
   `7POLLITOS_Detalle_Pesos_AAAA-MM-DD.xlsx` y `7POLLITOS_Detalle_Pesos_GENERAL_20_24_DIC.xlsx`.
 - Es solo lectura: no toca los cálculos de M5 (`getConsolidadoCampania` sigue siendo la fuente).
+  El `GRAN TOTAL` de la hoja sí incluye las anuladas (la nota al pie lo aclara).
 
 ## Guías de DEVOLUCIÓN (código 011)
 

@@ -2804,7 +2804,8 @@ function zipSinCompresion(archivos) {
 const XLSX_ESTILO = {
   normal: 0, titulo: 1, encabezado: 2, entero: 3, dinero: 4, negrita: 5, subtitulo: 6,
   // Planilla de control de pesos: relleno + bordes (ver XLSX_STYLES).
-  detalle: { encabezado: 7, filaA: 8, filaACentro: 9, filaB: 10, filaBCentro: 11, total: 12, totalCentro: 13 }
+  detalle: { encabezado: 7, filaA: 8, filaACentro: 9, filaB: 10, filaBCentro: 11,
+             total: 12, totalCentro: 13, encabezadoTotales: 14 }
 };
 
 const XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -2815,20 +2816,21 @@ const XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <font><b/><sz val="14"/><name val="Calibri"/></font>
 <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
 </fonts>
-<fills count="6">
+<fills count="7">
 <fill><patternFill patternType="none"/></fill>
 <fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FF1E293B"/><bgColor indexed="64"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFCBD5E1"/><bgColor indexed="64"/></patternFill></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FFE2E84B"/><bgColor indexed="64"/></patternFill></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FFA7C9C9"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFCCF2F4"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF7AA8DC"/><bgColor indexed="64"/></patternFill></fill>
 </fills>
 <borders count="2">
 <border><left/><right/><top/><bottom/><diagonal/></border>
 <border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="14">
+<cellXfs count="15">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="0" fontId="3" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
@@ -2841,8 +2843,9 @@ const XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
 <xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
-<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
-<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -8102,6 +8105,17 @@ function m5DetallePesoGuia(d) {
   return (d.pesos || []).reduce((a, w) => a + (parseFloat(w) || 0), 0);
 }
 
+function m5DetallePesoObservacion(d, tipo, taras) {
+  const partes = [tipo === 'VIVO' ? 'PAVO VIVO' : 'PAVO FAENADO'];
+  if (taras.descuentoKg > 0) {
+    const motivo = taras.descuentoMotivo || 'Descuento';
+    const nota = String(taras.descuentoNota || '').trim();
+    partes.push(nota ? `${motivo} ${nota}` : motivo);
+  }
+  if (estaAnulada(d)) partes.push('ANULADO');
+  return partes.join(' - ');
+}
+
 function m5DetallePesosFilas(datos) {
   const D = XLSX_ESTILO.detalle;
   const E = XLSX_ESTILO;
@@ -8109,7 +8123,9 @@ function m5DetallePesosFilas(datos) {
 
   const encabezado = ['DIA', 'FECHA', 'CARRO', 'N° GUIA', 'COD', 'CLIENTES'];
   for (let i = 1; i <= nCols; i++) encabezado.push(`P${i}`);
-  encabezado.push('TOTAL PESO BRUTO');
+  const primeras = encabezado.length;
+  const totalesCab = ['# JABAS / BOLSAS', '# PAVOS', 'PESO TOTAL', 'DSCTO TARA', 'DSCTO ADIC.', 'PESO NETO', 'OBSERVACION'];
+  const cabecera = encabezado.concat(totalesCab);
 
   const alcanceTxt = datos.alcance === 'DIA'
     ? `Día ${datos.dia}`
@@ -8120,19 +8136,21 @@ function m5DetallePesosFilas(datos) {
     [{ v: '7POLLITOS - PAVO — CONTROL DE GUÍAS Y PESADAS (DETALLE PESO POR PESO)', s: E.titulo }],
     [{ v: `${alcanceTxt} • ${datos.guias.length} guías • P1 a P${nCols} • Generado: ${fechaHoraPeru()} • Usuario: ${(appState.sesion && appState.sesion.nombre) || 'sistema'}`, s: E.normal }],
     [],
-    encabezado.map(t => ({ v: t, s: D.encabezado }))
+    cabecera.map((t, i) => ({ v: t, s: i < primeras ? D.encabezado : D.encabezadoTotales }))
   ];
 
   const totalesCol = new Array(nCols).fill(0);
-  let granTotal = 0;
+  const totales = { unidades: 0, pavos: 0, bruto: 0, tara: 0, adicional: 0, neto: 0 };
 
   datos.guias.forEach((d, idx) => {
     const pesos = d.pesos || [];
     const alterna = idx % 2 === 0;
     const texto = alterna ? D.filaA : D.filaB;
     const centro = alterna ? D.filaACentro : D.filaBCentro;
-    const suma = m5DetallePesoGuia(d);
-    granTotal += suma;
+    const taras = getGuiaTaras(d);
+    const m = getDespachoMetrics(d);
+    const liq = getGuiaLiquidacion(d);
+    const tipo = taras.tipo;
 
     const fila = [
       { v: m5DiaSemana(d.fecha), s: centro },
@@ -8153,12 +8171,29 @@ function m5DetallePesosFilas(datos) {
         fila.push({ v: n, t: 'n', s: centro });
       }
     }
-    fila.push({ v: Number(suma.toFixed(2)), t: 'n', s: centro });
+
+    // Jabas del pavo vivo (o bolsas del faenado): es la unidad sobre la que se calcula la tara.
+    const unidades = m.totalBolsas;
+    fila.push({ v: unidades, t: 'n', s: centro });
+    fila.push({ v: m.totalPavos, t: 'n', s: centro });
+    fila.push({ v: Number(liq.pesoBruto.toFixed(2)), t: 'n', s: centro });
+    fila.push({ v: Number(liq.taraJabas.toFixed(2)), t: 'n', s: centro });
+    fila.push({ v: Number(liq.descuentoKg.toFixed(2)), t: 'n', s: centro });
+    fila.push({ v: Number(liq.neto.toFixed(2)), t: 'n', s: centro });
+    fila.push({ v: m5DetallePesoObservacion(d, tipo, taras), s: texto });
+
+    totales.unidades += unidades;
+    totales.pavos += m.totalPavos;
+    totales.bruto += liq.pesoBruto;
+    totales.tara += liq.taraJabas;
+    totales.adicional += liq.descuentoKg;
+    totales.neto += liq.neto;
+
     filas.push(fila);
   });
 
   const filaTotal = [
-    { v: 'TOTALES', s: D.total },
+    { v: 'GRAN TOTAL', s: D.total },
     { v: '', s: D.totalCentro },
     { v: '', s: D.totalCentro },
     { v: `${datos.guias.length} guías`, s: D.totalCentro },
@@ -8166,17 +8201,25 @@ function m5DetallePesosFilas(datos) {
     { v: anuladas ? `${anuladas} anulada(s)` : '', s: D.total }
   ];
   totalesCol.forEach(t => filaTotal.push({ v: Number(t.toFixed(2)), t: 'n', s: D.totalCentro }));
-  filaTotal.push({ v: Number(granTotal.toFixed(2)), t: 'n', s: D.totalCentro });
+  filaTotal.push({ v: totales.unidades, t: 'n', s: D.totalCentro });
+  filaTotal.push({ v: totales.pavos, t: 'n', s: D.totalCentro });
+  filaTotal.push({ v: Number(totales.bruto.toFixed(2)), t: 'n', s: D.totalCentro });
+  filaTotal.push({ v: Number(totales.tara.toFixed(2)), t: 'n', s: D.totalCentro });
+  filaTotal.push({ v: Number(totales.adicional.toFixed(2)), t: 'n', s: D.totalCentro });
+  filaTotal.push({ v: Number(totales.neto.toFixed(2)), t: 'n', s: D.totalCentro });
+  filaTotal.push({ v: '', s: D.total });
   filas.push(filaTotal);
-  filas.push([]);
-  filas.push([{ v: 'Peso bruto = suma de los pesos pesados en cada guía. Las guías marcadas ANULADO se muestran para control y no suman en el resumen del Módulo 5.', s: E.normal }]);
 
-  return { filas, nCols };
+  filas.push([]);
+  filas.push([{ v: 'PESO NETO = PESO TOTAL − DSCTO TARA − DSCTO ADIC. DSCTO TARA: jabas × kg por jaba (pavo vivo); el pavo faenado no lleva tara. DSCTO ADIC.: merma / buche / agua registrada en la guía.', s: E.normal }]);
+  filas.push([{ v: 'Las guías marcadas ANULADO se muestran para control y no suman en el resumen del Módulo 5. Use el Autofiltro de la columna OBSERVACION para ver solo PAVO VIVO o PAVO FAENADO.', s: E.normal }]);
+
+  return { filas, nCols, primeras };
 }
 
 function m5DetallePesosXlsx(datos) {
   const { filas, nCols } = m5DetallePesosFilas(datos);
-  const anchos = [6, 10, 8, 11, 6, 34].concat(new Array(nCols).fill(8), [15]);
+  const anchos = [6, 10, 8, 11, 6, 34].concat(new Array(nCols).fill(8), [13, 9, 12, 12, 12, 12, 30]);
   return xlsxCrear([{ nombre: 'Detalle Pesos', filas, anchos, congelarFilas: 4 }]);
 }
 
