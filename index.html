@@ -9744,6 +9744,12 @@ function renderM6Cobranza() {
   const pendientes = lista.filter(c => !c.cancelado);
   const cancelados = lista.filter(c => c.cancelado);
   const porCobrar = pendientes.reduce((s, c) => s + c.saldo, 0);
+  const totalFacturado = lista.reduce((s, c) => s + c.consumo, 0);
+  const totalAbonado = lista.reduce((s, c) => s + c.abonos, 0);
+  // Sin ventas no hay avance posible: evita dividir entre cero.
+  const pctDe = (parte) => (totalFacturado > 0 ? Math.min(100, Math.max(0, (parte / totalFacturado) * 100)) : 0);
+  const pctCobrado = pctDe(totalAbonado);
+  const pctPendiente = pctDe(porCobrar);
 
   const visibles = m6CobranzaVisibles(lista);
 
@@ -9801,10 +9807,48 @@ function renderM6Cobranza() {
 
   return `
     <div class="space-y-4">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        ${m6Kpi('Total por cobrar', `S/ ${fmtMoney(porCobrar)}`, `${pendientes.length} cliente(s) con saldo`, 'text-red-700')}
-        ${m6Kpi('Cancelaron al 100%', `${cancelados.length}`, `de ${lista.length} clientes atendidos`, 'text-emerald-700')}
-        ${m6Kpi('Aún deben', `${pendientes.length}`, `de ${lista.length} clientes atendidos`, 'text-amber-700')}
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        ${kpiMonto('Total facturado / venta', totalFacturado, `${lista.length} cliente(s) atendidos`,
+          { fondo: 'bg-slate-900', borde: 'border-blue-800', etq: 'text-emerald-400', val: 'text-white', sub: 'text-slate-300' })}
+        ${kpiMonto('Total abonado / cobrado', totalAbonado, `${pctCobrado.toFixed(1)}% del total recaudado`,
+          { fondo: 'bg-emerald-600', borde: 'border-emerald-700', etq: 'text-emerald-100', val: 'text-white', sub: 'text-emerald-50' })}
+        ${kpiMonto('Total por cobrar', porCobrar, `${pendientes.length} cliente(s) con saldo &bull; ${pctPendiente.toFixed(1)}% pendiente`,
+          { fondo: 'bg-red-600', borde: 'border-red-700', etq: 'text-red-100', val: 'text-white', sub: 'text-red-50' })}
+        <div class="bg-white rounded-2xl p-3.5 shadow-md border border-slate-200">
+          <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Estado de clientes</span>
+          <div class="mt-1 flex flex-wrap items-baseline gap-x-2">
+            <span class="text-xl font-extrabold font-mono text-emerald-600">${cancelados.length}</span>
+            <span class="text-[11px] font-bold text-emerald-700">cancelaron</span>
+            <span class="text-slate-300">|</span>
+            <span class="text-xl font-extrabold font-mono text-amber-600">${pendientes.length}</span>
+            <span class="text-[11px] font-bold text-amber-700">aún deben</span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-1">de ${lista.length} clientes atendidos</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-2">
+          <span class="text-[11px] font-extrabold uppercase tracking-wide text-slate-700 flex items-center gap-1.5">
+            <i data-lucide="trending-up" class="w-3.5 h-3.5 text-emerald-600"></i>
+            Avance de Cobranza Total
+          </span>
+          <span class="text-[11px] font-bold text-slate-600">
+            <strong class="text-emerald-700">${pctCobrado.toFixed(1)}% cobrado</strong>
+            <span class="text-slate-400 mx-1">&bull;</span>
+            S/ ${fmtMoney(totalAbonado)} <span class="text-slate-400">de</span> S/ ${fmtMoney(totalFacturado)}
+          </span>
+        </div>
+        <div class="h-6 w-full rounded-full bg-slate-200 overflow-hidden flex">
+          <div class="h-full bg-emerald-500 flex items-center justify-end pr-2" style="width:${pctCobrado.toFixed(2)}%">
+            ${pctCobrado >= 14 ? `<span class="text-[10px] font-extrabold text-white">${pctCobrado.toFixed(1)}%</span>` : ''}
+          </div>
+          <div class="h-full bg-red-300/70" style="width:${(100 - pctCobrado).toFixed(2)}%"></div>
+        </div>
+        <div class="flex flex-wrap justify-between gap-x-3 text-[10px] font-semibold text-slate-500 mt-1.5">
+          <span class="text-emerald-700">Cobrado: S/ ${fmtMoney(totalAbonado)}</span>
+          <span class="text-red-700">Falta cobrar: S/ ${fmtMoney(porCobrar)}</span>
+        </div>
       </div>
 
       <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
@@ -9853,6 +9897,15 @@ function renderM6Cobranza() {
       </div>
     </div>
   `;
+}
+
+function kpiMonto(etiqueta, monto, sub, t) {
+  return `
+    <div class="${t.fondo} rounded-2xl p-3.5 shadow-md border ${t.borde}">
+      <span class="block text-[10px] font-bold uppercase tracking-wide ${t.etq}">${etiqueta}</span>
+      <div class="text-xl sm:text-2xl font-extrabold font-mono mt-1 ${t.val}">S/ ${fmtMoney(monto)}</div>
+      <div class="text-[11px] mt-1 ${t.sub}">${sub}</div>
+    </div>`;
 }
 
 // ---------------------------------------------- ESTADO DE CUENTAS EN EXCEL
