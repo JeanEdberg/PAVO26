@@ -1785,10 +1785,31 @@ function getGuiaLiquidacion(d) {
   };
 }
 
+// Una entrega gratuita / donación no es plata que entró: resta el saldo del cliente
+// pero no suma a la caja (Total Abonos).
+const FORMA_PAGO_GRATUITO = 'GRATUITO';
+
+function esAbonoGratuito(a) {
+  return String((a && a.formaPago) || '').trim().toUpperCase() === FORMA_PAGO_GRATUITO;
+}
+
 function getAbonosCliente(cuentaKey) {
   return appState.abonos
-    .filter(a => !estaAnulada(a) && m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios))
-    .reduce((s, a) => s + a.monto, 0);
+    .filter(a => !estaAnulada(a) && !esAbonoGratuito(a) && m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios))
+    .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
+}
+
+function getGratuitosCliente(cuentaKey) {
+  return appState.abonos
+    .filter(a => !estaAnulada(a) && esAbonoGratuito(a) && m6CoincideCuenta(cuentaKey, a.codigo, a.clienteVarios))
+    .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
+}
+
+// Total donado en un día de la campaña o en toda la campaña.
+function getGratuitosRango(dia) {
+  return appState.abonos
+    .filter(a => !estaAnulada(a) && esAbonoGratuito(a) && (!dia || dia === 'TODOS' || a.fecha === dia))
+    .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
 }
 
 function fmtMoney(n) {
@@ -1847,11 +1868,14 @@ function getConsolidadoCampania() {
       venta += l.monto;
     });
     const abonado = appState.abonos
-      .filter(a => a.fecha === date && !estaAnulada(a))
-      .reduce((s, a) => s + a.monto, 0);
+      .filter(a => a.fecha === date && !estaAnulada(a) && !esAbonoGratuito(a))
+      .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
     const devoluciones = appState.despachos
       .filter(d => d.fecha === date && !estaAnulada(d) && esDespachoDevolucion(d))
       .reduce((s, d) => s + m5MontoDevolucion(d), 0);
+    const gratuitos = appState.abonos
+      .filter(a => a.fecha === date && !estaAnulada(a) && esAbonoGratuito(a))
+      .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
     return {
       date,
       label,
@@ -1865,6 +1889,7 @@ function getConsolidadoCampania() {
       neto,
       venta,
       abonado,
+      gratuitos,
       devoluciones,
       faenado: m5CerrarProducto(faenado, venta),
       vivo: m5CerrarProducto(vivo, venta)
@@ -1875,28 +1900,35 @@ function getConsolidadoCampania() {
   // no solo de los días de campaña. La diferencia va en una fila propia para que la
   // tabla y los reportes sigan cuadrando.
   const abonadoRegistro = appState.abonos
-    .filter(a => !estaAnulada(a))
+    .filter(a => !estaAnulada(a) && !esAbonoGratuito(a))
     .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
   const abonadoDias = dias.reduce((s, d) => s + d.abonado, 0);
   const abonadoFuera = Math.round((abonadoRegistro - abonadoDias) * 100) / 100;
-  if (Math.abs(abonadoFuera) > 0.005) {
+  const gratuitoRegistro = appState.abonos
+    .filter(a => !estaAnulada(a) && esAbonoGratuito(a))
+    .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
+  const gratuitoDias = dias.reduce((s, d) => s + d.gratuitos, 0);
+  const gratuitoFuera = Math.round((gratuitoRegistro - gratuitoDias) * 100) / 100;
+  if (Math.abs(abonadoFuera) > 0.005 || Math.abs(gratuitoFuera) > 0.005) {
     dias.push({
       date: '',
       label: 'Abonos fuera de campaña',
       fuera: true,
       guias: 0, bolsas: 0, pavosFaenado: 0, pavosVivo: 0, pavos: 0,
-      bruto: 0, tara: 0, neto: 0, venta: 0, abonado: abonadoFuera, devoluciones: 0,
+      bruto: 0, tara: 0, neto: 0, venta: 0, abonado: abonadoFuera,
+      gratuitos: gratuitoFuera, devoluciones: 0,
       faenado: m5CerrarProducto(m5ProductoVacio(), 0),
       vivo: m5CerrarProducto(m5ProductoVacio(), 0)
     });
   }
 
-  let acumVenta = 0, acumAbonado = 0, acumDevoluciones = 0;
+  let acumVenta = 0, acumAbonado = 0, acumGratuito = 0, acumDevoluciones = 0;
   dias.forEach(d => {
     acumVenta += d.venta;
     acumAbonado += d.abonado;
+    acumGratuito += d.gratuitos;
     acumDevoluciones += d.devoluciones;
-    d.saldo = acumVenta - acumAbonado - acumDevoluciones;
+    d.saldo = acumVenta - acumAbonado - acumGratuito - acumDevoluciones;
   });
 
   const total = dias.reduce((acc, d) => {
@@ -1910,16 +1942,17 @@ function getConsolidadoCampania() {
     acc.neto += d.neto;
     acc.venta += d.venta;
     acc.abonado += d.abonado;
+    acc.gratuitos += d.gratuitos;
     acc.devoluciones += d.devoluciones;
     ['guias', 'entregadas', 'bolsas', 'pavos', 'bruto', 'taraJabas', 'descuentoKg', 'neto', 'venta']
       .forEach(k => { acc.faenado[k] += d.faenado[k]; acc.vivo[k] += d.vivo[k]; });
     return acc;
   }, Object.assign({
     guias: 0, bolsas: 0, pavosFaenado: 0, pavosVivo: 0, pavos: 0,
-    bruto: 0, tara: 0, neto: 0, venta: 0, abonado: 0, devoluciones: 0,
+    bruto: 0, tara: 0, neto: 0, venta: 0, abonado: 0, gratuitos: 0, devoluciones: 0,
     faenado: m5ProductoVacio(), vivo: m5ProductoVacio()
   }));
-  total.saldo = total.venta - total.abonado - total.devoluciones;
+  total.saldo = total.venta - total.abonado - total.gratuitos - total.devoluciones;
   m5CerrarProducto(total.faenado, total.venta);
   m5CerrarProducto(total.vivo, total.venta);
 
@@ -7740,7 +7773,8 @@ function m5GerencialExcel(datos) {
     [{ v: 'Tara / descuentos (kg)', s: E.normal }, { v: f2(total.tara), t: 'n', s: E.dinero }],
     [{ v: 'Peso neto liquidable (kg)', s: E.negrita }, { v: f2(total.neto), t: 'n', s: E.negrita }],
     [{ v: 'Venta total (S/)', s: E.negrita }, { v: f2(total.venta), t: 'n', s: E.negrita }],
-    [{ v: 'Abonado / cobrado (S/)', s: E.normal }, { v: f2(total.abonado), t: 'n', s: E.dinero }],
+    [{ v: 'Abonado / cobrado (S/) — dinero real', s: E.normal }, { v: f2(total.abonado), t: 'n', s: E.dinero }],
+    [{ v: 'Gratuito / donación (S/)', s: E.normal }, { v: f2(total.gratuitos), t: 'n', s: E.dinero }],
     [{ v: 'Saldo pendiente (S/)', s: E.negrita }, { v: f2(total.saldo), t: 'n', s: E.negrita }],
     [],
     [{ v: 'Las guías anuladas y las de devolución no suman. Los precios por kg son los del cliente configurados en el Módulo 6.', s: E.normal }]
@@ -7839,6 +7873,7 @@ function m5GerencialExcel(datos) {
       { v: 'VENTA VIVO (S/)', s: E.encabezado },
       { v: 'VENTA TOTAL (S/)', s: E.encabezado },
       { v: 'ABONADO (S/)', s: E.encabezado },
+      { v: 'GRATUITO (S/)', s: E.encabezado },
       { v: 'DEVOLUC. (S/)', s: E.encabezado },
       { v: 'SALDO PEND. (S/)', s: E.encabezado }
     ],
@@ -7853,6 +7888,7 @@ function m5GerencialExcel(datos) {
       { v: f2(d.vivo.venta), t: 'n', s: E.dinero },
       { v: f2(d.venta), t: 'n', s: E.negrita },
       { v: f2(d.abonado), t: 'n', s: E.dinero },
+      { v: f2(d.gratuitos), t: 'n', s: E.dinero },
       { v: f2(d.devoluciones), t: 'n', s: E.dinero },
       { v: f2(d.saldo), t: 'n', s: E.dinero }
     ]),
@@ -7867,6 +7903,7 @@ function m5GerencialExcel(datos) {
       { v: f2(total.vivo.venta), t: 'n', s: E.negrita },
       { v: f2(total.venta), t: 'n', s: E.negrita },
       { v: f2(total.abonado), t: 'n', s: E.negrita },
+      { v: f2(total.gratuitos), t: 'n', s: E.negrita },
       { v: f2(total.devoluciones), t: 'n', s: E.negrita },
       { v: f2(total.saldo), t: 'n', s: E.negrita }
     ]
@@ -7956,8 +7993,9 @@ function m5GerencialPDF(datos) {
         ${kpi('Tara / descuentos', `-${f2(total.tara)} kg`, 'jabas + merma')}
         ${kpi('Peso neto', `${f2(total.neto)} kg`, 'base de liquidación')}
         ${kpi('Venta total', ingreso(total.venta), 'peso neto × precio')}
-        ${kpi('Abonado', ingreso(total.abonado), 'cobrado en M6')}
-        ${kpi('Saldo pendiente', ingreso(total.saldo), 'venta − abonos')}
+        ${kpi('Abonado (dinero real)', ingreso(total.abonado), 'cobrado en M6')}
+        ${kpi('Gratuito / Donación', ingreso(total.gratuitos), 'no suma a la caja')}
+        ${kpi('Saldo pendiente', ingreso(total.saldo), 'venta − abonos − gratuito − devoluc.')}
       </section>
 
       <section class="cards">
@@ -7980,6 +8018,7 @@ function m5GerencialPDF(datos) {
               <th class="r">Venta vivo S/</th>
               <th class="r">Venta total S/</th>
               <th class="r">Abonado S/</th>
+              <th class="r">Gratuito S/</th>
               <th class="r">Devoluc. S/</th>
               <th class="r">Saldo pend. S/</th>
             </tr>
@@ -7997,6 +8036,7 @@ function m5GerencialPDF(datos) {
                 <td class="r">${fmtMoney(d.vivo.venta)}</td>
                 <td class="r b">${fmtMoney(d.venta)}</td>
                 <td class="r">${fmtMoney(d.abonado)}</td>
+                <td class="r">${d.gratuitos > 0 ? fmtMoney(d.gratuitos) : '—'}</td>
                 <td class="r">${d.devoluciones > 0 ? '-' + fmtMoney(d.devoluciones) : '—'}</td>
                 <td class="r">${fmtMoney(d.saldo)}</td>
               </tr>`).join('')}
@@ -8013,6 +8053,7 @@ function m5GerencialPDF(datos) {
               <td class="r">${fmtMoney(total.vivo.venta)}</td>
               <td class="r">${fmtMoney(total.venta)}</td>
               <td class="r">${fmtMoney(total.abonado)}</td>
+              <td class="r">${total.gratuitos > 0 ? fmtMoney(total.gratuitos) : '—'}</td>
               <td class="r">${total.devoluciones > 0 ? '-' + fmtMoney(total.devoluciones) : '—'}</td>
               <td class="r">${fmtMoney(total.saldo)}</td>
             </tr>
@@ -8378,6 +8419,7 @@ function renderConsolidadoCampania() {
           <th class="px-3 py-3 text-right bg-amber-950 text-amber-300">Venta Vivo S/</th>
           <th class="px-3 py-3 text-right bg-emerald-950 text-emerald-300">Venta Total S/</th>
           <th class="px-3 py-3 text-right">Abonado S/</th>
+          <th class="px-3 py-3 text-right">Gratuito S/</th>
           <th class="px-3 py-3 text-right">Devoluc. S/</th>
           <th class="px-3 py-3 text-right">Saldo Pend. S/</th>
         </tr>
@@ -8395,6 +8437,7 @@ function renderConsolidadoCampania() {
             <td class="px-3 py-2.5 text-right font-mono font-bold bg-amber-50/50">S/ ${fmtMoney(d.vivo.venta)}</td>
             <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/50">S/ ${fmtMoney(d.venta)}</td>
             <td class="px-3 py-2.5 text-right font-mono font-bold text-emerald-700">S/ ${fmtMoney(d.abonado)}</td>
+            <td class="px-3 py-2.5 text-right font-mono ${d.gratuitos > 0 ? 'font-bold text-fuchsia-700' : 'text-slate-400'}">${d.gratuitos > 0 ? `S/ ${fmtMoney(d.gratuitos)}` : '—'}</td>
             <td class="px-3 py-2.5 text-right font-mono text-red-600">${d.devoluciones > 0 ? `- S/ ${fmtMoney(d.devoluciones)}` : '—'}</td>
             <td class="px-3 py-2.5 text-right font-mono font-bold ${d.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(d.saldo)}</td>
           </tr>
@@ -8412,6 +8455,7 @@ function renderConsolidadoCampania() {
           <td class="px-3 py-3 text-right font-mono bg-amber-100/70">S/ ${fmtMoney(total.vivo.venta)}</td>
           <td class="px-3 py-3 text-right font-mono font-extrabold text-base bg-emerald-100/70">S/ ${fmtMoney(total.venta)}</td>
           <td class="px-3 py-3 text-right font-mono text-emerald-700">S/ ${fmtMoney(total.abonado)}</td>
+          <td class="px-3 py-3 text-right font-mono ${total.gratuitos > 0 ? 'text-fuchsia-700' : ''}">${total.gratuitos > 0 ? `S/ ${fmtMoney(total.gratuitos)}` : '—'}</td>
           <td class="px-3 py-3 text-right font-mono text-red-600">${total.devoluciones > 0 ? `- S/ ${fmtMoney(total.devoluciones)}` : '—'}</td>
           <td class="px-3 py-3 text-right font-mono text-base ${total.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(total.saldo)}</td>
         </tr>
@@ -8517,11 +8561,16 @@ function renderConsolidadoCampania() {
           ${card('Tara + descuentos', `<span class="text-red-600">-${total.tara.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`, 'Jabas (vivo) + merma (faenado)')}
           ${card('Peso neto', `<span class="text-blue-950">${total.neto.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`, 'Base de liquidación')}
           ${card('Venta total', `<span class="text-emerald-700">S/ ${fmtMoney(total.venta)}</span>`, 'Peso neto × precio x kg', 'text-xl')}
-          ${card('Abonado / cobrado', `<span class="text-emerald-700">S/ ${fmtMoney(total.abonado)}</span>`, 'Registro de abonos Mód. 6 (todas las fechas)', 'text-xl')}
-          <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-md border border-blue-800">
+          ${card('Abonado / cobrado', `<span class="text-emerald-700">S/ ${fmtMoney(total.abonado)}</span>`, 'Dinero real cobrado (Mód. 6)', 'text-xl')}
+          <div class="bg-fuchsia-50 p-4 rounded-2xl shadow-sm border border-fuchsia-300">
+            <span class="text-[10px] font-bold uppercase text-fuchsia-700 block">Gratuito / Donación</span>
+            <div class="text-xl font-extrabold mt-1 text-fuchsia-900">S/ ${fmtMoney(total.gratuitos)}</div>
+            <div class="text-[11px] text-fuchsia-700 mt-1">Entregas gratuitas (no suman a la caja)</div>
+          </div>
+          <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-md border border-blue-800 lg:col-span-2">
             <span class="text-[10px] font-bold uppercase text-emerald-400 block">Saldo pendiente</span>
             <div class="text-xl font-extrabold mt-1 ${total.saldo > 0 ? 'text-amber-300' : 'text-emerald-300'}">S/ ${fmtMoney(total.saldo)}</div>
-            <div class="text-[11px] text-slate-400 mt-1">Venta − abonos − devoluciones</div>
+            <div class="text-[11px] text-slate-400 mt-1">Venta − abonos − gratuito − devoluciones</div>
           </div>
         </div>
 
@@ -9468,6 +9517,8 @@ function m5ImprimirBaseDatos(datos) {
 // ============================================================================
 
 const M6_FORMAS_PAGO = ['TRANSFERENCIA', 'YAPE', 'PLIN', 'EFECTIVO'];
+// El formulario de abonos ofrece además la entrega gratuita / donación.
+const M6_FORMAS_PAGO_FORM = M6_FORMAS_PAGO.concat([FORMA_PAGO_GRATUITO]);
 
 // Fecha interna del sistema: DD/MM/YYYY. Un <input type="date"> entrega
 // YYYY-MM-DD, así que se convierte al guardar para que el orden cronológico
@@ -9644,6 +9695,7 @@ function getExtractoM6(cuentaKey) {
       fecha: a.fecha,
       orden: 1,
       formaPago: a.formaPago || 'EFECTIVO',
+      gratuito: esAbonoGratuito(a),
       operacion: a.operacion || '',
       nota: a.nota || '',
       monto: a.monto,
@@ -9668,13 +9720,15 @@ function getExtractoM6(cuentaKey) {
     } else if (mv.tipo === 'DEVOLUCION') {
       acc.devoluciones += mv.monto;
       acc.pavosDevueltos += mv.pavos;
+    } else if (mv.gratuito) {
+      acc.gratuitos += mv.monto;
     } else {
       acc.abonos += mv.monto;
     }
     return acc;
-  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0, devoluciones: 0, pavosDevueltos: 0 });
+  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0, gratuitos: 0, devoluciones: 0, pavosDevueltos: 0 });
 
-  kpis.saldo = kpis.consumo - kpis.abonos - kpis.devoluciones;
+  kpis.saldo = kpis.consumo - kpis.abonos - kpis.gratuitos - kpis.devoluciones;
 
   return { cfg, movs, kpis };
 }
@@ -9717,7 +9771,7 @@ function getEstadoCuentasM6() {
       if (mv.tipoProducto === 'VIVO') consumoVivo += mv.monto;
       else consumoFaenado += mv.monto;
     });
-    const saldo = Math.round((kpis.consumo - kpis.abonos - kpis.devoluciones) * 100) / 100;
+    const saldo = Math.round((kpis.consumo - kpis.abonos - kpis.gratuitos - kpis.devoluciones) * 100) / 100;
     const { codigo, varios } = m6SplitCuentaKey(key);
     return {
       key,
@@ -9731,6 +9785,7 @@ function getEstadoCuentasM6() {
       consumoFaenado,
       consumoVivo,
       abonos: kpis.abonos,
+      gratuitos: kpis.gratuitos,
       devoluciones: kpis.devoluciones,
       saldo,
       cancelado: saldo <= 0.005,
@@ -9774,6 +9829,11 @@ function m6SetBuscaCobranza(texto) {
 }
 
 function badgeEstadoCuenta(c) {
+  if (c.cancelado && c.gratuitos > 0.005) {
+    return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-fuchsia-600 text-white shadow-sm whitespace-nowrap">
+      <i data-lucide="gift" class="w-3 h-3"></i><span>CANCELADO / GRATUITO</span>
+    </span>`;
+  }
   if (c.cancelado) {
     return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white shadow-sm whitespace-nowrap">
       <i data-lucide="check" class="w-3 h-3"></i><span>CANCELADO 100%</span>
@@ -9795,6 +9855,8 @@ function renderM6Cobranza() {
   const conSaldo = pendientes.filter(c => c.saldo > 0.005).length;
   const totalFacturado = lista.reduce((s, c) => s + c.consumo, 0);
   const totalAbonado = lista.reduce((s, c) => s + c.abonos, 0);
+  const totalGratuitos = lista.reduce((s, c) => s + (c.gratuitos || 0), 0);
+  const cuentasConGratuito = lista.filter(c => (c.gratuitos || 0) > 0.005).length;
   // Sin ventas no hay avance posible: evita dividir entre cero.
   const pctDe = (parte) => (totalFacturado > 0 ? Math.min(100, Math.max(0, (parte / totalFacturado) * 100)) : 0);
   const pctCobrado = pctDe(totalAbonado);
@@ -9842,6 +9904,7 @@ function renderM6Cobranza() {
       </td>
       <td class="px-3 py-2.5 text-right font-mono text-xs text-slate-700 whitespace-nowrap">S/ ${fmtMoney(c.consumo)}</td>
       <td class="px-3 py-2.5 text-right font-mono text-xs text-emerald-700 whitespace-nowrap">${c.abonos > 0 ? `- S/ ${fmtMoney(c.abonos)}` : '<span class="text-slate-300">—</span>'}</td>
+      <td class="px-3 py-2.5 text-right font-mono text-xs ${c.gratuitos > 0 ? 'font-bold text-fuchsia-700' : ''} whitespace-nowrap">${c.gratuitos > 0 ? `- S/ ${fmtMoney(c.gratuitos)}` : '<span class="text-slate-300">—</span>'}</td>
       <td class="px-3 py-2.5 text-right font-mono text-xs text-amber-700 whitespace-nowrap">${c.devoluciones > 0 ? `- S/ ${fmtMoney(c.devoluciones)}` : '<span class="text-slate-300">—</span>'}</td>
       <td class="px-3 py-2.5 text-right font-mono font-extrabold whitespace-nowrap ${c.cancelado ? 'text-emerald-700' : 'text-red-700'}">
         S/ ${fmtMoney(Math.abs(c.saldo))}
@@ -9856,13 +9919,15 @@ function renderM6Cobranza() {
 
   return `
     <div class="space-y-4">
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
         ${kpiMonto('Total facturado / venta', totalFacturado, `${lista.length} cliente(s) atendidos`,
           { fondo: 'bg-slate-900', borde: 'border-blue-800', etq: 'text-emerald-400', val: 'text-white', sub: 'text-slate-300' })}
         ${kpiMonto('Total abonado / cobrado', totalAbonado, `${pctCobrado.toFixed(1)}% del total recaudado`,
           { fondo: 'bg-emerald-600', borde: 'border-emerald-700', etq: 'text-emerald-100', val: 'text-white', sub: 'text-emerald-50' })}
         ${kpiMonto('Total por cobrar', porCobrar, `${conSaldo} cliente(s) con saldo &bull; ${pctPendiente.toFixed(1)}% pendiente`,
           { fondo: 'bg-red-600', borde: 'border-red-700', etq: 'text-red-100', val: 'text-white', sub: 'text-red-50' })}
+        ${kpiMonto('Total gratuito / donación', totalGratuitos, `${cuentasConGratuito} cuenta(s) con donación`,
+          { fondo: 'bg-fuchsia-600', borde: 'border-fuchsia-700', etq: 'text-fuchsia-100', val: 'text-white', sub: 'text-fuchsia-50' })}
         <div class="bg-white rounded-2xl p-3.5 shadow-md border border-slate-200">
           <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Estado de clientes</span>
           <div class="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -9929,6 +9994,7 @@ function renderM6Cobranza() {
                 <th class="px-3 py-2">Cliente</th>
                 <th class="px-3 py-2 text-right">Consumo</th>
                 <th class="px-3 py-2 text-right">Abonos</th>
+                <th class="px-3 py-2 text-right">Gratuito</th>
                 <th class="px-3 py-2 text-right">Devoluc.</th>
                 <th class="px-3 py-2 text-right">Saldo</th>
                 <th class="px-3 py-2 pr-5 text-right">Estado de cuenta</th>
@@ -9973,14 +10039,15 @@ function m6CobranzaXlsxPartes() {
     a.pavos += c.pavos;
     a.consumo += c.consumo;
     a.abonos += c.abonos;
+    a.gratuitos += c.gratuitos || 0;
     a.devoluciones += c.devoluciones;
     if (!c.cancelado) a.saldo += c.saldo;
     a.faenado += c.consumoFaenado;
     a.vivo += c.consumoVivo;
     return a;
-  }, { guias: 0, pavos: 0, consumo: 0, abonos: 0, devoluciones: 0, saldo: 0, faenado: 0, vivo: 0 });
+  }, { guias: 0, pavos: 0, consumo: 0, abonos: 0, gratuitos: 0, devoluciones: 0, saldo: 0, faenado: 0, vivo: 0 });
 
-  const encabezado = ['CÓDIGO', 'CLIENTE', 'PRODUCTO', 'GUÍAS', 'PAVOS', 'CONSUMO S/', 'ABONOS S/', 'DEVOLUCIONES S/', 'SALDO S/', 'ESTADO', 'ÚLT. ABONO'];
+  const encabezado = ['CÓDIGO', 'CLIENTE', 'PRODUCTO', 'GUÍAS', 'PAVOS', 'CONSUMO S/', 'ABONOS S/', 'GRATUITO S/', 'DEVOLUCIONES S/', 'SALDO S/', 'ESTADO', 'ÚLT. ABONO'];
 
   const filas = [
     [{ v: '7POLLITOS - PAVO — ESTADO DE CUENTAS (COBRANZA)', s: E.titulo }],
@@ -9996,6 +10063,7 @@ function m6CobranzaXlsxPartes() {
       { v: c.pavos, t: 'n', s: E.entero },
       { v: Number(c.consumo.toFixed(2)), t: 'n', s: E.dinero },
       { v: Number(c.abonos.toFixed(2)), t: 'n', s: E.dinero },
+      { v: Number((c.gratuitos || 0).toFixed(2)), t: 'n', s: E.dinero },
       { v: Number(c.devoluciones.toFixed(2)), t: 'n', s: E.dinero },
       { v: Number(c.saldo.toFixed(2)), t: 'n', s: E.dinero },
       { v: c.cancelado ? 'CANCELADO 100%' : 'DEBE', s: E.normal },
@@ -10009,12 +10077,13 @@ function m6CobranzaXlsxPartes() {
       { v: t.pavos, t: 'n', s: E.negrita },
       { v: Number(t.consumo.toFixed(2)), t: 'n', s: E.negrita },
       { v: Number(t.abonos.toFixed(2)), t: 'n', s: E.negrita },
+      { v: Number(t.gratuitos.toFixed(2)), t: 'n', s: E.negrita },
       { v: Number(t.devoluciones.toFixed(2)), t: 'n', s: E.negrita },
       { v: Number(t.saldo.toFixed(2)), t: 'n', s: E.negrita },
       { v: 'POR COBRAR', s: E.negrita }
     ],
     [],
-    [{ v: 'Saldo = consumo − abonos − devoluciones, acumulado de toda la campaña. Verde: canceló al 100%. Rojo: aún debe.', s: E.normal }]
+    [{ v: 'Saldo = consumo − abonos − gratuito − devoluciones, acumulado de toda la campaña. Verde: canceló al 100%. Rojo: aún debe.', s: E.normal }]
   ];
 
   const resumen = [
@@ -10025,6 +10094,8 @@ function m6CobranzaXlsxPartes() {
     [{ v: 'Clientes atendidos', s: E.normal }, { v: lista.length, t: 'n', s: E.entero }],
     [{ v: 'Cancelaron al 100%', s: E.normal }, { v: lista.filter(c => c.cancelado).length, t: 'n', s: E.entero }],
     [{ v: 'Aún deben', s: E.normal }, { v: lista.filter(c => !c.cancelado).length, t: 'n', s: E.entero }],
+    [{ v: 'Total abonos cobrados (S/)', s: E.normal }, { v: Number(lista.reduce((s, c) => s + c.abonos, 0).toFixed(2)), t: 'n', s: E.dinero }],
+    [{ v: 'Total gratuito / donación (S/)', s: E.normal }, { v: Number(lista.reduce((s, c) => s + (c.gratuitos || 0), 0).toFixed(2)), t: 'n', s: E.dinero }],
     [{ v: 'Total por cobrar (S/)', s: E.negrita }, { v: Number(lista.filter(c => !c.cancelado).reduce((s, c) => s + c.saldo, 0).toFixed(2)), t: 'n', s: E.dinero }],
     [],
     ['PRODUCTO', 'CLIENTES', 'CONSUMO S/'].map(h => ({ v: h, s: E.encabezado })),
@@ -10035,7 +10106,7 @@ function m6CobranzaXlsxPartes() {
   ];
 
   return xlsxCrear([
-    { nombre: 'Estado de Cuentas', filas, anchos: [9, 38, 18, 8, 8, 14, 14, 15, 14, 16, 12] },
+    { nombre: 'Estado de Cuentas', filas, anchos: [9, 38, 18, 8, 8, 14, 14, 14, 15, 14, 16, 12] },
     { nombre: 'Resumen', filas: resumen, anchos: [30, 12, 16] }
   ]);
 }
@@ -10139,7 +10210,7 @@ function renderM6Consolidado() {
 
   return `
     <div class="space-y-4">
-      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         ${m6Kpi('Total Guías / Bultos', `${total.guias}`, `${total.bolsas} bolsas / jabas`)}
         ${m6Kpi('Total Pavos', `${total.pavos} und`, `${total.pavosFaenado} faenado &bull; ${total.pavosVivo} vivo`, 'text-emerald-800')}
         ${m6Kpi('Peso Bruto / Desc.', `${total.bruto.toFixed(2)} kg`, `Tara jabas: ${total.taraJabas.toFixed(2)} kg &bull; Merma: ${total.descuento.toFixed(2)} kg`)}
@@ -10148,6 +10219,11 @@ function renderM6Consolidado() {
           <span class="block text-[10px] font-bold uppercase tracking-wide text-emerald-400">Venta Total</span>
           <div class="text-lg font-mono font-extrabold mt-1">S/ ${fmtMoney(total.monto)}</div>
           <div class="text-[10px] text-slate-400 mt-0.5">Peso neto &times; precio x kg</div>
+        </div>
+        <div class="bg-fuchsia-50 rounded-2xl border border-fuchsia-300 p-3.5 shadow-sm">
+          <span class="block text-[10px] font-bold uppercase tracking-wide text-fuchsia-700">Total Gratuito / Donación</span>
+          <div class="text-lg font-mono font-extrabold mt-1 text-fuchsia-900">S/ ${fmtMoney(getGratuitosRango(dia))}</div>
+          <div class="text-[10px] text-fuchsia-700 mt-0.5">Entregas gratuitas (no suman a la caja)</div>
         </div>
       </div>
 
@@ -10226,7 +10302,8 @@ function renderM6Extracto() {
       TRANSFERENCIA: 'bg-blue-100 text-blue-900 border-blue-300',
       YAPE: 'bg-violet-100 text-violet-900 border-violet-300',
       PLIN: 'bg-amber-100 text-amber-900 border-amber-300',
-      EFECTIVO: 'bg-emerald-100 text-emerald-900 border-emerald-300'
+      EFECTIVO: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      GRATUITO: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-300'
     };
     return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${estilos[fp] || 'bg-slate-100 text-slate-700 border-slate-300'}">${fp}</span>`;
   };
@@ -10278,12 +10355,13 @@ function renderM6Extracto() {
         </tr>
       `;
     }
+    const esGratis = !!mv.gratuito;
     return `
-      <tr class="bg-emerald-50/50 hover:bg-emerald-50">
+      <tr class="${esGratis ? 'bg-fuchsia-50/60 hover:bg-fuchsia-50' : 'bg-emerald-50/50 hover:bg-emerald-50'}">
         <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
         <td class="px-3 py-2.5">${formaPagoBadge(mv.formaPago)}</td>
         <td class="px-3 py-2.5">
-          <div class="font-bold text-emerald-900">Abono / Adelanto</div>
+          <div class="font-bold ${esGratis ? 'text-fuchsia-900' : 'text-emerald-900'}">${esGratis ? 'Gratuito / Donación' : 'Abono / Adelanto'}</div>
           <div class="text-[10px] text-slate-500">${mv.operacion ? `Op. N° ${mv.operacion}` : (mv.nota || 'Sin N° de operación')}</div>
         </td>
         <td class="px-3 py-2.5 text-center text-slate-400">—</td>
@@ -10292,10 +10370,10 @@ function renderM6Extracto() {
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
-        <td class="px-3 py-2.5 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50">- S/ ${fmtMoney(mv.monto)}</td>
+        <td class="px-3 py-2.5 text-right font-mono font-extrabold ${esGratis ? 'text-fuchsia-700 bg-fuchsia-50' : 'text-emerald-700 bg-emerald-50'}">- S/ ${fmtMoney(mv.monto)}</td>
         <td class="px-3 py-2.5 text-right">
           <div class="flex items-center justify-end gap-1.5">
-            <span class="font-mono font-extrabold text-emerald-900 bg-emerald-100/70 px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
+            <span class="font-mono font-extrabold ${esGratis ? 'text-fuchsia-900 bg-fuchsia-100/70' : 'text-emerald-900 bg-emerald-100/70'} px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
             <button onclick="m6EditarAbono('${mv.abonoId}')" title="Editar abono" class="text-blue-500 hover:text-blue-700">
               <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
             </button>
@@ -10364,15 +10442,20 @@ function renderM6Extracto() {
 
       ${preciosDiaPanelHTML(cuentaKey, cfg)}
 
-      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         ${m6Kpi('Total Pavos', `${kpis.pavos} und`, 'Campaña 20/12 al 24/12', 'text-emerald-800')}
         ${m6Kpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Bruto − tara jabas − merma', 'text-blue-950')}
         ${m6Kpi('Total Consumo (Guías)', `S/ ${fmtMoney(kpis.consumo)}`, `${kpis.guias} guías entregadas`)}
-        ${m6Kpi('(-) Total Abonos', `S/ ${fmtMoney(kpis.abonos)}`, 'Adelantos registrados', 'text-emerald-700')}
+        ${m6Kpi('(-) Total Abonos', `S/ ${fmtMoney(kpis.abonos)}`, 'Dinero real cobrado', 'text-emerald-700')}
+        <div class="bg-fuchsia-50 rounded-2xl border border-fuchsia-300 p-3.5 shadow-sm">
+          <span class="block text-[10px] font-bold uppercase tracking-wide text-fuchsia-700">Total Gratuito / Donación</span>
+          <div class="text-lg font-mono font-extrabold mt-1 text-fuchsia-900">S/ ${fmtMoney(kpis.gratuitos)}</div>
+          <div class="text-[10px] text-fuchsia-700 mt-0.5">No suma a la caja</div>
+        </div>
         <div class="bg-slate-900 text-white rounded-2xl border border-slate-800 p-3.5 shadow-md">
           <span class="block text-[10px] font-bold uppercase tracking-wide text-emerald-400">Saldo Final del Extracto</span>
           <div class="text-lg font-mono font-extrabold mt-1">S/ ${fmtMoney(kpis.saldo)}</div>
-          <div class="text-[10px] text-slate-400 mt-0.5">Consumo − abonos</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">Consumo − abonos − gratuito − devoluciones</div>
         </div>
       </div>
 
@@ -10445,11 +10528,12 @@ function renderM6Extracto() {
             <div>
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Monto (S/)</label>
               <input id="m6AbMonto" type="number" step="0.10" min="0.01" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs font-extrabold text-right" />
+              <span id="m6AbGratuitoHint" class="hidden text-[9px] text-fuchsia-700 font-bold mt-1">No suma a la caja: se registra como donación.</span>
             </div>
             <div>
               <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Forma de Pago</label>
-              <select id="m6AbForma" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
-                ${M6_FORMAS_PAGO.map(fp => `<option value="${fp}">${fp}</option>`).join('')}
+              <select id="m6AbForma" onchange="m6FormaPagoCambio(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold">
+                ${M6_FORMAS_PAGO_FORM.map(fp => `<option value="${fp}">${fp === FORMA_PAGO_GRATUITO ? 'GRATUITO / DONACIÓN' : fp}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -10567,6 +10651,22 @@ function m6SetClienteVarios(valor) {
   renderModuleOnly();
 }
 
+// Al elegir GRATUITO se propone el saldo exacto (editable para donaciones parciales).
+function m6FormaPagoCambio(formaPago) {
+  const montoEl = document.getElementById('m6AbMonto');
+  const hint = document.getElementById('m6AbGratuitoHint');
+  const esGratuito = formaPago === FORMA_PAGO_GRATUITO;
+  if (hint) hint.classList.toggle('hidden', !esGratuito);
+  if (!montoEl) return;
+  if (esGratuito) {
+    const saldo = Math.max(0, getExtractoM6(appState.ui.m6CodigoCliente).kpis.saldo);
+    montoEl.value = saldo.toFixed(2);
+    montoEl.classList.add('border-fuchsia-500', 'bg-fuchsia-50/60');
+  } else {
+    montoEl.classList.remove('border-fuchsia-500', 'bg-fuchsia-50/60');
+  }
+}
+
 function m6RegistrarAbono(e) {
   e.preventDefault();
   const cuentaKey = appState.ui.m6CodigoCliente;
@@ -10589,6 +10689,7 @@ function m6RegistrarAbono(e) {
     return;
   }
 
+  const gratuito = formaPago === FORMA_PAGO_GRATUITO;
   appState.abonos.push({
     id: 'AB-' + Date.now(),
     fecha,
@@ -10597,12 +10698,15 @@ function m6RegistrarAbono(e) {
     monto: +monto.toFixed(2),
     formaPago,
     operacion,
-    nota: 'Registrado en Módulo 6'
+    nota: gratuito ? 'GRATUITO / DONACIÓN' : 'Registrado en Módulo 6'
   });
   syncAbonosConfig(cuentaKey);
   const nombre = m6NombreCuenta(cuentaKey);
-  registrarLog('ABONO', `Abono S/ ${fmtMoney(monto)} registrado — ${nombre} (${formaPago})`);
-  showToast(`Abono de S/ ${fmtMoney(monto)} registrado para ${nombre} (${formaPago}).`, 'success');
+  registrarLog(gratuito ? 'GRATUITO' : 'ABONO',
+    `${gratuito ? 'Donación' : 'Abono'} S/ ${fmtMoney(monto)} registrada — ${nombre} (${formaPago})`);
+  showToast(gratuito
+    ? `Donación de S/ ${fmtMoney(monto)} registrada para ${nombre} (no suma a la caja).`
+    : `Abono de S/ ${fmtMoney(monto)} registrado para ${nombre} (${formaPago}).`, 'success');
   renderModuleOnly();
 }
 
@@ -10628,7 +10732,7 @@ function m6EditarAbono(id) {
         <div>
           <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Forma de pago</label>
           <select id="abEdForma" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-bold">
-            ${['EFECTIVO', 'YAPE', 'PLIN', 'TRANSFERENCIA', 'DEPOSITO'].map(f => `<option value="${f}" ${ab.formaPago === f ? 'selected' : ''}>${f}</option>`).join('')}
+            ${['EFECTIVO', 'YAPE', 'PLIN', 'TRANSFERENCIA', 'DEPOSITO', FORMA_PAGO_GRATUITO].map(f => `<option value="${f}" ${ab.formaPago === f ? 'selected' : ''}>${f === FORMA_PAGO_GRATUITO ? 'GRATUITO / DONACIÓN' : f}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -10821,8 +10925,8 @@ function m6ImprimirExtracto() {
     return `
       <tr>
         <td>${mv.fecha}</td>
-        <td>${mv.formaPago}</td>
-        <td>Abono ${mv.operacion ? `Op. ${mv.operacion}` : ''}</td>
+        <td>${mv.gratuito ? 'GRATUITO' : mv.formaPago}</td>
+        <td>${mv.gratuito ? 'Gratuito / Donación' : 'Abono'} ${mv.operacion ? `Op. ${mv.operacion}` : ''}</td>
         <td class="c">—</td>
         <td class="r">—</td>
         <td class="r">—</td>
@@ -10840,9 +10944,10 @@ function m6ImprimirExtracto() {
     <div class="kpis">
       <div class="kpi"><span>Total Pavos</span><strong>${kpis.pavos} und</strong></div>
       <div class="kpi"><span>Peso Neto</span><strong>${kpis.neto.toFixed(2)} kg</strong></div>
-      <div class="kpi"><span>Total Consumo</span><strong>S/ ${fmtMoney(kpis.consumo)}</strong></div>
-      <div class="kpi"><span>Abonos</span><strong>S/ ${fmtMoney(kpis.abonos)}</strong></div>
-      <div class="kpi"><span>Saldo Final</span><strong>S/ ${fmtMoney(kpis.saldo)}</strong></div>
+      <div class="kpi"><span>Total Consumo (Guías)</span><strong>S/ ${fmtMoney(kpis.consumo)}</strong></div>
+      <div class="kpi"><span>(-) Total Abonos (Dinero Real)</span><strong>S/ ${fmtMoney(kpis.abonos)}</strong></div>
+      <div class="kpi"><span>(-) Total Gratuito / Donación</span><strong>S/ ${fmtMoney(kpis.gratuitos)}</strong></div>
+      <div class="kpi"><span>Saldo Final Pendiente</span><strong>S/ ${fmtMoney(kpis.saldo)}</strong></div>
     </div>
     <table>
       <thead>
@@ -10861,7 +10966,10 @@ function m6ImprimirExtracto() {
         </tr>
       </tfoot>
     </table>
-    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${fechaHoraPeru()} (hora de Perú).</div>
+    <div class="foot">
+      Total Consumo (Guías): S/ ${fmtMoney(kpis.consumo)} &minus; Abonos (dinero real): S/ ${fmtMoney(kpis.abonos)} &minus; Gratuito / Donación: S/ ${fmtMoney(kpis.gratuitos)} &minus; Devoluciones: S/ ${fmtMoney(kpis.devoluciones)} = <strong>Saldo Final Pendiente: S/ ${fmtMoney(kpis.saldo)}</strong>.
+      <br>Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${fechaHoraPeru()} (hora de Perú).
+    </div>
   `);
 }
 
@@ -10880,7 +10988,7 @@ function exportCuentaWhatsApp(cuentaKey) {
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''}: -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg${textoPreciosDia(cfg) ? `\nPrecios por día: ${textoPreciosDia(cfg)}` : ''}\nTotal Consumo: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+  const msg = `*7POLLITOS - PAVO — ESTADO DE CUENTA (20/12 AL 24/12)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg${textoPreciosDia(cfg) ? `\nPrecios por día: ${textoPreciosDia(cfg)}` : ''}\nTotal Consumo (Guías): S/ ${fmtMoney(kpis.consumo)}\n(-) Total Abonos (Dinero Real): S/ ${fmtMoney(kpis.abonos)}\n(-) Total Gratuito / Donación: S/ ${fmtMoney(kpis.gratuitos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }
@@ -11062,6 +11170,7 @@ function getExtractoCamal(cuentaKey) {
       fecha: a.fecha,
       orden: 1,
       formaPago: a.formaPago || 'EFECTIVO',
+      gratuito: esAbonoGratuito(a),
       operacion: a.operacion || '',
       nota: a.nota || '',
       canal: a.canal || '',
@@ -11090,12 +11199,14 @@ function getExtractoCamal(cuentaKey) {
     } else if (mv.tipo === 'DEVOLUCION') {
       acc.devoluciones += mv.monto;
       acc.pavosDevueltos += mv.pavos;
+    } else if (mv.gratuito) {
+      acc.gratuitos += mv.monto;
     } else {
       acc.abonos += mv.monto;
     }
     return acc;
-  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0, devoluciones: 0, pavosDevueltos: 0 });
-  kpis.saldo = kpis.consumo - kpis.abonos - kpis.devoluciones;
+  }, { pavos: 0, neto: 0, guias: 0, consumo: 0, abonos: 0, gratuitos: 0, devoluciones: 0, pavosDevueltos: 0 });
+  kpis.saldo = kpis.consumo - kpis.abonos - kpis.gratuitos - kpis.devoluciones;
 
   return { cfg, movs, kpis };
 }
@@ -11280,7 +11391,8 @@ function renderM7Extracto() {
       TRANSFERENCIA: 'bg-blue-100 text-blue-900 border-blue-300',
       YAPE: 'bg-violet-100 text-violet-900 border-violet-300',
       PLIN: 'bg-amber-100 text-amber-900 border-amber-300',
-      EFECTIVO: 'bg-emerald-100 text-emerald-900 border-emerald-300'
+      EFECTIVO: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      GRATUITO: 'bg-fuchsia-100 text-fuchsia-900 border-fuchsia-300'
     };
     return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${estilos[fp] || 'bg-slate-100 text-slate-700 border-slate-300'}">${fp}</span>`;
   };
@@ -11332,12 +11444,13 @@ function renderM7Extracto() {
         </tr>
       `;
     }
+    const esGratis = !!mv.gratuito;
     return `
-      <tr class="bg-emerald-50/50 hover:bg-emerald-50">
+      <tr class="${esGratis ? 'bg-fuchsia-50/60 hover:bg-fuchsia-50' : 'bg-emerald-50/50 hover:bg-emerald-50'}">
         <td class="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">${mv.fecha}</td>
         <td class="px-3 py-2.5">${formaPagoBadge(mv.formaPago)}</td>
         <td class="px-3 py-2.5">
-          <div class="font-bold text-emerald-900">Abono / Adelanto</div>
+          <div class="font-bold ${esGratis ? 'text-fuchsia-900' : 'text-emerald-900'}">${esGratis ? 'Gratuito / Donación' : 'Abono / Adelanto'}</div>
           <div class="text-[10px] text-slate-500">${mv.operacion ? `Op. N° ${mv.operacion}` : (mv.nota || 'Sin N° de operación')}</div>
         </td>
         <td class="px-3 py-2.5 text-center text-slate-400">—</td>
@@ -11346,10 +11459,10 @@ function renderM7Extracto() {
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
         <td class="px-3 py-2.5 text-right text-slate-400">—</td>
-        <td class="px-3 py-2.5 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50">- S/ ${fmtMoney(mv.monto)}</td>
+        <td class="px-3 py-2.5 text-right font-mono font-extrabold ${esGratis ? 'text-fuchsia-700 bg-fuchsia-50' : 'text-emerald-700 bg-emerald-50'}">- S/ ${fmtMoney(mv.monto)}</td>
         <td class="px-3 py-2.5 text-right">
           <div class="flex items-center justify-end gap-1.5">
-            <span class="font-mono font-extrabold text-emerald-900 bg-emerald-100/70 px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
+            <span class="font-mono font-extrabold ${esGratis ? 'text-fuchsia-900 bg-fuchsia-100/70' : 'text-emerald-900 bg-emerald-100/70'} px-1.5 rounded">S/ ${fmtMoney(mv.saldo)}</span>
             ${puedeGestionarRegistros() ? `
               <button onclick="m6EditarAbono('${mv.abonoId}')" title="Editar abono" class="text-purple-500 hover:text-purple-700">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -11410,15 +11523,16 @@ function renderM7Extracto() {
 
       ${preciosDiaPanelHTML(cuentaKey, cfg)}
 
-      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+      <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         ${m7cKpi('Pavos CAMAL', `${kpis.pavos} und`, `${kpis.guias} guías CAMAL`, 'text-emerald-800')}
         ${m7cKpi('Peso Neto Liquidable', `${kpis.neto.toFixed(2)} kg`, 'Bruto − tara jabas − merma', 'text-purple-950')}
         ${m7cKpi('Total Consumo CAMAL', `S/ ${fmtMoney(kpis.consumo)}`, 'Cargos por guía')}
         ${m7cKpi('(-) Total Abonos', `S/ ${fmtMoney(kpis.abonos)}`, 'Pagos registrados', 'text-emerald-700')}
+        ${m7cKpi('Total Gratuito / Donación', `S/ ${fmtMoney(kpis.gratuitos)}`, 'No suma a la caja', 'text-fuchsia-800')}
         <div class="bg-purple-900 text-white rounded-2xl border border-purple-800 p-3.5 shadow-md">
           <span class="block text-[10px] font-bold uppercase tracking-wide text-purple-200">Saldo Final CAMAL</span>
           <div class="text-lg font-mono font-extrabold mt-1">S/ ${fmtMoney(kpis.saldo)}</div>
-          <div class="text-[10px] text-purple-200/80 mt-0.5">Consumo − abonos</div>
+          <div class="text-[10px] text-purple-200/80 mt-0.5">Consumo − abonos − gratuito − devoluciones</div>
         </div>
       </div>
 
@@ -11659,8 +11773,8 @@ function m7cImprimirExtracto() {
     return `
       <tr>
         <td>${mv.fecha}</td>
-        <td>${mv.formaPago}</td>
-        <td>Abono ${mv.operacion ? `Op. ${mv.operacion}` : ''}</td>
+        <td>${mv.gratuito ? 'GRATUITO' : mv.formaPago}</td>
+        <td>${mv.gratuito ? 'Gratuito / Donación' : 'Abono'} ${mv.operacion ? `Op. ${mv.operacion}` : ''}</td>
         <td class="c">—</td>
         <td class="r">—</td>
         <td class="r">—</td>
@@ -11679,7 +11793,8 @@ function m7cImprimirExtracto() {
       <div class="kpi"><span>Pavos CAMAL</span><strong>${kpis.pavos} und</strong></div>
       <div class="kpi"><span>Peso Neto</span><strong>${kpis.neto.toFixed(2)} kg</strong></div>
       <div class="kpi"><span>Consumo CAMAL</span><strong>S/ ${fmtMoney(kpis.consumo)}</strong></div>
-      <div class="kpi"><span>Abonos</span><strong>S/ ${fmtMoney(kpis.abonos)}</strong></div>
+      <div class="kpi"><span>(-) Total Abonos (Dinero Real)</span><strong>S/ ${fmtMoney(kpis.abonos)}</strong></div>
+      <div class="kpi"><span>(-) Total Gratuito / Donación</span><strong>S/ ${fmtMoney(kpis.gratuitos)}</strong></div>
       <div class="kpi"><span>Saldo Final</span><strong>S/ ${fmtMoney(kpis.saldo)}</strong></div>
     </div>
     <table>
@@ -11703,7 +11818,10 @@ function m7cImprimirExtracto() {
       <div><div class="linea">Gerencia / Administración</div></div>
       <div><div class="linea">Cliente</div></div>
     </div>
-    <div class="foot">Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${fechaHoraPeru()} (hora de Perú).</div>
+    <div class="foot">
+      Total Consumo (Guías): S/ ${fmtMoney(kpis.consumo)} &minus; Abonos (dinero real): S/ ${fmtMoney(kpis.abonos)} &minus; Gratuito / Donación: S/ ${fmtMoney(kpis.gratuitos)} &minus; Devoluciones: S/ ${fmtMoney(kpis.devoluciones)} = <strong>Saldo Final Pendiente: S/ ${fmtMoney(kpis.saldo)}</strong>.
+      <br>Precio por kg: VIVO S/ ${precioVivo.toFixed(2)} &bull; FAENADO S/ ${precioFaenado.toFixed(2)} &bull; Tara de jabas de referencia: ${cfg.taraPorBolsa.toFixed(2)} kg por jaba (solo vivo sin peso manual).${textoPreciosDia(cfg) ? ` Precios por día: ${textoPreciosDia(cfg)}.` : ''} Documento generado el ${fechaHoraPeru()} (hora de Perú).
+    </div>
   `);
 }
 
@@ -11724,7 +11842,7 @@ function exportCuentaCamalWhatsApp() {
     return `  ↳ Abono ${mv.formaPago}${mv.operacion ? ` Op.${mv.operacion}` : ''} (${mv.fecha}): -S/ ${fmtMoney(mv.monto)}`;
   }).join('\n');
 
-  const msg = `*7POLLITOS - PAVO — CUENTA CAMAL (PLANTA DE FAENAMIENTO)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg${textoPreciosDia(cfg) ? `\nPrecios por día: ${textoPreciosDia(cfg)}` : ''}\nTotal Consumo CAMAL: S/ ${fmtMoney(kpis.consumo)}\nAbonos: S/ ${fmtMoney(kpis.abonos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
+  const msg = `*7POLLITOS - PAVO — CUENTA CAMAL (PLANTA DE FAENAMIENTO)*\nCliente: [${codBase}] ${m6NombreCuenta(cuentaKey)}\n----------------------------------\n${lineas}\n----------------------------------\nTotal Pavos: ${kpis.pavos} und\nPeso Neto Total: ${kpis.neto.toFixed(2)} kg\nPrecios: VIVO S/ ${precioVivo.toFixed(2)}/kg | FAENADO S/ ${precioFaenado.toFixed(2)}/kg${textoPreciosDia(cfg) ? `\nPrecios por día: ${textoPreciosDia(cfg)}` : ''}\nTotal Consumo CAMAL: S/ ${fmtMoney(kpis.consumo)}\n(-) Total Abonos (Dinero Real): S/ ${fmtMoney(kpis.abonos)}\n(-) Total Gratuito / Donación: S/ ${fmtMoney(kpis.gratuitos)}\n*SALDO A PAGAR: S/ ${fmtMoney(kpis.saldo)}*`;
 
   copyTextFallback(msg);
 }

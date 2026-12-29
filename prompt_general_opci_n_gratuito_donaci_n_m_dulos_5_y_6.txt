@@ -1,0 +1,32 @@
+Actúa como un desarrollador frontend experto. Necesito actualizar el **Módulo 6 (Cálculo de Cuenta / Liquidación y Abonos)** y el **Módulo 5 (Resumen General / Consolidado de Campaña)** de mi sistema con los siguientes requerimientos exactos para manejar entregas **gratuitas / donaciones**:
+
+### 1. Módulo 6: Nueva opción en el formulario de Abonos
+- En el selector de **Forma de Pago / Método**, agrega una nueva opción llamada **`GRATUITO`**.
+- **Comportamiento automático al seleccionar `GRATUITO`:**
+  - Completa automáticamente el monto con el **saldo pendiente exacto** de la cuenta (permitiendo también editarlo para un monto parcial si aplica) y asigna la observación automática **`"GRATUITO / DONACIÓN"`**.
+  - Visualmente, en el extracto o historial de movimientos, debe mostrarse con un badge distintivo (por ejemplo, en color índigo o fucsia/rosa: `GRATUITO`).
+
+### 2. Regla contable (CRÍTICA para Módulos 5 y 6)
+- El monto registrado como `GRATUITO` **SÍ debe restar del Saldo por Cobrar / Saldo Pendiente** de la cuenta, dejándola automáticamente en **S/ 0.00 (CANCELADA / GRATUITO)** si cubre el total de la deuda.
+- El monto registrado como `GRATUITO` **NO debe sumar al indicador "Total Abonos" (Módulo 6) ni a "ABONADO / COBRADO" (Módulo 5)**, para no mezclar dinero real ingresado con mercadería regalada.
+
+### 3. Nuevo contador independiente (`Total Gratuito / Donación`) en Módulo 6
+- Agrega una nueva tarjeta/KPI y su respectivo total en el resumen (tanto en la vista **Individual por Cliente** como en el **Consolidado General**) llamada **`Total Gratuito / Donación`**.
+- Este contador debe acumular únicamente la suma de todos los registros con método `GRATUITO`, permitiéndome medir exactamente cuánto dinero/costo se está yendo en donaciones sin afectar la caja real.
+
+### 4. Sincronización con Módulo 5 (Resumen General / Consolidado de Campaña)
+En la sección de tarjetas KPI del **Consolidado General de Campaña** (donde aparecen *PESO BRUTO*, *TARA + DESCUENTOS*, *PESO NETO*, *VENTA TOTAL*, *ABONADO / COBRADO* y *SALDO PENDIENTE*):
+- **`ABONADO / COBRADO`:** Debe sumar **únicamente** los pagos reales (Efectivo, Yape, Plin, Transferencia) provenientes del Módulo 6, excluyendo los registros `GRATUITO`.
+- **Nueva tarjeta `GRATUITO / DONACIÓN`:** Agrega una tarjeta independiente (ej. con color índigo/fucsia) que muestre el total acumulado de entregas gratuitas/donaciones del rango de fechas filtrado (Día específico o Acumulado Global 20-24/12).
+- **`SALDO PENDIENTE`:** Actualiza la fórmula y el subtítulo para que refleje la resta exacta:
+  `Venta Total - Abonado / Cobrado - Gratuito / Donación - Devoluciones = Saldo Pendiente`.
+
+### 5. Reportes y Exportaciones (PDF / Imprimir / Excel / WhatsApp)
+- **Módulo 6 (PDF Estado de Cuenta y WhatsApp):** Separa claramente las líneas de:
+  - `Total Consumo (Guías)`
+  - `(-) Total Abonos (Dinero Real)`
+  - `(-) Total Gratuito / Donación`
+  - `Saldo Final Pendiente`
+- **Módulo 5 (PDF Junta Gerencial y Exportar Excel):** Incluye la columna/fila de **`Gratuito / Donación`** separada de **`Abonado / Cobrado`**.
+
+Mantén el diseño actual con Tailwind CSS y asegúrate de que todos los cálculos se actualicen dinámicamente al agregar o eliminar un registro.

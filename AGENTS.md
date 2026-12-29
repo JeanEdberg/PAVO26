@@ -137,6 +137,29 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   banner según ese flag para no anunciar un acceso restringido que ya no aplica.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
+## Entregas gratuitas / donaciones (GRATUITO)
+
+- Una forma de pago `GRATUITO` (constante `FORMA_PAGO_GRATUITO`, helper `esAbonoGratuito(a)`)
+  es mercadería regalada, **no plata que entró**: resta el saldo del cliente pero no suma a
+  la caja. `getAbonosCliente()` devuelve solo dinero real; `getGratuitosCliente()` /
+  `getGratuitosRango(dia)` devuelven lo donado.
+- En el extracto del M6 (`getExtractoM6`) los `kpis` traen `abonos`, `gratuitos` y
+  `saldo = consumo − abonos − gratuitos − devoluciones`. El movimiento se marca con
+  `gratuito: true`, se pinta en fucsia con el badge `GRATUITO` y el rótulo
+  "Gratuito / Donación". `getEstadoCuentasM6()` expone `gratuitos` por cuenta y
+  `badgeEstadoCuenta()` muestra `CANCELADO / GRATUITO` cuando la donación cerró la deuda.
+- Formulario de abonos del M6: el selector usa `M6_FORMAS_PAGO_FORM` (las de dinero real
+  más `GRATUITO`); al elegirlo, `m6FormaPagoCambio()` propone el saldo exacto (editable) y
+  el alta guarda `nota: 'GRATUITO / DONACIÓN'`. `M6_FORMAS_PAGO` se mantiene sin GRATUITO
+  para el resto de formularios.
+- Contador propio `Total Gratuito / Donación`: tarjeta en el extracto individual, en el
+  consolidado general del M6, en la vista CAMAL y en la cobranza (5ª tarjeta), además de la
+  columna `GRATUITO` en la tabla de cobranza y en el Excel de cobranza.
+- M5: `total.gratuitos` (con su propia fila/columna `Gratuito S/`) y
+  `saldo = venta − abonos − gratuitos − devoluciones`. Los reportes separan siempre
+  "Abonos (dinero real)" de "Gratuito / Donación" (PDF del extracto, WhatsApp, PDF CAMAL,
+  Excel/PDF gerencial del M5). Test: `test_gratuito.js`.
+
 ## M5 y M6 deben cuadrar en soles (abonos, venta y saldo)
 
 - Los **abonos** del M5 salen del registro completo del Módulo 6 (`appState.abonos`, sin
