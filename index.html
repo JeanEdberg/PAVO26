@@ -1768,7 +1768,8 @@ function getGuiaTaras(d) {
 
 function getGuiaLiquidacion(d) {
   const m = getDespachoMetrics(d);
-  const cfg = getCuentaCfg(d.codigoCliente);
+  // El precio se busca en la cuenta real: el cliente varios (012) cobra por nombre (012::NOMBRE).
+  const cfg = getCuentaCfg(m6CuentaKey(d.codigoCliente, d.clienteVarios));
   const t = getGuiaTaras(d);
   const neto = Math.max(0, m.pesoBruto - t.taraJabas - t.descuentoKg);
   return {
@@ -1818,6 +1819,16 @@ function m5CerrarProducto(p, ventaTotal) {
   return p;
 }
 
+// Lo que se le descuenta al cliente por una guía de devolución (011).
+function m5MontoDevolucion(d) {
+  const tipo = getDespachoTipoProducto(d) || 'FAENADO';
+  const cfg = getCuentaCfg(m6CuentaKey(d.codigoDescuento, d.clienteVariosDescuento));
+  const m = getDespachoMetrics(d);
+  const t = getGuiaTaras(d);
+  const neto = Math.max(0, m.pesoBruto - t.taraJabas - t.descuentoKg);
+  return neto * getPrecioCuenta(cfg, tipo, d.fecha);
+}
+
 function getConsolidadoCampania() {
   const dias = CAMPAIGN_DAYS.map(({ date, label }) => {
     const guias = appState.despachos
@@ -1838,6 +1849,9 @@ function getConsolidadoCampania() {
     const abonado = appState.abonos
       .filter(a => a.fecha === date && !estaAnulada(a))
       .reduce((s, a) => s + a.monto, 0);
+    const devoluciones = appState.despachos
+      .filter(d => d.fecha === date && !estaAnulada(d) && esDespachoDevolucion(d))
+      .reduce((s, d) => s + m5MontoDevolucion(d), 0);
     return {
       date,
       label,
@@ -1851,16 +1865,38 @@ function getConsolidadoCampania() {
       neto,
       venta,
       abonado,
+      devoluciones,
       faenado: m5CerrarProducto(faenado, venta),
       vivo: m5CerrarProducto(vivo, venta)
     };
   });
 
-  let acumVenta = 0, acumAbonado = 0;
+  // Los abonos son plata cobrada: el total sale del registro completo del Módulo 6,
+  // no solo de los días de campaña. La diferencia va en una fila propia para que la
+  // tabla y los reportes sigan cuadrando.
+  const abonadoRegistro = appState.abonos
+    .filter(a => !estaAnulada(a))
+    .reduce((s, a) => s + (parseFloat(a.monto) || 0), 0);
+  const abonadoDias = dias.reduce((s, d) => s + d.abonado, 0);
+  const abonadoFuera = Math.round((abonadoRegistro - abonadoDias) * 100) / 100;
+  if (Math.abs(abonadoFuera) > 0.005) {
+    dias.push({
+      date: '',
+      label: 'Abonos fuera de campaña',
+      fuera: true,
+      guias: 0, bolsas: 0, pavosFaenado: 0, pavosVivo: 0, pavos: 0,
+      bruto: 0, tara: 0, neto: 0, venta: 0, abonado: abonadoFuera, devoluciones: 0,
+      faenado: m5CerrarProducto(m5ProductoVacio(), 0),
+      vivo: m5CerrarProducto(m5ProductoVacio(), 0)
+    });
+  }
+
+  let acumVenta = 0, acumAbonado = 0, acumDevoluciones = 0;
   dias.forEach(d => {
     acumVenta += d.venta;
     acumAbonado += d.abonado;
-    d.saldo = acumVenta - acumAbonado;
+    acumDevoluciones += d.devoluciones;
+    d.saldo = acumVenta - acumAbonado - acumDevoluciones;
   });
 
   const total = dias.reduce((acc, d) => {
@@ -1874,15 +1910,16 @@ function getConsolidadoCampania() {
     acc.neto += d.neto;
     acc.venta += d.venta;
     acc.abonado += d.abonado;
+    acc.devoluciones += d.devoluciones;
     ['guias', 'entregadas', 'bolsas', 'pavos', 'bruto', 'taraJabas', 'descuentoKg', 'neto', 'venta']
       .forEach(k => { acc.faenado[k] += d.faenado[k]; acc.vivo[k] += d.vivo[k]; });
     return acc;
   }, Object.assign({
     guias: 0, bolsas: 0, pavosFaenado: 0, pavosVivo: 0, pavos: 0,
-    bruto: 0, tara: 0, neto: 0, venta: 0, abonado: 0,
+    bruto: 0, tara: 0, neto: 0, venta: 0, abonado: 0, devoluciones: 0,
     faenado: m5ProductoVacio(), vivo: m5ProductoVacio()
   }));
-  total.saldo = total.venta - total.abonado;
+  total.saldo = total.venta - total.abonado - total.devoluciones;
   m5CerrarProducto(total.faenado, total.venta);
   m5CerrarProducto(total.vivo, total.venta);
 
@@ -7802,6 +7839,7 @@ function m5GerencialExcel(datos) {
       { v: 'VENTA VIVO (S/)', s: E.encabezado },
       { v: 'VENTA TOTAL (S/)', s: E.encabezado },
       { v: 'ABONADO (S/)', s: E.encabezado },
+      { v: 'DEVOLUC. (S/)', s: E.encabezado },
       { v: 'SALDO PEND. (S/)', s: E.encabezado }
     ],
     ...dias.map(d => [
@@ -7815,6 +7853,7 @@ function m5GerencialExcel(datos) {
       { v: f2(d.vivo.venta), t: 'n', s: E.dinero },
       { v: f2(d.venta), t: 'n', s: E.negrita },
       { v: f2(d.abonado), t: 'n', s: E.dinero },
+      { v: f2(d.devoluciones), t: 'n', s: E.dinero },
       { v: f2(d.saldo), t: 'n', s: E.dinero }
     ]),
     [
@@ -7828,6 +7867,7 @@ function m5GerencialExcel(datos) {
       { v: f2(total.vivo.venta), t: 'n', s: E.negrita },
       { v: f2(total.venta), t: 'n', s: E.negrita },
       { v: f2(total.abonado), t: 'n', s: E.negrita },
+      { v: f2(total.devoluciones), t: 'n', s: E.negrita },
       { v: f2(total.saldo), t: 'n', s: E.negrita }
     ]
   ];
@@ -7940,6 +7980,7 @@ function m5GerencialPDF(datos) {
               <th class="r">Venta vivo S/</th>
               <th class="r">Venta total S/</th>
               <th class="r">Abonado S/</th>
+              <th class="r">Devoluc. S/</th>
               <th class="r">Saldo pend. S/</th>
             </tr>
           </thead>
@@ -7956,6 +7997,7 @@ function m5GerencialPDF(datos) {
                 <td class="r">${fmtMoney(d.vivo.venta)}</td>
                 <td class="r b">${fmtMoney(d.venta)}</td>
                 <td class="r">${fmtMoney(d.abonado)}</td>
+                <td class="r">${d.devoluciones > 0 ? '-' + fmtMoney(d.devoluciones) : '—'}</td>
                 <td class="r">${fmtMoney(d.saldo)}</td>
               </tr>`).join('')}
           </tbody>
@@ -7971,6 +8013,7 @@ function m5GerencialPDF(datos) {
               <td class="r">${fmtMoney(total.vivo.venta)}</td>
               <td class="r">${fmtMoney(total.venta)}</td>
               <td class="r">${fmtMoney(total.abonado)}</td>
+              <td class="r">${total.devoluciones > 0 ? '-' + fmtMoney(total.devoluciones) : '—'}</td>
               <td class="r">${fmtMoney(total.saldo)}</td>
             </tr>
           </tfoot>
@@ -8335,6 +8378,7 @@ function renderConsolidadoCampania() {
           <th class="px-3 py-3 text-right bg-amber-950 text-amber-300">Venta Vivo S/</th>
           <th class="px-3 py-3 text-right bg-emerald-950 text-emerald-300">Venta Total S/</th>
           <th class="px-3 py-3 text-right">Abonado S/</th>
+          <th class="px-3 py-3 text-right">Devoluc. S/</th>
           <th class="px-3 py-3 text-right">Saldo Pend. S/</th>
         </tr>
       </thead>
@@ -8351,6 +8395,7 @@ function renderConsolidadoCampania() {
             <td class="px-3 py-2.5 text-right font-mono font-bold bg-amber-50/50">S/ ${fmtMoney(d.vivo.venta)}</td>
             <td class="px-3 py-2.5 text-right font-mono font-extrabold text-slate-900 bg-emerald-50/50">S/ ${fmtMoney(d.venta)}</td>
             <td class="px-3 py-2.5 text-right font-mono font-bold text-emerald-700">S/ ${fmtMoney(d.abonado)}</td>
+            <td class="px-3 py-2.5 text-right font-mono text-red-600">${d.devoluciones > 0 ? `- S/ ${fmtMoney(d.devoluciones)}` : '—'}</td>
             <td class="px-3 py-2.5 text-right font-mono font-bold ${d.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(d.saldo)}</td>
           </tr>
         `).join('')}
@@ -8367,6 +8412,7 @@ function renderConsolidadoCampania() {
           <td class="px-3 py-3 text-right font-mono bg-amber-100/70">S/ ${fmtMoney(total.vivo.venta)}</td>
           <td class="px-3 py-3 text-right font-mono font-extrabold text-base bg-emerald-100/70">S/ ${fmtMoney(total.venta)}</td>
           <td class="px-3 py-3 text-right font-mono text-emerald-700">S/ ${fmtMoney(total.abonado)}</td>
+          <td class="px-3 py-3 text-right font-mono text-red-600">${total.devoluciones > 0 ? `- S/ ${fmtMoney(total.devoluciones)}` : '—'}</td>
           <td class="px-3 py-3 text-right font-mono text-base ${total.saldo > 0 ? 'text-amber-700' : 'text-emerald-700'}">S/ ${fmtMoney(total.saldo)}</td>
         </tr>
       </tfoot>
@@ -8393,7 +8439,7 @@ function renderConsolidadoCampania() {
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-200">
-        ${dias.map(d => {
+        ${dias.filter(d => !d.fuera).map(d => {
           const x = p(d);
           return `
           <tr class="${claseDia(d)}">
@@ -8433,7 +8479,7 @@ function renderConsolidadoCampania() {
           <h2 class="text-lg font-bree">Todos los Días Juntos (Acumulado Global)</h2>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <span class="px-3 py-1.5 rounded-xl bg-blue-950 border border-blue-700 text-[11px] font-bold text-blue-200">${dias.length} días &bull; 4 canales</span>
+          <span class="px-3 py-1.5 rounded-xl bg-blue-950 border border-blue-700 text-[11px] font-bold text-blue-200">${CAMPAIGN_DAYS.length} días &bull; 4 canales</span>
           <button type="button" onclick="m5GerencialExcel()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow flex items-center gap-1.5" title="Descargar reporte gerencial en Excel">
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
             <span>Exportar Excel</span>
@@ -8471,11 +8517,11 @@ function renderConsolidadoCampania() {
           ${card('Tara + descuentos', `<span class="text-red-600">-${total.tara.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`, 'Jabas (vivo) + merma (faenado)')}
           ${card('Peso neto', `<span class="text-blue-950">${total.neto.toFixed(2)}</span> <span class="text-xs font-normal text-slate-500">kg</span>`, 'Base de liquidación')}
           ${card('Venta total', `<span class="text-emerald-700">S/ ${fmtMoney(total.venta)}</span>`, 'Peso neto × precio x kg', 'text-xl')}
-          ${card('Abonado / cobrado', `<span class="text-emerald-700">S/ ${fmtMoney(total.abonado)}</span>`, 'Registro de abonos Mód. 6', 'text-xl')}
+          ${card('Abonado / cobrado', `<span class="text-emerald-700">S/ ${fmtMoney(total.abonado)}</span>`, 'Registro de abonos Mód. 6 (todas las fechas)', 'text-xl')}
           <div class="bg-slate-900 text-white p-4 rounded-2xl shadow-md border border-blue-800">
             <span class="text-[10px] font-bold uppercase text-emerald-400 block">Saldo pendiente</span>
             <div class="text-xl font-extrabold mt-1 ${total.saldo > 0 ? 'text-amber-300' : 'text-emerald-300'}">S/ ${fmtMoney(total.saldo)}</div>
-            <div class="text-[11px] text-slate-400 mt-1">Venta − abonos</div>
+            <div class="text-[11px] text-slate-400 mt-1">Venta − abonos − devoluciones</div>
           </div>
         </div>
 
@@ -9743,7 +9789,10 @@ function renderM6Cobranza() {
   const filtro = appState.ui.m6CobranzaFiltro || 'TODOS';
   const pendientes = lista.filter(c => !c.cancelado);
   const cancelados = lista.filter(c => c.cancelado);
-  const porCobrar = pendientes.reduce((s, c) => s + c.saldo, 0);
+  // Saldo neto de todas las cuentas (incluye saldos a favor): cuadra con la columna Saldo
+  // de la tabla y con el "Saldo pendiente" del Módulo 5.
+  const porCobrar = lista.reduce((s, c) => s + c.saldo, 0);
+  const conSaldo = pendientes.filter(c => c.saldo > 0.005).length;
   const totalFacturado = lista.reduce((s, c) => s + c.consumo, 0);
   const totalAbonado = lista.reduce((s, c) => s + c.abonos, 0);
   // Sin ventas no hay avance posible: evita dividir entre cero.
@@ -9812,7 +9861,7 @@ function renderM6Cobranza() {
           { fondo: 'bg-slate-900', borde: 'border-blue-800', etq: 'text-emerald-400', val: 'text-white', sub: 'text-slate-300' })}
         ${kpiMonto('Total abonado / cobrado', totalAbonado, `${pctCobrado.toFixed(1)}% del total recaudado`,
           { fondo: 'bg-emerald-600', borde: 'border-emerald-700', etq: 'text-emerald-100', val: 'text-white', sub: 'text-emerald-50' })}
-        ${kpiMonto('Total por cobrar', porCobrar, `${pendientes.length} cliente(s) con saldo &bull; ${pctPendiente.toFixed(1)}% pendiente`,
+        ${kpiMonto('Total por cobrar', porCobrar, `${conSaldo} cliente(s) con saldo &bull; ${pctPendiente.toFixed(1)}% pendiente`,
           { fondo: 'bg-red-600', borde: 'border-red-700', etq: 'text-red-100', val: 'text-white', sub: 'text-red-50' })}
         <div class="bg-white rounded-2xl p-3.5 shadow-md border border-slate-200">
           <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Estado de clientes</span>

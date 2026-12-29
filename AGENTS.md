@@ -137,6 +137,23 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
   banner según ese flag para no anunciar un acceso restringido que ya no aplica.
 - `#universalModal` uses `z-[70]` so it renders above the login overlay (`z-[60]`).
 
+## M5 y M6 deben cuadrar en soles (abonos, venta y saldo)
+
+- Los **abonos** del M5 salen del registro completo del Módulo 6 (`appState.abonos`, sin
+  anulados), no solo de los días de campaña: un pago del 26/12 por ventas del 23/12 es plata
+  cobrada. Los pagos con fecha fuera de la campaña van en la fila
+  `Abonos fuera de campaña` de la tabla día por día, para que la columna siga sumando.
+- `getConsolidadoCampania()` devuelve `total.abonado` (registro completo),
+  `total.devoluciones` y `total.saldo = venta − abonos − devoluciones`; el día también lleva
+  `devoluciones` (`m5MontoDevolucion`).
+- `getGuiaLiquidacion(d)` busca el precio en la cuenta real
+  (`getCuentaCfg(m6CuentaKey(codigoCliente, clienteVarios))`), así el cliente varios 012 se
+  cobra con su precio por nombre y no con el genérico. Con eso M5 (venta) y M6 (consumo) dan
+  el mismo número.
+- El M6 suma los saldos **netos** de todas las cuentas (incluye saldos a favor), que es lo
+  mismo que la columna Saldo de su tabla. Resultado: venta, abonado, devoluciones y saldo
+  pendiente coinciden al céntimo entre M5 y M6 (`test_abonos_m5m6.js`).
+
 ## M5 - Acumulado global con desglose por producto
 
 - `getConsolidadoCampania()` devuelve, por día y en `total`, los bloques `faenado` y `vivo`
@@ -220,7 +237,8 @@ abonos sigue siendo de Administración (`puedeGestionarRegistros()`).
 - Excel real (`xlsxCrear`, sin librerías externas) con nombre fijo
   `7POLLITOS_PAVO_Reporte_Gerencial_Campana.xlsx` y 3 hojas: `Resumen Global`,
   `Comparativo por Producto` (faenado vs vivo + % de participación) y `Detalle Día por Día`
-  (con fila GRAN TOTAL). Los números salen de `getConsolidadoCampania()`.
+  (con fila GRAN TOTAL, columna DEVOLUC. y la fila `Abonos fuera de campaña`). Los números
+  salen de `getConsolidadoCampania()`.
 - PDF: ventana nueva con HTML propio (logo `LOGO_7POLLITOS_SVG`, `@page A4 landscape`),
   cabecera corporativa con fecha/hora de emisión, tarjetas KPI, las 2 tarjetas comparativas
   con barra de participación y la tabla día por día con totales; el botón flotante y
